@@ -124,10 +124,17 @@ jobs:
             bazel-${{ hashFiles('.bazelversion', '.bazelrc', 'MODULE.bazel') }}-
       # LINT.ThenChange(:save_bazel_cache, //.github/workflows/robot_arm64.yml:arm64_bazel_cache)
 
+      # Two compiles at a time, not the three or four .bazelrc gives 16 GB: with more, the Pinocchio and CppAD
+      # translation units (2-3 GB each) and the Bazel server pushed the runner into its swap file, and GitHub lost
+      # contact with it ("The hosted runner lost communication with the server") two builds in a row, before any log
+      # or cache was saved.
       - name: Build All (Bazel Monorepo)
         id: build
         run: |
           mkdir -p "$HOME/.cache" && touch "$HOME/.cache/bazel-build-start"
+          # LINT.IfChange(build_jobs)
+          echo "build --jobs=2" >> "$HOME/.bazelrc"
+          # LINT.ThenChange(//tools/ci_local.sh:runner_jobs)
           make build-all
 
       # Also after a failed or canceled build: what it compiled is in the disk cache, by content, and the next run

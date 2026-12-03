@@ -60,12 +60,12 @@ docker run --rm "${RUNNER_RESOURCES[@]}" "${CI_ENVIRONMENT[@]}" "${GITHUB_ENVIRO
     bazel --version
 
     # .bazelrc sizes the build by HOST_RAM, and inside a container that is still the host's RAM, not the 16 GB limit.
-    # Pin what its factors give for 16 GB (a runner, with a little less usable, may get one job fewer) in the
-    # container's own ~/.bazelrc, which Bazel reads after the workspace's and which leaves the checkout's user.bazelrc
-    # alone.
+    # Pin the workflow's counts instead, in the container's own ~/.bazelrc, which Bazel reads after the workspace's and
+    # which leaves the checkout's user.bazelrc alone: two build jobs, as the workflow's build job, which lost its runner
+    # to swapping with the three or four .bazelrc gives 16 GB, and the tests' share of 16 GB.
     # LINT.IfChange(runner_jobs)
-    printf 'build --jobs=4\ntest --local_test_jobs=2\n' > ~/.bazelrc
-    # LINT.ThenChange(//.bazelrc:bazel_memory_bound)
+    printf 'build --jobs=2\ntest --local_test_jobs=2\n' > ~/.bazelrc
+    # LINT.ThenChange(//.bazelrc:bazel_memory_bound, //.github/workflows/build_test.yml:build_jobs)
 
     echo '=== 4. Installing Project Dependencies ==='
     grep -v '^\s*#' dependencies.txt | xargs apt-get install -y --no-install-recommends
