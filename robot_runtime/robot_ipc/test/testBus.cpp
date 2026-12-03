@@ -40,6 +40,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -279,9 +280,9 @@ class RawSession {
     self.samples_.push_back(std::move(bytes));
   }
 
-  z_owned_session_t session_;
+  z_owned_session_t session_ = {};
   bool open_ = false;
-  z_owned_subscriber_t subscriber_;
+  z_owned_subscriber_t subscriber_ = {};
   bool subscribed_ = false;
   absl::Mutex mutex_;
   std::vector<std::string> samples_ ABSL_GUARDED_BY(mutex_);

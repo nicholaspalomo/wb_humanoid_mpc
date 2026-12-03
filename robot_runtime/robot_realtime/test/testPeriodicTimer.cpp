@@ -31,6 +31,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <chrono>
 #include <cstdint>
 #include <thread>
+#include <vector>
 
 #include "gtest/gtest.h"
 
@@ -132,9 +133,11 @@ TEST(PeriodicTimerTest, neverWakesBeforeItsDeadlineAndKeepsDeadlinesOnTheGrid) {
 TEST(PeriodicTimerTest,
      pacesWithAbsoluteDeadlinesSoComputeTimeDoesNotAccumulate) {
   // Half of every period is spent computing. A timer that slept one period
-  // after each cycle would take 1.5 times as long; with absolute deadlines (and
-  // catching up after any scheduling hiccup) the loop ends on its last
-  // deadline.
+  // after each cycle would wake 1.5 ms later every cycle, about 75 ms late in
+  // the median cycle; with absolute deadlines (and catching up after any
+  // scheduling hiccup) the deadlines stay on their grid and the median cycle
+  // wakes on time. The median, unlike the loop's total time, is not moved by
+  // a few cycles a loaded machine preempts, as CI's shared runners do.
   const nanoseconds period = milliseconds(3);
   constexpr int kCycles = 100;
   PeriodicTimer timer(period, OverrunPolicy::kCatchUp);
@@ -143,16 +146,20 @@ TEST(PeriodicTimerTest,
   const nanoseconds firstDeadline = timer.nextDeadline();
 
   TimerWakeup last;
+  std::vector<nanoseconds> lateness;
   for (int cycle = 0; cycle < kCycles; ++cycle) {
     last = timer.waitForNextPeriod();
+    lateness.push_back(last.lateness);
     busyWaitFor(period / 2);
   }
   const nanoseconds elapsed = monotonicNow() - begin;
+  std::nth_element(lateness.begin(), lateness.begin() + kCycles / 2,
+                   lateness.end());
 
   EXPECT_EQ(last.deadline, firstDeadline + (kCycles - 1) * period);
   EXPECT_GE(elapsed, kCycles * period);
-  EXPECT_LT(elapsed, kCycles * period + period / 2 + milliseconds(100))
-      << "a drifting timer would take about 450 ms";
+  EXPECT_LT(lateness[kCycles / 2], period)
+      << "a drifting timer wakes about 75 ms late in the median cycle";
 }
 
 TEST(PeriodicTimerTest,

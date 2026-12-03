@@ -122,12 +122,13 @@ absl::StatusOr<std::vector<std::vector<size_t>>> stepGroupsFromConfig(
                          "', which is not a contact of the set (",
                          absl::StrJoin(modelSettings.contactNames, ", "), ")"));
       }
-      if (groupOfContact[index->second].has_value()) {
+      std::optional<size_t>& groupOfThisContact = groupOfContact[index->second];
+      if (groupOfThisContact.has_value()) {
         return absl::InvalidArgumentError(absl::StrCat(
             path, ".contacts names '", name, "', which step_groups[",
-            *groupOfContact[index->second], "] already has"));
+            *groupOfThisContact, "] already has"));
       }
-      groupOfContact[index->second] = group;
+      groupOfThisContact = group;
       contacts.push_back(index->second);
     }
     groups.push_back(std::move(contacts));

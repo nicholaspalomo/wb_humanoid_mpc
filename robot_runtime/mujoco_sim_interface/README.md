@@ -174,7 +174,10 @@ the loop rebases its schedule; real-time factor 0.991), past the 10 ms bound: no
 length, with or without a viewer, and its cause is not known, so that target can fail now and then. The two targets
 that put the viewer on the physics' cores are `flaky` in BUILD.bazel, so Bazel runs a failed one up to twice more: on CI's
 shared 4-core runners, and in 2 of 8 runs on this workstation, the physics-core target's single window pair crossed the
-p99 or late-step margin without a viewer that delays the physics, which would fail every attempt.
+p99 or late-step margin without a viewer that delays the physics, which would fail every attempt. All four targets are
+tagged `dedicated_cores`, which CI leaves out (the Makefile's `CI_TEST_TAG_FILTERS`, and the arm64 workflow's test step):
+on GitHub's shared 4-vCPU runners the physics-core target failed all three attempts, because the host's preemptions of
+the virtual CPUs are larger than the margins it measures. Run them on a machine of their own.
 
 Two placements are not defaults, and fail the bounds:
 

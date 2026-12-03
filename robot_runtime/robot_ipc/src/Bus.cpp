@@ -135,6 +135,9 @@ class Waker {
   Waker() = default;
   Waker(const Waker&) = delete;
   Waker& operator=(const Waker&) = delete;
+  Waker(Waker&&) = delete;
+  Waker& operator=(Waker&&) = delete;
+  ~Waker() = default;
 
   void wake() {
     absl::MutexLock lock(mutex_);
@@ -164,8 +167,8 @@ struct OutgoingMessage {
 // The Zenoh publisher of one topic and its liveliness token. The IO thread's
 // own, once it runs.
 struct TopicWriter {
-  z_owned_publisher_t publisher;
-  z_owned_liveliness_token_t token;
+  z_owned_publisher_t publisher = {};
+  z_owned_liveliness_token_t token = {};
   QosProfile profile = QosProfile::kReliableEvents;
   uint64_t writerId = 0;
   // The sequence number of the last sample written; the next one is one more.
@@ -185,8 +188,8 @@ struct Subscription {
   Bus::MessageHandler messageHandler;
   Bus::RawHandler rawHandler;
   TopicCounters* absl_nullable counters = nullptr;
-  z_owned_subscriber_t subscriber;
-  z_owned_liveliness_token_t token;
+  z_owned_subscriber_t subscriber = {};
+  z_owned_liveliness_token_t token = {};
   // True once the subscriber and the token are declared; the bus drops them.
   bool declared = false;
 
@@ -466,7 +469,7 @@ class Bus::Impl {
   const z_loaned_session_t* absl_nullable session_ = nullptr;
   Waker waker_;
   TokenInbox tokenInbox_;
-  z_owned_subscriber_t tokenSubscriber_;
+  z_owned_subscriber_t tokenSubscriber_ = {};
   bool tokenSubscriberDeclared_ = false;
 
   // Serializes the configuration calls, start() and stop(), which hold it
@@ -589,7 +592,7 @@ absl::StatusOr<TopicWriter* absl_nonnull> Bus::Impl::writerFor(
         absl::StrCat("robot_ipc: cannot declare the Zenoh publisher of '",
                      topic, "' (", keyExpr, ")"));
   }
-  const absl::Status token = declareToken(
+  absl::Status token = declareToken(
       session_,
       endpointTokenKeyExpr(options_.network,
                            EndpointToken{.role = EndpointRole::kPublisher,
@@ -632,7 +635,7 @@ absl::Status Bus::Impl::declareSubscriber(Subscription& subscription) {
         absl::StrCat("robot_ipc: cannot declare the Zenoh subscriber of '",
                      subscription.topic, "' (", keyExpr, ")"));
   }
-  const absl::Status token = declareToken(
+  absl::Status token = declareToken(
       session_,
       endpointTokenKeyExpr(options_.network,
                            EndpointToken{.role = EndpointRole::kSubscriber,
@@ -672,7 +675,7 @@ absl::Status Bus::Impl::addSubscription(
   Subscription& entry = *subscription;
   const std::string topic = subscription->topic;
   subscriptions_.emplace(topic, std::move(subscription));
-  const absl::Status declared = declareSubscriber(entry);
+  absl::Status declared = declareSubscriber(entry);
   if (!declared.ok()) {
     subscriptions_.erase(topic);
     return declared;

@@ -325,7 +325,7 @@ class WorkflowJobsTest(unittest.TestCase):
         self.assertRegex(self.makefile, r"(?m)^TEST_TARGETS \?= //\.\.\.$")
         self.assertRegex(
             self.makefile,
-            r"(?m)^\t.*\$\(bazel_indexed\) test -- \$\(TEST_TARGETS\)$",
+            r"(?m)^\t.*\$\(bazel_indexed\) test \$\(if \$\(CI\),\$\(CI_TEST_TAG_FILTERS\)\) -- \$\(TEST_TARGETS\)$",
         )
 
     def test_clang_tidy_lints_the_test_batches(self):

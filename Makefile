@@ -102,8 +102,13 @@ compile-commands:
 ## Run all tests, or a batch of them: make test-all TEST_TARGETS="//robot_runtime/... -//robot_runtime/robot_ipc/..."
 ## (CI runs its package batches this way: .github/workflows/build_test.yml)
 TEST_TARGETS ?= //...
+# CI's shared runners leave out the tests tagged dedicated_cores, which time a thread against noise only a machine of
+# its own keeps low enough (robot_runtime/mujoco_sim_interface/README.md, "Viewers").
+# LINT.IfChange(ci_test_tag_filters)
+CI_TEST_TAG_FILTERS := --test_tag_filters=-dedicated_cores
+# LINT.ThenChange(//.github/workflows/robot_arm64.yml:ci_test_tag_filters)
 test-all:
-	$(source_env) && $(bazel_indexed) test -- $(TEST_TARGETS)
+	$(source_env) && $(bazel_indexed) test $(if $(CI),$(CI_TEST_TAG_FILTERS)) -- $(TEST_TARGETS)
 
 ## Run local CI emulator (matches GitHub Actions clean container setup)
 ci-local:

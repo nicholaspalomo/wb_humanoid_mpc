@@ -67,7 +67,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/config/reference/GaitFromConfig.h"
 #include "legged_common_mpc/config/reference/ReferenceFromConfig.h"
 #include "legged_common_mpc/config/reference/ReferenceSettings.h"
-#include "legged_common_mpc/gait/GaitSchedule.h"
 #include "legged_common_mpc/gait/GaitScheduleUpdater.h"
 #include "legged_common_mpc/gait/ModeSequenceTemplate.h"
 #include "legged_common_mpc/gait/MotionPhaseDefinition.h"
@@ -462,6 +461,8 @@ BasePlanarMotion ProceduralMpcMotionManager::updateMeasuredMotion(
 
 void ProceduralMpcMotionManager::updateRollingSteps(
     scalar_t initTime, scalar_t finalTime, const vector4_t& velCommand) {
+  // Called only with the scheduler (preSolverRun()).
+  if (!rollingStepScheduler_.has_value()) return;
   const vector3_t cmdTwistBaseRtWorldEwrtHeading(
       velCommand(0), velCommand(1),
       velCommand(WalkingVelocityCommand::kAngularVelocityZIndex));

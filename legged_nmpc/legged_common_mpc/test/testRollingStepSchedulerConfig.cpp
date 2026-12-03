@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "absl/base/nullability.h"
+#include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
@@ -115,6 +116,18 @@ mpc_config::GaitFile tron1Steps() {
   return gaitFile;
 }
 
+/** tron1Steps() with `edit` applied to its rolling_lateral_debt block. */
+mpc_config::GaitFile tron1StepsWith(
+    absl::FunctionRef<void(mpc_config::RollingStepSchedulerConfig&)> edit) {
+  mpc_config::GaitFile gaitFile = tron1Steps();
+  // tron1Steps() sets the block; bugprone-unchecked-optional-access needs the
+  // check.
+  if (gaitFile.rolling_lateral_debt.has_value()) {
+    edit(*gaitFile.rolling_lateral_debt);
+  }
+  return gaitFile;
+}
+
 /** The status of the settings of `gaitFile` on Tron1. */
 absl::Status tron1Status(const mpc_config::GaitFile& gaitFile) {
   const absl::StatusOr<ModelSettings> tron1 =
@@ -166,8 +179,13 @@ TEST(RollingStepSchedulerConfig, TheShippedWheeledGaitFilesStepTheirWheels) {
         rollingStepSchedulerSettingsFromConfig(*gaitFile, *modelSettings);
     ASSERT_TRUE(settings.ok()) << settings.status();
     ASSERT_TRUE(settings->has_value());
-    EXPECT_EQ(groupNames(**settings, *modelSettings), robot.groups);
-    EXPECT_GE((*settings)->commitWindow, (*settings)->minLiftOffLead);
+    // An if as well: bugprone-unchecked-optional-access does not see the
+    // ASSERT.
+    if (const std::optional<RollingStepSchedulerSettings>& block = *settings;
+        block.has_value()) {
+      EXPECT_EQ(groupNames(*block, *modelSettings), robot.groups);
+      EXPECT_GE(block->commitWindow, block->minLiftOffLead);
+    }
   }
 }
 
@@ -209,48 +227,66 @@ TEST(RollingStepSchedulerConfig, AMalformedSelectionIsRefused) {
 }
 
 TEST(RollingStepSchedulerConfig, AMalformedGroupIsRefused) {
-  mpc_config::GaitFile empty = tron1Steps();
-  empty.rolling_lateral_debt->step_groups.push_back(group({}));
+  const mpc_config::GaitFile empty =
+      tron1StepsWith([](mpc_config::RollingStepSchedulerConfig& block) {
+        block.step_groups.push_back(group({}));
+      });
   EXPECT_THAT(tron1Status(empty).message(),
               HasSubstr("step_groups[2].contacts is empty"));
 
-  mpc_config::GaitFile unknown = tron1Steps();
-  unknown.rolling_lateral_debt->step_groups[1] = group({"wheel_X_contact"});
+  const mpc_config::GaitFile unknown =
+      tron1StepsWith([](mpc_config::RollingStepSchedulerConfig& block) {
+        block.step_groups[1] = group({"wheel_X_contact"});
+      });
   EXPECT_THAT(tron1Status(unknown).message(),
               HasSubstr("'wheel_X_contact', which is not a contact"));
 
-  mpc_config::GaitFile twice = tron1Steps();
-  twice.rolling_lateral_debt->step_groups[1] = group({kRightWheel, kLeftWheel});
+  const mpc_config::GaitFile twice =
+      tron1StepsWith([](mpc_config::RollingStepSchedulerConfig& block) {
+        block.step_groups[1] = group({kRightWheel, kLeftWheel});
+      });
   EXPECT_THAT(tron1Status(twice).message(),
               HasSubstr("which step_groups[0] already has"));
 
-  mpc_config::GaitFile missing = tron1Steps();
-  missing.rolling_lateral_debt->step_groups.pop_back();
+  const mpc_config::GaitFile missing =
+      tron1StepsWith([](mpc_config::RollingStepSchedulerConfig& block) {
+        block.step_groups.pop_back();
+      });
   EXPECT_THAT(tron1Status(missing).message(),
               HasSubstr("no group with the contact 'wheel_R_contact'"));
 }
 
 TEST(RollingStepSchedulerConfig, ADurationOrDebtOutOfRangeIsRefused) {
-  mpc_config::GaitFile debt = tron1Steps();
-  debt.rolling_lateral_debt->max_lateral_debt = 0.0;
+  const mpc_config::GaitFile debt =
+      tron1StepsWith([](mpc_config::RollingStepSchedulerConfig& block) {
+        block.max_lateral_debt = 0.0;
+      });
   EXPECT_THAT(tron1Status(debt).message(),
               HasSubstr("max_lateral_debt is 0; it must be finite"));
 
-  mpc_config::GaitFile swing = tron1Steps();
-  swing.rolling_lateral_debt->swing_duration = std::nan("");
+  const mpc_config::GaitFile swing =
+      tron1StepsWith([](mpc_config::RollingStepSchedulerConfig& block) {
+        block.swing_duration = std::nan("");
+      });
   EXPECT_THAT(tron1Status(swing).message(), HasSubstr("swing_duration is nan"));
 
-  mpc_config::GaitFile stance = tron1Steps();
-  stance.rolling_lateral_debt->min_stance_duration = -0.1;
+  const mpc_config::GaitFile stance =
+      tron1StepsWith([](mpc_config::RollingStepSchedulerConfig& block) {
+        block.min_stance_duration = -0.1;
+      });
   EXPECT_THAT(tron1Status(stance).message(),
               HasSubstr("min_stance_duration is -0.1"));
 
-  mpc_config::GaitFile lead = tron1Steps();
-  lead.rolling_lateral_debt->min_lift_off_lead = 0.0;
+  const mpc_config::GaitFile lead =
+      tron1StepsWith([](mpc_config::RollingStepSchedulerConfig& block) {
+        block.min_lift_off_lead = 0.0;
+      });
   EXPECT_THAT(tron1Status(lead).message(), HasSubstr("min_lift_off_lead is 0"));
 
-  mpc_config::GaitFile window = tron1Steps();
-  window.rolling_lateral_debt->commit_window = 0.05;
+  const mpc_config::GaitFile window =
+      tron1StepsWith([](mpc_config::RollingStepSchedulerConfig& block) {
+        block.commit_window = 0.05;
+      });
   EXPECT_THAT(tron1Status(window).message(),
               HasSubstr("commit_window is 0.05; it must be finite and at least "
                         "min_lift_off_lead (0.1)"));
@@ -260,9 +296,10 @@ TEST(RollingStepSchedulerConfig, AContactSetWithAFixedPointIsRefused) {
   const absl::StatusOr<ModelSettings> anymalB =
       settingsOf(kAnymalBTask, kAnymalBUrdf);
   ASSERT_TRUE(anymalB.ok()) << anymalB.status();
-  mpc_config::GaitFile gaitFile = tron1Steps();
-  gaitFile.rolling_lateral_debt->step_groups = {
-      group({anymalB->contactNames[0]})};
+  const mpc_config::GaitFile gaitFile =
+      tron1StepsWith([&anymalB](mpc_config::RollingStepSchedulerConfig& block) {
+        block.step_groups = {group({anymalB->contactNames[0]})};
+      });
   EXPECT_THAT(rollingStepSchedulerSettingsFromConfig(gaitFile, *anymalB)
                   .status()
                   .message(),

@@ -1722,6 +1722,7 @@ cc_test(
         "//robot_models/limx_tron1/tron1_description",
     ],
     deps = [
+        "@abseil-cpp//absl/functional:function_ref",
         ":legged_common_mpc",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "@abseil-cpp//absl/base:nullability",

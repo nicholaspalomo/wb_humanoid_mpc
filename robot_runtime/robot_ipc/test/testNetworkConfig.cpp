@@ -35,7 +35,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 // network, the key expressions of KeyExprs.h and the envelope of
 // WireProtocol.h.
 
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
@@ -616,11 +615,14 @@ TEST(WireProtocolTest, AnEnvelopeRoundTripsAndATruncatedOneDoesNotDecode) {
   EXPECT_EQ(envelopeProtocolVersion(bytes), kWireProtocolVersion);
   const std::optional<EnvelopeView> envelope = decodeEnvelope(bytes);
   ASSERT_TRUE(envelope.has_value());
-  EXPECT_EQ(envelope->header.writerId, header.writerId);
-  EXPECT_EQ(envelope->header.sequenceNumber, 42u);
-  EXPECT_EQ(envelope->header.sourceTimestampNs, -5);
-  EXPECT_EQ(envelope->typeName, "pkg.Message");
-  EXPECT_EQ(envelope->payload, std::string("\x00\x01payload", 9));
+  // An if as well: bugprone-unchecked-optional-access does not see the ASSERT.
+  if (envelope.has_value()) {
+    EXPECT_EQ(envelope->header.writerId, header.writerId);
+    EXPECT_EQ(envelope->header.sequenceNumber, 42u);
+    EXPECT_EQ(envelope->header.sourceTimestampNs, -5);
+    EXPECT_EQ(envelope->typeName, "pkg.Message");
+    EXPECT_EQ(envelope->payload, std::string("\x00\x01payload", 9));
+  }
 
   EXPECT_EQ(envelopeProtocolVersion("abc"), std::nullopt);
   EXPECT_FALSE(
@@ -631,7 +633,7 @@ TEST(WireProtocolTest, AnEnvelopeRoundTripsAndATruncatedOneDoesNotDecode) {
   const std::optional<EnvelopeView> empty =
       decodeEnvelope(bytes.substr(0, kEnvelopeHeaderBytes + 11));
   ASSERT_TRUE(empty.has_value());
-  EXPECT_TRUE(empty->payload.empty());
+  if (empty.has_value()) EXPECT_TRUE(empty->payload.empty());
 }
 
 }  // namespace

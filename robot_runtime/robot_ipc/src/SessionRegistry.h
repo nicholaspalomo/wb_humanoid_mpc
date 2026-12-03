@@ -48,6 +48,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace robot::ipc {
 
 /** A share of a session from SessionRegistry::acquire(). */
+// NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init): acquire() builds every lease with session set; a null default would break absl_nonnull.
 struct SessionLease {
   /** Valid until the matching SessionRegistry::release(). */
   const z_loaned_session_t* absl_nonnull session;
@@ -91,7 +92,7 @@ class SessionRegistry {
 
  private:
   struct Session {
-    z_owned_session_t session;
+    z_owned_session_t session = {};
     // The configuration with the listen port left out, which the buses that
     // share the session must agree on.
     std::string sharedConfig;

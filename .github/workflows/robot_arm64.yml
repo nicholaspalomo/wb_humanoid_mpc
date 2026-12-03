@@ -126,8 +126,10 @@ jobs:
       # tests run on the laptop's architecture only (build_test.yml).
       - name: Test the Robot Side
         run: |
-          bazel test --build_tests_only --test_lang_filters=cc \
+          # LINT.IfChange(ci_test_tag_filters)
+          bazel test --build_tests_only --test_lang_filters=cc --test_tag_filters=-dedicated_cores \
             //robot_runtime/... //legged_nmpc/legged_common_mpc_app/robot/...
+          # LINT.ThenChange(//Makefile:ci_test_tag_filters)
 
       # As build_test.yml: also after a failed or canceled build, trimmed past 6 GB to what this build used.
       - name: Trim the Bazel Disk Cache

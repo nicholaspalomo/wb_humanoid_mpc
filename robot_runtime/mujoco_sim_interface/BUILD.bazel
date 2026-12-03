@@ -592,7 +592,11 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = ["//robot_models/drc_atlas/drc_atlas_description"],
     env = {"LP_NUM_THREADS": "2"},
-    tags = ["exclusive"],
+    # Not on CI's shared runners (the Makefile's CI_TEST_TAG_FILTERS): the bounds are a dedicated machine's.
+    tags = [
+        "dedicated_cores",
+        "exclusive",
+    ],
     deps = WEB_VIEWER_SIM_RATE_DEPS,
 )
 
@@ -604,7 +608,11 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = ["//robot_models/drc_atlas/drc_atlas_description"],
     env = {"LP_NUM_THREADS": "8"},
-    tags = ["exclusive"],
+    # Not on CI's shared runners (the Makefile's CI_TEST_TAG_FILTERS): the bounds are a dedicated machine's.
+    tags = [
+        "dedicated_cores",
+        "exclusive",
+    ],
     deps = WEB_VIEWER_SIM_RATE_DEPS,
 )
 
@@ -619,7 +627,11 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = ["//robot_models/drc_atlas/drc_atlas_description"],
     env = {"LP_NUM_THREADS": "2"},
-    tags = ["exclusive"],
+    # Not on CI's shared runners (the Makefile's CI_TEST_TAG_FILTERS): the bounds are a dedicated machine's.
+    tags = [
+        "dedicated_cores",
+        "exclusive",
+    ],
     deps = WEB_VIEWER_SIM_RATE_DEPS,
 )
 
@@ -634,7 +646,11 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = ["//robot_models/drc_atlas/drc_atlas_description"],
     env = {"LP_NUM_THREADS": "2"},
-    tags = ["exclusive"],
+    # Not on CI's shared runners (the Makefile's CI_TEST_TAG_FILTERS): the bounds are a dedicated machine's.
+    tags = [
+        "dedicated_cores",
+        "exclusive",
+    ],
     deps = WEB_VIEWER_SIM_RATE_DEPS,
 )
 # LINT.ThenChange(//robot_runtime/mujoco_sim_interface/test/testWebViewerSimRate.cpp:default_placements, //robot_runtime/mujoco_sim_interface/README.md:sim_rate_targets)
