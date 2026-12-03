@@ -67,7 +67,8 @@ py_test(
 # text parses to the edited message, a one-value edit changes one token, a no-op edit changes nothing).
 py_test(
     name = "test_textproto_save",
-    size = "small",
+    # 14 s on the workstation; it edits every shipped configuration file, and on CI's runner that ran past small's 60 s.
+    size = "medium",
     srcs = ["config_textproto/test_textproto_save.py"],
     data = _TEXTPROTO_FILES,
     main = "config_textproto/test_textproto_save.py",
