@@ -27,12 +27,14 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "gtest/gtest.h"
@@ -85,28 +87,39 @@ TEST(RealtimeLoopRunner, PacesTheCyclesOnAbsoluteDeadlines) {
   constexpr int kCycles = 100;
   RealtimeLoopRunner runner(loopConfig(kPeriod, milliseconds(1000)));
   std::atomic<int> cycles{0};
-  std::atomic<int64_t> firstCycleNs{0};
-  std::atomic<int64_t> lastCycleNs{0};
+  // The start of each cycle; the loop thread writes each slot once and
+  // stop() joins it before the test reads them.
+  std::vector<int64_t> startNs(kCycles + 1, 0);
   // Half of every period spent computing: a loop that slept a whole period
-  // after its work would drift by that much.
+  // after its work would start a cycle every 1.5 periods.
   ASSERT_TRUE(runner
                   .start([&]() {
                     const int cycle = cycles.fetch_add(1);
-                    const int64_t now = robot::realtime::monotonicNow().count();
-                    if (cycle == 0) firstCycleNs.store(now);
-                    if (cycle == kCycles) lastCycleNs.store(now);
+                    if (cycle <= kCycles) {
+                      startNs[cycle] = robot::realtime::monotonicNow().count();
+                    }
                     spinFor(kPeriod / 2);
                   })
                   .ok());
   ASSERT_TRUE(waitFor([&]() { return cycles.load() > kCycles; }));
   runner.stop();
+
+  // On the grid the median cycle starts one period after the one before. A
+  // cycle a loaded machine preempts makes one interval longer and the next
+  // ones shorter or skipped, which moves the loop's total time (CI's shared
+  // runner once took 1.7 times the grid's) but not the median.
+  std::vector<int64_t> intervalsNs;
+  for (int cycle = 1; cycle <= kCycles; ++cycle) {
+    intervalsNs.push_back(startNs[cycle] - startNs[cycle - 1]);
+  }
+  std::nth_element(intervalsNs.begin(), intervalsNs.begin() + kCycles / 2,
+                   intervalsNs.end());
   const double elapsed =
-      static_cast<double>(lastCycleNs.load() - firstCycleNs.load()) * 1.0e-9;
+      static_cast<double>(startNs[kCycles] - startNs[0]) * 1.0e-9;
   const double expected = kCycles * 1.0e-3 * 2.0;
-  // On the grid: no drift of half a period per cycle (that would be 1.5x), and
-  // a little slack for a loaded machine.
   EXPECT_GE(elapsed, expected * 0.99);
-  EXPECT_LT(elapsed, expected * 1.25);
+  EXPECT_LT(intervalsNs[kCycles / 2], kPeriod.count() * 5 / 4)
+      << "a drifting loop starts a cycle every 1.5 periods";
   EXPECT_GE(runner.cycles(), static_cast<uint64_t>(kCycles));
 }
 
