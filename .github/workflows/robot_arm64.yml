@@ -10,11 +10,13 @@ name: Robot Side on arm64
 # image from that bundle with tools/deploy/deploy_robot.sh, as a deploy does, and a push publishes it. The MPC, the GUI
 # and the viewers run on the laptop and are built and tested by build_test.yml.
 
+# Pushes to main only: a branch is tested through its pull request. Push runs on the user/** branches as well ran every
+# commit with an open pull request twice, once per event, and the concurrency group below canceled one of the two,
+# which left canceled checks on the pull request.
 on:
   push:
     branches:
       - main
-      - user/**
   pull_request:
     branches:
       - '**'

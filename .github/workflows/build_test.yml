@@ -1,10 +1,12 @@
 name: Full Install & Build Tests
 
+# Pushes to main only: a branch is tested through its pull request. Push runs on the user/** branches as well ran every
+# commit with an open pull request twice, once per event, and the concurrency group below canceled one of the two,
+# which left canceled checks on the pull request.
 on:
   push:
     branches:
       - main
-      - user/**
   pull_request:
     branches:
       - '**'
@@ -13,8 +15,7 @@ on:
     branches:
       - main
 
-# A push to a branch with an open pull request starts this workflow twice for one commit, once per event. Both share a
-# group, so the later one cancels the earlier one instead of both building from scratch side by side.
+# A newer commit of the same branch or pull request cancels the run of the older one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
