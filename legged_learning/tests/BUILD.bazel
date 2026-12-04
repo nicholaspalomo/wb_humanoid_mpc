@@ -61,6 +61,19 @@ py_test(
     ],
 )
 
+# What the training binaries share: the workspace paths and the PPO command line and metrics (training/ppo_runner.py).
+py_test(
+    name = "test_ppo_runner",
+    size = "small",
+    srcs = ["test_ppo_runner.py"],
+    deps = [
+        "//legged_learning/training:training_lib",
+        requirement("brax"),
+        requirement("jax"),
+        requirement("jaxlib"),
+    ],
+)
+
 py_test(
     name = "test_cartpole",
     size = "medium",

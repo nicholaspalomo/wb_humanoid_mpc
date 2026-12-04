@@ -37,26 +37,19 @@ import os
 from typing import Any
 import unittest
 
-from legged_mpc_config import contact_planning_file_pb2
-from legged_mpc_config import gait_file_pb2
 from legged_mpc_config import joint_pd_gains_file_pb2
 from legged_mpc_config import mpc_parameter_update_pb2
-from legged_mpc_config import reference_file_pb2
 from legged_mpc_config import task_file_pb2
 from remote_control_test_proto import tuning_test_file_pb2
 
 from config_textproto import textproto_document
 from config_textproto import textproto_save
 import nproto_textproto
+import operator_test_support
 from remote_control import config_schema
 
 ROOT = os.path.join(os.environ.get("TEST_SRCDIR", ""), "_main")
-FILE_MESSAGES = (
-    task_file_pb2.TaskFile,
-    reference_file_pb2.ReferenceFile,
-    joint_pd_gains_file_pb2.JointPdGainsFile,
-    contact_planning_file_pb2.ContactPlanningFile,
-    gait_file_pb2.GaitFile,
+FILE_MESSAGES = operator_test_support.FILE_SCHEMAS + (
     mpc_parameter_update_pb2.MpcParameterUpdate,
 )
 REGISTRIES = {
@@ -162,8 +155,6 @@ class WalkTest(unittest.TestCase):
                 self.assertEqual(self.specs[path].kind, kind)
         self.assertTrue(self.specs["gain"].renders)
         self.assertFalse(self.specs["robot_name"].renders)
-        self.assertTrue(self.specs["costs"].read_only)
-        self.assertFalse(self.specs["mode"].read_only)
 
     def test_values_come_from_the_file_the_schema_default_or_nowhere(self):
         file_values = {

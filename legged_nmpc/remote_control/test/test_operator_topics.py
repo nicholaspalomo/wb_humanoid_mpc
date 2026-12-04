@@ -293,7 +293,7 @@ class TestTheNodes(unittest.TestCase):
         self.assertTrue(
             os.path.isfile(
                 operator_test_support.repo_path(
-                    operator_bus.DEFAULT_NETWORK_CONFIG
+                    robot_ipc.DEFAULT_NETWORK_CONFIG
                 )
             )
         )

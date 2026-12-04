@@ -35,7 +35,6 @@ import unittest
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from legged_rerun_viewer import bridge
 from legged_rerun_viewer import palette
 from legged_rerun_viewer import robot_meshes
 from legged_rerun_viewer import scene_contract
@@ -93,24 +92,17 @@ def blob_size(contents: rrd_contents.RrdContents, path: str) -> int:
     return pc.binary_length(blobs)[0].as_py()
 
 
-def packed(rgba8) -> int:
-    """Rerun's Rgba32: 0xRRGGBBAA."""
-    red, green, blue, alpha = rgba8
-    return (red << 24) | (green << 16) | (blue << 8) | alpha
-
-
 class RecordingTestCase(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.directory)
         self.rrd_path = os.path.join(self.directory, "recording.rrd")
-        self.recording = bridge.new_recording("test_robot_meshes")
-        self.recording.save(self.rrd_path)
+        self.recording = rrd_contents.saved_recording(
+            "test_robot_meshes", self.rrd_path
+        )
 
     def contents(self) -> rrd_contents.RrdContents:
-        self.recording.flush()
-        self.recording.disconnect()
-        return rrd_contents.RrdContents(self.rrd_path)
+        return rrd_contents.read_back(self.recording, self.rrd_path)
 
 
 class SampleModelTest(RecordingTestCase):
@@ -180,7 +172,8 @@ class SampleModelTest(RecordingTestCase):
             ]
             expected = robot_meshes.visual_color(self.model.visuals[0], style)
             self.assertEqual(
-                base.values("Asset3D:albedo_factor"), [[packed(expected)]]
+                base.values("Asset3D:albedo_factor"),
+                [[rrd_contents.packed(expected)]],
             )
             self.assertEqual(expected[3], round(style.alpha * 255))
 
@@ -189,7 +182,13 @@ class SampleModelTest(RecordingTestCase):
             self.meshes.log_instance(self.recording, style)
         self.assertEqual(
             sorted(self.meshes._mesh_contents),
-            sorted(self.model.mesh_paths()),
+            sorted(
+                {
+                    visual.geometry.path
+                    for visual in self.model.visuals
+                    if isinstance(visual.geometry, urdf_model.Mesh)
+                }
+            ),
         )
 
 
@@ -255,8 +254,7 @@ class ShippedRobotTest(unittest.TestCase):
         directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, directory)
         rrd_path = os.path.join(directory, "recording.rrd")
-        recording = bridge.new_recording("test_robot_meshes")
-        recording.save(rrd_path)
+        recording = rrd_contents.saved_recording("test_robot_meshes", rrd_path)
         model = urdf_model.load_urdf(
             urdf_path, urdf_model.default_search_roots(urdf_path)
         )
@@ -273,9 +271,7 @@ class ShippedRobotTest(unittest.TestCase):
         for style in scene_contract.ROBOT_INSTANCES:
             result = meshes.log_instance(recording, style)
             self.assertEqual(result.meshes, len(mesh_files))
-        recording.flush()
-        recording.disconnect()
-        contents = rrd_contents.RrdContents(rrd_path)
+        contents = rrd_contents.read_back(recording, rrd_path)
         assets = [
             path
             for path, entity in contents.entities.items()

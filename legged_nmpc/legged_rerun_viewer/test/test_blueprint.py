@@ -40,7 +40,6 @@ import unittest
 import rerun.blueprint as rrb
 
 from legged_rerun_viewer import blueprint
-from legged_rerun_viewer import bridge
 from legged_rerun_viewer import plot_config
 from legged_rerun_viewer import scene_contract
 from legged_rerun_viewer import telemetry_contract
@@ -170,12 +169,9 @@ class BlueprintRoundTripTest(unittest.TestCase):
         directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, directory)
         path = os.path.join(directory, "blueprint.rrd")
-        recording = bridge.new_recording("test_blueprint")
-        recording.save(path)
+        recording = rrd_contents.saved_recording("test_blueprint", path)
         recording.send_blueprint(blueprint.build_blueprint("pelvis"))
-        recording.flush()
-        recording.disconnect()
-        contents = rrd_contents.RrdContents(path)
+        contents = rrd_contents.read_back(recording, path)
         self.assertTrue(contents.blueprints)
         expected = {blueprint.SCENE_VIEW_NAME, blueprint.EVENTS_VIEW_NAME}
         for tab in telemetry_contract.TABS:

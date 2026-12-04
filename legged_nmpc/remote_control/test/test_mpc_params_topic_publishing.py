@@ -35,7 +35,6 @@ has a contact-planning file) and of the Unitree G1's (which has none). Needs a d
 import os
 import shutil
 import tempfile
-import tkinter as tk
 from typing import Any
 import unittest
 
@@ -58,9 +57,7 @@ PLANNER_DT = f"{mpc_params_tab.CONTACT_PLANNING_BLOCK}.planner.dt"
 @operator_test_support.requires_display
 class TestMpcParamsTopicPublishing(unittest.TestCase):
     def setUp(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
         self.tmpdir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmpdir, ignore_errors=True)
         config = operator_test_support.copy_config(
@@ -74,13 +71,9 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
             topics.OPERATOR_MPC_PARAMETERS
         )
         self.original = {
-            path: self._read(path)
+            path: operator_test_support.read_text(path)
             for path in (self.task_file, self.planner_file)
         }
-
-    def _read(self, path: str) -> str:
-        with open(path, encoding="utf-8", newline="") as handle:
-            return handle.read()
 
     def _tab(
         self, task_file: str | None = None, **kwargs: Any
@@ -97,7 +90,7 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
     def _row(
         self, tab: mpc_params_tab.MpcParamsTab, key: str
     ) -> slider_row.SliderRow:
-        self.assertTrue(tab.render_category_containing(key), key)
+        self.assertTrue(operator_test_support.show_row(tab, key), key)
         row = tab.slider_rows[key]
         assert isinstance(row, slider_row.SliderRow), key
         return row
@@ -117,20 +110,15 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
 
     def _files_unchanged(self) -> bool:
         return all(
-            self._read(path) == text for path, text in self.original.items()
+            operator_test_support.read_text(path) == text
+            for path, text in self.original.items()
         )
-
-    def _flush(self, tab: mpc_params_tab.MpcParamsTab) -> None:
-        """Runs the pending debounced publish now."""
-        if tab._debounce_publish_id is not None:
-            tab.after_cancel(tab._debounce_publish_id)
-        tab._publish_to_topic()
 
     def test_a_change_publishes_both_files_and_writes_nothing(self):
         tab = self._tab()
         row = self._row(tab, STATE_SCALING)
         row.set_value(row.get_value() * 1.5)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         published = self._published()
         self.assertEqual(published.task.state_weights.scaling, row.get_value())
         self.assertTrue(published.HasField("contact_planning"))
@@ -145,7 +133,7 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
         tab = self._tab()
         planner_row = self._row(tab, PLANNER_DT)
         planner_row.set_value(0.05)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         published = self._published()
         task = nproto_textproto.load_textproto(
             self.task_file, task_file_pb2.TaskFile
@@ -179,7 +167,7 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
         self.assertNotIn(mpc_params_tab.CONTACT_PLANNING_BLOCK, tab.categories)
         row = self._row(tab, STATE_SCALING)
         row.set_value(row.get_value() + 1.0)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         self.assertFalse(self._published().HasField("contact_planning"))
 
     def test_save_writes_the_changes_into_their_files(self):
@@ -216,7 +204,7 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
         with open(self.task_file, "w", encoding="utf-8") as handle:
             handle.write(nproto_textproto.file_text(task))
         self._row(tab, PLANNER_DT).set_value(0.05)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         published = self._published()
         self.assertEqual(published.task.state_weights.scaling, shown + 7.0)
         self.assertEqual(published.contact_planning.planner.dt, 0.05)
@@ -241,7 +229,7 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
         tab = self._tab(param_publisher=None)
         row = self._row(tab, STATE_SCALING)
         row.set_value(row.get_value() + 1.0)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         self.assertEqual(self.publisher.publish_count, 0)
 
     def test_without_online_tuning_nothing_is_published_or_saved(self):
@@ -257,7 +245,7 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
         for step in range(5):
             row.set_value(row.get_value() + step)
         self.assertIsNotNone(tab._debounce_publish_id)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         self.assertEqual(self.publisher.publish_count, 1)
 
     def test_rows_are_keyed_by_their_path_and_labeled_by_their_field_names(
@@ -265,7 +253,7 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
     ):
         tab = self._tab()
         joint = "state_weights.joint_positions[joint=back_bkz].value"
-        self.assertTrue(tab.render_category_containing(joint))
+        self.assertTrue(operator_test_support.show_row(tab, joint))
         # The field and the joint's key, from below the block; the comment of the line is not part of it.
         self.assertEqual(
             tab.slider_rows[joint].name, "joint_positions[back_bkz]"
@@ -303,14 +291,15 @@ class TestMpcParamsTopicPublishing(unittest.TestCase):
             tab.base_controller_value("contact_estimator"), "always_in_contact"
         )
         self.assertIn("always_in_contact", notified)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         self.assertEqual(
             self._published().task.contact_estimator, "always_in_contact"
         )
         self.assertTrue(self._files_unchanged())
         self.assertTrue(tab.save())
         self.assertIn(
-            'contact_estimator: "always_in_contact"', self._read(self.task_file)
+            'contact_estimator: "always_in_contact"',
+            operator_test_support.read_text(self.task_file),
         )
         tab.set_base_controller_value("contact_estimator", "cheater_sim")
         tab.reset_all_defaults()

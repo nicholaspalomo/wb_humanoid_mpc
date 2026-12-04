@@ -289,14 +289,18 @@ class GuiControlsEndToEndTest(unittest.TestCase):
         assert state is not None
         return state
 
+    def _fsm_commands_published(self) -> int:
+        """The FSM commands the GUI's bus has published: written to the network, or dropped by a full queue."""
+        statistics = self.bus.bus.topic_statistics(topics.OPERATOR_FSM_COMMAND)
+        return statistics.written + statistics.send_dropped
+
     def _select_mode(self, mode: str) -> None:
         """Picks `mode` in the FSM drop-down, as a click on it does."""
-        sent = self.bus.fsm_command.last_sequence
+        sent = self._fsm_commands_published()
         self.app.fsm_mode_var.set(mode)
         self.app.fsm_dropdown.event_generate("<<ComboboxSelected>>")
-        self.assertGreater(
-            self.bus.fsm_command.last_sequence,
-            sent,
+        self.assertTrue(
+            self._pump_until(lambda: self._fsm_commands_published() > sent),
             f"selecting {mode} sent nothing",
         )
 

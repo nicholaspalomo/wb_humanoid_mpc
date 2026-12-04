@@ -25,24 +25,8 @@
 # OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 # OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-"""MuJoCo Playground and MJX training examples and tutorials."""
+"""MuJoCo Playground and MJX training examples and tutorials.
 
-from collections.abc import Sequence
-from typing import Any
-
-import jax
-import jax.numpy as jnp
-
-# Backward compatibility polyfill for Brax PPO multi-device replication on newer JAX versions
-if not hasattr(jax, "device_put_replicated"):
-
-    def _device_put_replicated(x: Any, devices: Sequence[Any]) -> Any:
-        def _replicate_leaf(leaf: Any) -> jax.Array:
-            arr = jnp.asarray(leaf)
-            return jax.device_put(
-                jnp.broadcast_to(arr, (len(devices),) + arr.shape)
-            )
-
-        return jax.tree_util.tree_map(_replicate_leaf, x)
-
-    jax.device_put_replicated = _device_put_replicated
+The JAX polyfill Brax PPO needs is installed by legged_learning.training, which the examples train through
+(training/ppo_runner.py).
+"""

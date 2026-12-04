@@ -39,7 +39,6 @@ import unittest
 import numpy as np
 import rerun as rr
 
-from legged_rerun_viewer import bridge
 from legged_rerun_viewer import scalar_batcher
 from legged_rerun_viewer import scene_contract
 import rrd_contents
@@ -66,13 +65,12 @@ class ScalarBatcherTest(unittest.TestCase):
         self.directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.directory)
         self.path = os.path.join(self.directory, "scalars.rrd")
-        self.recording = bridge.new_recording("test_scalar_batcher")
-        self.recording.save(self.path)
+        self.recording = rrd_contents.saved_recording(
+            "test_scalar_batcher", self.path
+        )
 
     def contents(self) -> rrd_contents.RrdContents:
-        self.recording.flush()
-        self.recording.disconnect()
-        return rrd_contents.RrdContents(self.path)
+        return rrd_contents.read_back(self.recording, self.path)
 
     def test_rows_arrive_in_order_on_both_timelines(self) -> None:
         batcher = scalar_batcher.ScalarBatcher(self.recording)
@@ -155,14 +153,13 @@ class FrameBatcherTest(unittest.TestCase):
 
     def recording(self, name: str):
         path = os.path.join(self.directory, f"{name}.rrd")
-        recording = bridge.new_recording(f"test_frame_batcher_{name}")
-        recording.save(path)
+        recording = rrd_contents.saved_recording(
+            f"test_frame_batcher_{name}", path
+        )
         return recording, path
 
     def contents(self, recording, path: str) -> rrd_contents.RrdContents:
-        recording.flush()
-        recording.disconnect()
-        return rrd_contents.RrdContents(path)
+        return rrd_contents.read_back(recording, path)
 
     def test_every_entity_gets_its_rows_on_both_timelines(self) -> None:
         recording, path = self.recording("frames")
@@ -176,7 +173,8 @@ class FrameBatcherTest(unittest.TestCase):
                     ("telemetry/b", [10.0 * step]),
                 ],
             )
-        self.assertEqual(batcher.pending_frames, 5)
+        # Nothing is sent before the flush, which sends the 5 frames' rows of both entities.
+        self.assertEqual(batcher.rows_sent, 0)
         self.assertEqual(batcher.flush(), 10)
         self.assertEqual((batcher.rows_sent, batcher.batches_sent), (10, 1))
         self.assertEqual(batcher.flush(), 0)
@@ -278,7 +276,8 @@ class FrameBatcherTest(unittest.TestCase):
         for step in range(7):
             batcher.append(float(step), WALL, [("telemetry/a", [1.0])])
         self.assertEqual(batcher.batches_sent, 2)
-        self.assertEqual(batcher.pending_frames, 1)
+        # The seventh frame waits for the next flush.
+        self.assertEqual(batcher.flush(), 1)
         with self.assertRaises(ValueError):
             scalar_batcher.FrameBatcher(recording, max_pending_frames=0)
         recording.disconnect()

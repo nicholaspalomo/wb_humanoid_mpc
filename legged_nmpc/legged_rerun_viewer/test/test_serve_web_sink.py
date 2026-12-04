@@ -91,16 +91,16 @@ class ServeWebSinkTest(unittest.TestCase):
         options = rerun_sinks.SinkOptions(
             grpc_port=grpc_port, web_port=web_port
         )
-        return rerun_sinks.attach_sink(
-            "serve_web", self.recording, self.layout, options
+        return rerun_sinks.make_sink("serve_web", self.layout, options).attach(
+            self.recording
         )
 
     def test_serve_web_answers_http(self) -> None:
         ports = loopback_ports.unused_ports(2)
         options = rerun_sinks.SinkOptions(grpc_port=ports[0], web_port=ports[1])
-        description = rerun_sinks.attach_sink(
-            "serve_web", self.recording, self.layout, options
-        )
+        description = rerun_sinks.make_sink(
+            "serve_web", self.layout, options
+        ).attach(self.recording)
         self.assertIn(str(options.web_port), description)
         self.assert_answers_http(options.web_port)
 

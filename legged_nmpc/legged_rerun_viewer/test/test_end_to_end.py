@@ -60,24 +60,15 @@ import loopback_ports
 import robot_ipc
 import rrd_contents
 import synthetic_messages
+import viewer_test_support
 
 TIMEOUT_S = 30.0
-PUBLISHER = "viz"
 LINKS = synthetic_messages.link_names_with_visuals()
 # The points of one line strip of a heavy scene: about 1.5 MB on the wire, enough to fill rerun-sdk's buffers of a
 # viewer that takes nothing (about 100 MiB) within seconds.
 HEAVY_SCENE_POINTS = 50_000
 # How long a heavy feed lasts [s].
 HEAVY_FEED_S = 6.0
-
-
-def wait_for(condition: Callable[[], bool], timeout: float = TIMEOUT_S) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(0.01)
-    return condition()
 
 
 def reserve_unused_port(test: unittest.TestCase) -> int:
@@ -109,11 +100,6 @@ def kill_quietly(pid: int) -> None:
         os.kill(pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
-
-
-def isolated_network() -> robot_ipc.NetworkConfig:
-    """This test process's own domain, with the publisher node."""
-    return robot_ipc.isolated_test_network([PUBLISHER])
 
 
 class Publisher:
@@ -173,14 +159,16 @@ class LoopbackBusTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.directory)
-        self.publisher_bus = robot_ipc.Bus(PUBLISHER, isolated_network())
+        self.publisher_bus = robot_ipc.Bus(
+            viewer_test_support.PUBLISHER,
+            viewer_test_support.isolated_network(),
+        )
         self.addCleanup(self.publisher_bus.close)
         self.publisher_bus.start()
 
     def test_published_messages_reach_the_recording(self) -> None:
         rrd_path = os.path.join(self.directory, "loopback.rrd")
-        recording = bridge.new_recording("test_end_to_end")
-        recording.save(rrd_path)
+        recording = rrd_contents.saved_recording("test_end_to_end", rrd_path)
         recording.send_blueprint(blueprint.build_blueprint("base_link"))
         model = urdf_model.load_urdf(
             synthetic_messages.write_sample_package(self.directory)
@@ -189,7 +177,7 @@ class LoopbackBusTest(unittest.TestCase):
         the_bridge.log_static()
         feed = bus_bridge.BusBridge(
             the_bridge,
-            isolated_network(),
+            viewer_test_support.isolated_network(),
             flush_period=0.02,
         )
         self.addCleanup(feed.stop)
@@ -218,7 +206,9 @@ class LoopbackBusTest(unittest.TestCase):
                 and feed.bus_rejected() >= 1
             )
 
-        self.assertTrue(wait_for(enough), dict(handled))
+        self.assertTrue(
+            viewer_test_support.wait_for(enough, TIMEOUT_S), dict(handled)
+        )
         feed.stop()
         recording.disconnect()
         self.assertEqual(the_bridge.statistics.handler_error_count(), 0)
@@ -268,10 +258,14 @@ class LoopbackBusTest(unittest.TestCase):
     def test_a_restarted_publisher_is_picked_up_again(self) -> None:
         # The bridge's session reconnects to the restarted publisher's session: the bridge needs no restart when the
         # visualization publisher restarts.
-        recording = bridge.new_recording("test_end_to_end_restart")
-        recording.save(os.path.join(self.directory, "restart.rrd"))
+        recording = rrd_contents.saved_recording(
+            "test_end_to_end_restart",
+            os.path.join(self.directory, "restart.rrd"),
+        )
         the_bridge = bridge.RerunBridge(recording, None)
-        feed = bus_bridge.BusBridge(the_bridge, isolated_network())
+        feed = bus_bridge.BusBridge(
+            the_bridge, viewer_test_support.isolated_network()
+        )
         self.addCleanup(feed.stop)
         feed.start()
         handled = the_bridge.statistics.handled
@@ -279,15 +273,19 @@ class LoopbackBusTest(unittest.TestCase):
             if restart == 0:
                 publisher_bus = self.publisher_bus
             else:
-                publisher_bus = robot_ipc.Bus(PUBLISHER, isolated_network())
+                publisher_bus = robot_ipc.Bus(
+                    viewer_test_support.PUBLISHER,
+                    viewer_test_support.isolated_network(),
+                )
                 self.addCleanup(publisher_bus.close)
                 publisher_bus.start()
             before = handled.get(topics.VIZ_TELEMETRY, 0)
             self.assertTrue(
-                wait_for(
+                viewer_test_support.wait_for(
                     telemetry_beyond(
                         Publisher(publisher_bus), handled, before + 5
-                    )
+                    ),
+                    TIMEOUT_S,
                 ),
                 f"restart {restart}: {dict(handled)}",
             )
@@ -311,7 +309,9 @@ class BinaryTest(unittest.TestCase):
         path = os.path.join(self.directory, "network.textproto")
         with open(path, "w", encoding="utf-8") as network_file:
             network_file.write(
-                robot_ipc.format_network_config(isolated_network())
+                robot_ipc.format_network_config(
+                    viewer_test_support.isolated_network()
+                )
             )
         return path
 
@@ -342,7 +342,10 @@ class BinaryTest(unittest.TestCase):
         return process, log_text
 
     def start_publisher(self) -> robot_ipc.Bus:
-        publisher_bus = robot_ipc.Bus(PUBLISHER, isolated_network())
+        publisher_bus = robot_ipc.Bus(
+            viewer_test_support.PUBLISHER,
+            viewer_test_support.isolated_network(),
+        )
         self.addCleanup(publisher_bus.close)
         publisher_bus.start()
         return publisher_bus
@@ -371,7 +374,10 @@ class BinaryTest(unittest.TestCase):
             proxy.wait()
 
         self.addCleanup(kill_proxy)
-        self.assertTrue(wait_for(lambda: listens(port)), f"no proxy on {port}")
+        self.assertTrue(
+            viewer_test_support.wait_for(lambda: listens(port), TIMEOUT_S),
+            f"no proxy on {port}",
+        )
         return proxy
 
     def wait_for_log(
@@ -388,7 +394,9 @@ class BinaryTest(unittest.TestCase):
                 publisher.step()
             return text in log_text()
 
-        self.assertTrue(wait_for(logged, timeout), log_text())
+        self.assertTrue(
+            viewer_test_support.wait_for(logged, timeout), log_text()
+        )
 
     def publish_heavily(
         self, publisher_bus: robot_ipc.Bus, seconds: float
@@ -554,43 +562,25 @@ class BinaryTest(unittest.TestCase):
 
     def run_until_signal(self, signum: int) -> None:
         """Runs the binary against a publisher until it is sent `signum`; checks that it exits 0 with a recording."""
-        publisher_bus = robot_ipc.Bus(PUBLISHER, isolated_network())
-        self.addCleanup(publisher_bus.close)
-        publisher_bus.start()
+        publisher_bus = self.start_publisher()
         rrd_path = os.path.join(self.directory, f"signal_{signum}.rrd")
-        log_path = os.path.join(self.directory, f"signal_{signum}.log")
-        with open(log_path, "w", encoding="utf-8") as log:
-            # pylint: disable-next=consider-using-with  # The process outlives this block; kill_if_running() ends it.
-            process = subprocess.Popen(
-                [
-                    self.binary,
-                    f"--urdf={self.urdf}",
-                    f"--network_config={self.write_network_file()}",
-                    "--rerun_sink=save",
-                    f"--rrd_path={rrd_path}",
-                    "--flush_period=0.02",
-                ],
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            )
-
-        def kill_if_running() -> None:
-            if process.poll() is None:
-                process.kill()
-                process.wait()
-
-        self.addCleanup(kill_if_running)
-
-        def log_text() -> str:
-            with open(log_path, encoding="utf-8") as log_file:
-                return log_file.read()
-
+        process, log_text = self.launch(
+            f"signal_{signum}",
+            f"--urdf={self.urdf}",
+            f"--network_config={self.write_network_file()}",
+            "--rerun_sink=save",
+            f"--rrd_path={rrd_path}",
+            "--flush_period=0.02",
+        )
         publisher = Publisher(publisher_bus)
 
         def subscribed_or_exited() -> bool:
             return "subscribed to" in log_text() or process.poll() is not None
 
-        self.assertTrue(wait_for(subscribed_or_exited), log_text())
+        self.assertTrue(
+            viewer_test_support.wait_for(subscribed_or_exited, TIMEOUT_S),
+            log_text(),
+        )
         # Long enough for the subscriber to connect and take a few messages.
         for _ in range(100):
             publisher.step()

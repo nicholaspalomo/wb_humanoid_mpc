@@ -43,6 +43,15 @@ from legged_rerun_viewer import telemetry_contract
 PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README = os.path.join(PACKAGE_DIR, "README.md")
 SAMPLE_FRAME = "foot_l_contact"
+# A curve of a robot-dependent group identifies its series by position: "[0]" is the group's first name.
+INDEX_SERIES = re.compile(r"^\[(\d+)\]$")
+
+
+def has_series(group: telemetry_contract.SeriesGroup, series: str) -> bool:
+    """True when `series` is one of the group's names, or "[i]" (the i-th name) for a robot-dependent group."""
+    if group.robot_dependent:
+        return INDEX_SERIES.match(series) is not None
+    return series in group.names
 
 
 def plotted_by(panel_path: str, group_path: str) -> bool:
@@ -77,7 +86,7 @@ class PanelTabsTest(unittest.TestCase):
                         assert group is not None
                         self.assertIn(curve.path, panel.paths)
                         self.assertTrue(
-                            group.has_series(curve.series),
+                            has_series(group, curve.series),
                             f"'{curve.series}' is not a series of {curve.path}",
                         )
 

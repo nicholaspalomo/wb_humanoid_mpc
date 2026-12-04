@@ -43,6 +43,7 @@ The content is then validated, and an error identifies the node, the topic or th
 """
 
 import dataclasses
+import os
 import re
 
 from google.protobuf import text_format
@@ -50,6 +51,8 @@ from robot_ipc_proto import network_config_pb2
 
 from robot_ipc import qos_profile
 
+# The network file the processes of one machine share, relative to the repository root.
+DEFAULT_NETWORK_CONFIG = os.path.join("config", "ipc", "network.textproto")
 # The largest domain id whose ports stay below 65536 (domain_config.py).
 MAX_DOMAIN_ID = 232
 # The host of a single-machine network.

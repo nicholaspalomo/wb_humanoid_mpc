@@ -255,11 +255,6 @@ class ParameterSpec:
         """Whether the GUI gives the parameter a widget: an editable kind, not excluded."""
         return _renders(self.kind, self.tuning)
 
-    @property
-    def read_only(self) -> bool:
-        """Whether its widget only shows it: name lists (term toggling is a follow-up) and text."""
-        return self.kind in (Kind.NAME_LIST, Kind.TEXT)
-
     def slider_range(self) -> tuple[float, float] | None:
         """The slider's ends for a number or an integer (slider_range()); None for the other kinds."""
         if self.kind not in (Kind.NUMBER, Kind.INTEGER):

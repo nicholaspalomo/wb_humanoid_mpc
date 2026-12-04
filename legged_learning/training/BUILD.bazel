@@ -13,7 +13,9 @@ py_library(
         "__init__.py",
         "actor_critic.py",
         "bc_warmstart.py",
+        "ppo_runner.py",
         "train_ppo.py",
+        "workspace_paths.py",
     ],
     deps = [
         "//legged_learning/envs",

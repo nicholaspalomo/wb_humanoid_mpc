@@ -47,6 +47,7 @@ from legged_rerun_viewer import bridge
 from legged_rerun_viewer import scene_contract
 from legged_rerun_viewer import telemetry_contract
 from legged_rerun_viewer import urdf_model
+import rrd_contents
 import synthetic_messages
 
 # A G1-sized robot: 29 joints, four telemetryFrames (as the Atlas, G1 and R1 task files track; the SA01's tracks three),
@@ -95,8 +96,9 @@ class BridgeCostTest(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.directory)
-        self.recording = bridge.new_recording("test_bridge_cost")
-        self.recording.save(os.path.join(self.directory, "cost.rrd"))
+        self.recording = rrd_contents.saved_recording(
+            "test_bridge_cost", os.path.join(self.directory, "cost.rrd")
+        )
         self.addCleanup(self.recording.disconnect)
 
     def test_telemetry(self) -> None:

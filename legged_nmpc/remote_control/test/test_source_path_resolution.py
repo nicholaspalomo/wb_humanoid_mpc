@@ -44,6 +44,8 @@ from unittest import mock
 
 import operator_test_support
 from remote_control import config_files
+from remote_control.tk_app import joint_pd_tab
+from remote_control.tk_app import mpc_params_tab
 
 _ATLAS = os.path.join(
     "robot_models", "drc_atlas", "drc_atlas_centroidal_mpc", "config"
@@ -355,6 +357,26 @@ class TestResolveConfigFiles(FakeCheckoutTestCase):
                 self.assertTrue(
                     os.path.isfile(operator_test_support.repo_path(path)), path
                 )
+
+    def test_every_preset_of_the_tuning_tabs_exists(self):
+        presets = (
+            mpc_params_tab.MpcParamsTab.KNOWN_PRESETS,
+            joint_pd_tab.JointPdGainsTab.KNOWN_PRESETS,
+        )
+        for tab_presets in presets:
+            for label, path in tab_presets.items():
+                with self.subTest(label=label, path=path):
+                    self.assertTrue(
+                        os.path.isfile(operator_test_support.repo_path(path))
+                    )
+        # Each tab falls back to its first preset, the robot the GUI's own fallback tries first.
+        self.assertEqual(
+            list(presets[0].values())[0], config_files.DEFAULT_TASK_FILES[0]
+        )
+        self.assertEqual(
+            list(presets[1].values())[0],
+            config_files.DEFAULT_PD_GAINS_FILES[0],
+        )
 
 
 class TestDefaults(FakeCheckoutTestCase):

@@ -71,10 +71,6 @@ _CONTROL_SEQUENCE_INTRODUCER = "["
 _ARROW_KEYS = {"A": KEY_UP, "B": KEY_DOWN, "C": KEY_RIGHT, "D": KEY_LEFT}
 
 
-def clamp(value: float, min_value: float, max_value: float) -> float:
-    return max(min_value, min(value, max_value))
-
-
 def read_key(read_char: Callable[[], str | None]) -> str | None:
     """The next key: an arrow key as KEY_UP..KEY_LEFT, any other key as its character, None when none is waiting.
 
@@ -109,8 +105,8 @@ class KeyboardCommand:
         cmd_max_lnorm_linvel_base_rt_world_ewrt_heading_y: float = 1.0,
         cmd_max_lnorm_angvel_base_rt_world_ewrt_world_z: float = 1.0,
         cmd_pos_base_rt_surface_ewrt_world_z: float = 0.8,
-        cmd_min_pos_base_rt_surface_ewrt_world_z: float = 0.2,
-        cmd_max_pos_base_rt_surface_ewrt_world_z: float = 1.0,
+        cmd_min_pos_base_rt_surface_ewrt_world_z: float = teleop.CMD_MIN_POS_BASE_RT_SURFACE_EWRT_WORLD_Z,
+        cmd_max_pos_base_rt_surface_ewrt_world_z: float = teleop.CMD_MAX_POS_BASE_RT_SURFACE_EWRT_WORLD_Z,
         cmd_step_pos_base_rt_surface_ewrt_world_z: float = 0.01,
     ) -> None:
         self.cmd_max_lnorm_linvel_base_rt_world_ewrt_heading_x = (
@@ -131,7 +127,7 @@ class KeyboardCommand:
         self.cmd_step_pos_base_rt_surface_ewrt_world_z = (
             cmd_step_pos_base_rt_surface_ewrt_world_z
         )
-        self.cmd_pos_base_rt_surface_ewrt_world_z = clamp(
+        self.cmd_pos_base_rt_surface_ewrt_world_z = teleop.clamp(
             cmd_pos_base_rt_surface_ewrt_world_z,
             cmd_min_pos_base_rt_surface_ewrt_world_z,
             cmd_max_pos_base_rt_surface_ewrt_world_z,
@@ -180,7 +176,7 @@ class KeyboardCommand:
             cmd_err_pos_base_rt_surface_ewrt_world_z = (
                 -self.cmd_step_pos_base_rt_surface_ewrt_world_z
             )
-        self.cmd_pos_base_rt_surface_ewrt_world_z = clamp(
+        self.cmd_pos_base_rt_surface_ewrt_world_z = teleop.clamp(
             self.cmd_pos_base_rt_surface_ewrt_world_z
             + cmd_err_pos_base_rt_surface_ewrt_world_z,
             self.cmd_min_pos_base_rt_surface_ewrt_world_z,

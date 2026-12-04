@@ -343,7 +343,7 @@ def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
         "--network_config",
-        default=bus_listener.DEFAULT_NETWORK_CONFIG,
+        default=robot_ipc.DEFAULT_NETWORK_CONFIG,
         help=(
             "the network file of the bus: its domain and nodes (default:"
             " %(default)s)"

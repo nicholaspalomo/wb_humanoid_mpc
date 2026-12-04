@@ -39,7 +39,7 @@ config/mpc/contact_planning.textproto.
 Free of Tk and of the bus, so that test/test_source_path_resolution.py covers it headless.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 import dataclasses
 import logging
 import os
@@ -74,6 +74,35 @@ DEFAULT_PD_GAINS_FILES: Sequence[str] = (
     "robot_models/unitree_g1/g1_wb_mpc/config/controller/joint_pd_gains.textproto",
     "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/controller/joint_pd_gains.textproto",
 )
+
+# The config/ directory of each robot package the tuning tabs offer as a preset, by the preset's label.
+ROBOT_CONFIG_DIRS: Mapping[str, str] = {
+    "DRC Atlas (Centroidal)": "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config",
+    "Unitree G1 (WB)": "robot_models/unitree_g1/g1_wb_mpc/config",
+    "Unitree R1 (Centroidal)": "robot_models/unitree_r1/unitree_r1_centroidal_mpc/config",
+    "Unitree G1 (Centroidal)": "robot_models/unitree_g1/g1_centroidal_mpc/config",
+    "EngineAI SA01 (Centroidal)": "robot_models/engineai_sa01/engineai_sa01_centroidal_mpc/config",
+    "ANYmal B (Centroidal)": "robot_models/anybotics_anymal_b/anymal_b_centroidal_mpc/config",
+    "LimX Tron1 (Centroidal)": "robot_models/limx_tron1/tron1_centroidal_mpc/config",
+    "ANYmal C Wheels (Centroidal)": "robot_models/anybotics_anymal_c_wheels/anymal_c_wheels_centroidal_mpc/config",
+}
+
+
+def robot_presets(relative_path: str, first: str = "") -> dict[str, str]:
+    """Returns a tuning tab's presets: the file `relative_path` of each robot's config/ directory, by preset label.
+
+    Args:
+        relative_path: The file below config/, such as "mpc/task.textproto".
+        first: The label to list first, the tab's file when it is given none; empty: ROBOT_CONFIG_DIRS's order.
+
+    Returns:
+        The repository-relative paths by label, in ROBOT_CONFIG_DIRS's order with `first` moved to the front.
+    """
+    labels = sorted(ROBOT_CONFIG_DIRS, key=lambda label: label != first)
+    return {
+        label: f"{ROBOT_CONFIG_DIRS[label]}/{relative_path}" for label in labels
+    }
+
 
 # The layout of a robot's config directory: config/mpc/task.textproto, config/mpc/contact_planning.textproto,
 # config/command/reference.textproto and config/controller/joint_pd_gains.textproto.

@@ -172,7 +172,13 @@ class BehavioralCloningTest(unittest.TestCase):
         rng = np.random.default_rng(1)
         observations = rng.standard_normal((50, _OBS_DIM)).astype(np.float32)
         actions = rng.uniform(-1.0, 1.0, (50, _ACT_DIM)).astype(np.float32)
-        for batch_size in (1, 7, 50, 64):
+        # 50 samples: a last partial minibatch is a step of its own.
+        for batch_size, updates_per_epoch in (
+            (1, 50),
+            (7, 8),
+            (50, 1),
+            (64, 1),
+        ):
             result = bc_warmstart.train_behavioral_cloning(
                 observations,
                 actions,
@@ -183,11 +189,9 @@ class BehavioralCloningTest(unittest.TestCase):
             )
             self.assertEqual(
                 result.num_updates,
-                2 * bc_warmstart.updates_per_epoch(50, batch_size),
+                2 * updates_per_epoch,
                 msg=f"batch_size {batch_size}",
             )
-        self.assertEqual(bc_warmstart.updates_per_epoch(50, 7), 8)
-        self.assertEqual(bc_warmstart.updates_per_epoch(50, 64), 1)
 
     def test_actions_outside_the_policy_range_are_refused(self) -> None:
         observations = np.zeros((4, _OBS_DIM), dtype=np.float32)

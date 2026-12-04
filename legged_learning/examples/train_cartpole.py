@@ -51,7 +51,6 @@ elif "MUJOCO_GL" not in os.environ:
 
 # pylint: disable=wrong-import-position  # MUJOCO_GL is set above, before MuJoCo is imported.
 from brax.envs import base as brax_base
-from brax.training.agents.ppo import train as ppo
 import jax
 import jax.numpy as jnp
 import matplotlib
@@ -63,8 +62,8 @@ from mujoco import mjx
 import numpy as np
 from PIL import Image
 
-# pylint: disable-next=unused-import  # Installs the JAX polyfill Brax PPO needs (examples/__init__.py).
-import legged_learning.examples
+from legged_learning.training import ppo_runner
+from legged_learning.training import workspace_paths
 
 # pylint: enable=wrong-import-position
 
@@ -472,36 +471,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Cartpole Brax MJX PPO Training with Visualization"
     )
-    parser.add_argument(
-        "--num_envs",
-        type=int,
-        default=64,
-        help="Number of parallel environments",
-    )
-    parser.add_argument(
-        "--total_timesteps",
-        type=int,
-        default=50_000,
-        help="Total environment steps",
-    )
-    parser.add_argument(
-        "--num_evals",
-        type=int,
-        default=10,
-        help="Number of evaluation checkpoints",
-    )
-    parser.add_argument(
-        "--episode_length", type=int, default=200, help="Episode length"
-    )
-    parser.add_argument("--lr", type=float, default=3e-4, help="Learning rate")
-    parser.add_argument(
-        "--gamma", type=float, default=0.99, help="Discount factor"
-    )
-    parser.add_argument(
-        "--output_dir",
-        type=str,
-        default="cartpole_renders",
-        help="Output directory",
+    ppo_runner.add_ppo_flags(
+        parser,
+        default_total_timesteps=50_000,
+        default_episode_length=200,
+        default_output_dir="cartpole_renders",
     )
     parser.add_argument(
         "--vnc",
@@ -514,24 +488,16 @@ def main() -> None:
         help="Launch live interactive 3D MuJoCo viewer in GUI",
     )
     args = parser.parse_args()
-
-    # Resolve output directory relative to workspace root if invoked via Bazel
-    workspace_dir = os.environ.get(
-        "BUILD_WORKSPACE_DIRECTORY", os.path.abspath(".")
+    args.output_dir = workspace_paths.resolve_workspace_path(args.output_dir)
+    ppo_runner.print_banner(
+        "Google Brax & MuJoCo MJX Cartpole PPO Training",
+        args,
+        notes=(
+            ("   Live 3D Viewer:      ENABLED (Opening in VNC / GUI Display)",)
+            if args.vnc or args.gui
+            else ()
+        ),
     )
-    if not os.path.isabs(args.output_dir):
-        args.output_dir = os.path.join(workspace_dir, args.output_dir)
-
-    print("=" * 70)
-    print("Google Brax & MuJoCo MJX Cartpole PPO Training")
-    print(f"   Parallel Envs:       {args.num_envs}")
-    print(f"   Total Timesteps:     {args.total_timesteps:,}")
-    print(f"   Evaluation Epochs:   {args.num_evals}")
-    print(f"   Episode Length:      {args.episode_length}")
-    print(f"   Output Directory:    {os.path.abspath(args.output_dir)}")
-    if args.vnc or args.gui:
-        print("   Live 3D Viewer:      ENABLED (Opening in VNC / GUI Display)")
-    print("=" * 70)
 
     env = CartpoleBraxEnv()
     os.makedirs(args.output_dir, exist_ok=True)
@@ -574,10 +540,7 @@ def main() -> None:
         dt = time.time() - t_last
         t_last = time.time()
 
-        eval_reward = float(
-            metrics.get("eval/episode_reward", metrics.get("eval/reward", 0.0))
-        )
-        loss_val = float(metrics.get("training/total_loss", 0.0))
+        eval_reward, loss_val = ppo_runner.eval_reward_and_loss(metrics)
 
         metrics_history["eval_steps"].append(num_steps)
         metrics_history["eval_scores"].append(eval_reward)
@@ -601,24 +564,8 @@ def main() -> None:
     print("\nLaunching Brax PPO Training Loop...\n")
 
     # Run Brax PPO training
-    make_inference_fn, params, _ = ppo.train(
-        environment=env,
-        num_timesteps=args.total_timesteps,
-        num_evals=args.num_evals,
-        reward_scaling=1.0,
-        episode_length=args.episode_length,
-        normalize_observations=True,
-        action_repeat=1,
-        unroll_length=20,
-        num_minibatches=16,
-        num_updates_per_batch=4,
-        discounting=args.gamma,
-        learning_rate=args.lr,
-        entropy_cost=1e-2,
-        num_envs=args.num_envs,
-        batch_size=32,
-        seed=42,
-        progress_fn=progress_callback,
+    make_inference_fn, params, _ = ppo_runner.train(
+        env, args, seed=42, progress_fn=progress_callback
     )
 
     inference_fn = evaluation_policy(make_inference_fn, params)

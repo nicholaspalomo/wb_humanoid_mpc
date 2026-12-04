@@ -44,9 +44,6 @@ from typing import NamedTuple
 
 import robot_ipc
 
-# Relative to the repository root (resolve_input_path), as the processes of the bus read it.
-DEFAULT_NETWORK_CONFIG = os.path.join("config", "ipc", "network.textproto")
-
 
 class NetworkConfigError(ValueError):
     """The network file is missing or does not describe the bus."""

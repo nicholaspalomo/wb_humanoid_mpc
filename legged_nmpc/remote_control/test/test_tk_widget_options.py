@@ -81,9 +81,7 @@ class TestFrameOptions(unittest.TestCase):
     """A ttk.Frame option given to a widget reaches its frame."""
 
     def setUp(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
 
     def _assert_cursor(self, frame: tk.Misc) -> None:
         self.assertEqual(str(frame.cget("cursor")), "hand2")
@@ -163,9 +161,7 @@ class TestFrameOptions(unittest.TestCase):
 @operator_test_support.requires_display
 class TestWidgets(unittest.TestCase):
     def setUp(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
 
     def test_a_joystick_without_auto_center_stays_where_it_was_released(self):
         joystick = joystick_gui.JoystickGui(self.root)

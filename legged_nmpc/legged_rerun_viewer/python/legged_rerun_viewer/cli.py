@@ -81,7 +81,6 @@ class RunResult(NamedTuple):
     recording_delivered: bool = True
 
 
-DEFAULT_NETWORK_CONFIG = os.path.join("config", "ipc", "network.textproto")
 # The shipped plot configuration, which the launch targets give the robot of a simulation too.
 # LINT.IfChange(default_plot_config)
 DEFAULT_PLOT_CONFIG = os.path.join(
@@ -170,7 +169,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--network_config",
-        default=DEFAULT_NETWORK_CONFIG,
+        default=robot_ipc.DEFAULT_NETWORK_CONFIG,
         help="the network file of the bus (default: %(default)s)",
     )
     # LINT.IfChange(sink_flags)

@@ -400,28 +400,3 @@ def make_sink(
             f"unknown Rerun sink '{name}' (valid: {', '.join(sink_names())})"
         )
     return sink(blueprint, options)
-
-
-def attach_sink(
-    name: str,
-    recording: rr.RecordingStream,
-    blueprint: rrb.Blueprint,
-    options: SinkOptions,
-) -> str:
-    """Sends `recording` to the sink `name` with `blueprint` as its layout (make_sink(), then Sink.attach()).
-
-    Args:
-        name: the sink, a key of SINKS.
-        recording: what to send.
-        blueprint: the layout, sent as the active and the default one.
-        options: the sink's options; each sink reads the ones it needs.
-
-    Returns:
-        What the sink did, for the log.
-
-    Raises:
-        ValueError: an unknown sink name (the message lists the valid ones), or a sink option it needs is missing.
-        OSError: serve_web: its gRPC or web port is in use (the message includes the port and its flag).
-        RuntimeError: another failure of rerun-sdk to start the sink.
-    """
-    return make_sink(name, blueprint, options).attach(recording)

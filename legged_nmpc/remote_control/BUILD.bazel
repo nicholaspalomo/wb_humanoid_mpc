@@ -84,7 +84,8 @@ py_binary(
 # Tests
 # ==============================================================================
 
-# The recording bus and publisher, the repository's files and the Tk skip (test/operator_test_support.py).
+# The recording bus and publisher, a fake clock, the repository's files and their schemas, and Tk: the skip, a hidden
+# root and the tabs' block drop-down (test/operator_test_support.py).
 py_library(
     name = "test_support",
     testonly = True,
@@ -92,6 +93,7 @@ py_library(
     imports = ["test"],
     deps = [
         ":remote_control",
+        "//legged_nmpc/legged_mpc_config:config_py_proto",
         "//robot_runtime/robot_ipc:robot_ipc_py",
         requirement("protobuf"),
     ],

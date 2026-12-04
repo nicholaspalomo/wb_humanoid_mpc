@@ -157,19 +157,8 @@ class RobotModel:
     unsupported_meshes: tuple[str, ...] = ()
     missing_meshes: tuple[str, ...] = ()
 
-    def visuals_of(self, link: str) -> tuple[Visual, ...]:
-        return tuple(visual for visual in self.visuals if visual.link == link)
-
     def links_with_visuals(self) -> frozenset[str]:
         return frozenset(visual.link for visual in self.visuals)
-
-    def mesh_paths(self) -> tuple[str, ...]:
-        """The distinct mesh files the visuals draw, in first-use order."""
-        paths: dict[str, None] = {}
-        for visual in self.visuals:
-            if isinstance(visual.geometry, Mesh):
-                paths.setdefault(visual.geometry.path, None)
-        return tuple(paths)
 
 
 # ======================================================================================================================
@@ -322,6 +311,45 @@ def quaternion_from_rpy(
     )
 
 
+def parse_floats(
+    element: ElementTree.Element,
+    attribute: str,
+    count: int,
+    where: str,
+    source: str,
+) -> tuple[float, ...] | None:
+    """Returns the `count` finite numbers of `attribute`, or None when the element has no such attribute.
+
+    Args:
+        element: the element that has the attribute.
+        attribute: the attribute's name.
+        count: how many numbers it holds.
+        where: the element, for the error message.
+        source: the URDF, for the error message.
+
+    Returns:
+        The numbers, or None when the attribute is missing.
+
+    Raises:
+        UrdfError: the attribute does not hold `count` finite numbers.
+    """
+    text = element.get(attribute)
+    if text is None:
+        return None
+    error = UrdfError(
+        f'{source}: {where}: {attribute}="{text}" is not {count} numbers'
+    )
+    try:
+        values = tuple(float(value) for value in text.split())
+    except ValueError:
+        raise error from None
+    if len(values) != count or not all(
+        math.isfinite(value) for value in values
+    ):
+        raise error
+    return values
+
+
 class _Parser:
     """Reads the elements of one URDF; collects its materials, and the meshes it cannot draw.
 
@@ -348,36 +376,8 @@ class _Parser:
         count: int,
         where: str,
     ) -> tuple[float, ...] | None:
-        """The `count` finite numbers of `attribute`, or None when the element has no such attribute.
-
-        Args:
-            element: the element that has the attribute.
-            attribute: the attribute's name.
-            count: how many numbers it holds.
-            where: the element, for the error message.
-
-        Returns:
-            The numbers, or None when the attribute is missing.
-
-        Raises:
-            UrdfError: the attribute does not hold `count` finite numbers.
-        """
-        text = element.get(attribute)
-        if text is None:
-            return None
-        try:
-            values = tuple(float(value) for value in text.split())
-        except ValueError:
-            raise self.error(
-                where, f'{attribute}="{text}" is not {count} numbers'
-            ) from None
-        if len(values) != count or not all(
-            math.isfinite(value) for value in values
-        ):
-            raise self.error(
-                where, f'{attribute}="{text}" is not {count} numbers'
-            )
-        return values
+        """parse_floats() of this URDF."""
+        return parse_floats(element, attribute, count, where, self._urdf_path)
 
     def number(
         self, element: ElementTree.Element, attribute: str, where: str

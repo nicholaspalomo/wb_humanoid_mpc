@@ -75,28 +75,20 @@ class SinkRegistryTest(unittest.TestCase):
 
     def test_an_unknown_name_lists_the_valid_ones(self) -> None:
         with self.assertRaises(ValueError) as context:
-            rerun_sinks.attach_sink(
-                "no_such_sink",
-                self.recording,
-                self.layout,
-                rerun_sinks.SinkOptions(),
-            )
+            rerun_sinks.make_sink(
+                "no_such_sink", self.layout, rerun_sinks.SinkOptions()
+            ).attach(self.recording)
         for name in rerun_sinks.sink_names():
             self.assertIn(name, str(context.exception))
 
     def test_save_writes_the_recording_and_the_blueprint(self) -> None:
         path = os.path.join(self.directory, "nested", "out.rrd")
-        description = rerun_sinks.attach_sink(
-            "save",
-            self.recording,
-            self.layout,
-            rerun_sinks.SinkOptions(rrd_path=path),
-        )
+        description = rerun_sinks.make_sink(
+            "save", self.layout, rerun_sinks.SinkOptions(rrd_path=path)
+        ).attach(self.recording)
         self.assertIn(path, description)
         self.recording.log("world/x", rr.Points3D([[0.0, 0.0, 0.0]]))
-        self.recording.flush()
-        self.recording.disconnect()
-        contents = rrd_contents.RrdContents(path)
+        contents = rrd_contents.read_back(self.recording, path)
         self.assertIn("world/x", contents.entities)
         self.assertIn(blueprint.SCENE_VIEW_NAME, contents.view_names())
 
@@ -192,9 +184,9 @@ class SinkRegistryTest(unittest.TestCase):
 
     def test_save_needs_a_path(self) -> None:
         with self.assertRaises(ValueError):
-            rerun_sinks.attach_sink(
-                "save", self.recording, self.layout, rerun_sinks.SinkOptions()
-            )
+            rerun_sinks.make_sink(
+                "save", self.layout, rerun_sinks.SinkOptions()
+            ).attach(self.recording)
 
     def test_the_wheel_ships_the_native_viewer(self) -> None:
         executable = rerun_sinks.viewer_executable()

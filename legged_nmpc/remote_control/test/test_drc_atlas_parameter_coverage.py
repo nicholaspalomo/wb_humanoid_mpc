@@ -41,7 +41,6 @@ Needs a display.
 import os
 import shutil
 import tempfile
-import tkinter as tk
 from typing import Any
 import unittest
 
@@ -74,9 +73,7 @@ def _new_value(
 @operator_test_support.requires_display
 class TestDrcAtlasParameterCoverage(unittest.TestCase):
     def setUp(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
         self.tmpdir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmpdir, ignore_errors=True)
         config = operator_test_support.copy_config(
@@ -100,8 +97,7 @@ class TestDrcAtlasParameterCoverage(unittest.TestCase):
         """Sets every editable row of every block through the widget; returns the values set, by row key."""
         values: dict[str, Any] = {}
         for category in self.tab.categories:
-            self.tab.active_category.set(category)
-            self.tab._render_active_category()
+            operator_test_support.show_block(self.tab, category)
             for key, row in self.tab.slider_rows.items():
                 file, path = self.tab._locate(key)
                 spec = file.spec(path)

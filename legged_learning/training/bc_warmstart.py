@@ -36,8 +36,6 @@ reads. The demonstrated actions are in the policy's action range [-1, 1], which 
 import argparse
 from collections.abc import Sequence
 import dataclasses
-import math
-import os
 from typing import Any
 
 import h5py
@@ -47,6 +45,7 @@ import numpy as np
 import optax
 
 from legged_learning.training import actor_critic
+from legged_learning.training import workspace_paths
 
 # The dimensions of the synthetic demonstrations main() trains on without a data set.
 _SYNTHETIC_OBS_DIM = 25
@@ -214,25 +213,10 @@ def train_behavioral_cloning(
     )
 
 
-def updates_per_epoch(num_samples: int, batch_size: int) -> int:
-    """Returns the number of Adam steps of one epoch of train_behavioral_cloning()."""
-    return math.ceil(num_samples / batch_size)
-
-
-def _resolved_output_path(output_path: str) -> str:
-    """Returns `output_path`, a relative one taken relative to the workspace under bazel run."""
-    if os.path.isabs(output_path):
-        return output_path
-    workspace = os.environ.get(
-        "BUILD_WORKSPACE_DIRECTORY", os.path.abspath(".")
-    )
-    return os.path.join(workspace, output_path)
-
-
 def main(argv: Sequence[str] | None = None) -> None:
     """Trains on the demonstrations, or synthetic ones without --demos_path, and writes the checkpoint."""
     args = parse_args(argv)
-    output_path = _resolved_output_path(args.output_path)
+    output_path = workspace_paths.resolve_workspace_path(args.output_path)
     print("=" * 60)
     print("Initializing Behavioral Cloning Pretraining from MPC Rollouts")
     print(f"   Demos Path:   {args.demos_path or '(Synthetic / Stub)'}")

@@ -48,7 +48,6 @@ from collections.abc import Iterator
 import glob
 import os
 import re
-import tkinter as tk
 from typing import Any
 import unittest
 
@@ -69,29 +68,6 @@ from remote_control.tk_app import joint_pd_tab
 from remote_control.tk_app import mpc_params_tab
 from remote_control.tk_app import parameter_rows
 
-FILE_SCHEMAS = (
-    task_file_pb2.TaskFile,
-    reference_file_pb2.ReferenceFile,
-    joint_pd_gains_file_pb2.JointPdGainsFile,
-    contact_planning_file_pb2.ContactPlanningFile,
-    gait_file_pb2.GaitFile,
-)
-# The files of a robot's config/ directory that the tabs tune, with their schemas.
-ROBOT_FILE_SCHEMAS = (
-    (os.path.join("mpc", "task.textproto"), task_file_pb2.TaskFile),
-    (
-        os.path.join("mpc", "contact_planning.textproto"),
-        contact_planning_file_pb2.ContactPlanningFile,
-    ),
-    (
-        os.path.join("command", "reference.textproto"),
-        reference_file_pb2.ReferenceFile,
-    ),
-    (
-        os.path.join("controller", "joint_pd_gains.textproto"),
-        joint_pd_gains_file_pb2.JointPdGainsFile,
-    ),
-)
 RELOAD_CLASSES = (config_schema.RELOAD_HOT, config_schema.RELOAD_START_UP)
 # The text fields that specify an entity of the robot model (a robot, a joint, a link, a frame) or a term: there is
 # nothing to choose them from, so they get no widget and need no stated reason. Any other text field without a
@@ -146,7 +122,7 @@ def _is_element_key(field: config_schema.SchemaField) -> bool:
 
 class TestTheSchemasSayHowEveryFieldIsTuned(unittest.TestCase):
     def test_every_field_renders_or_says_why_not(self):
-        for message_class in FILE_SCHEMAS:
+        for message_class in operator_test_support.FILE_SCHEMAS:
             for field in _fields(message_class):
                 with self.subTest(
                     schema=message_class.DESCRIPTOR.name, path=field.path
@@ -165,7 +141,7 @@ class TestTheSchemasSayHowEveryFieldIsTuned(unittest.TestCase):
     def test_every_entity_name_field_is_a_text_field_of_a_schema(self):
         # The exemptions above name fields that exist, and stay text: one that gains a registry leaves the list.
         text: set[str] = set()
-        for message_class in FILE_SCHEMAS:
+        for message_class in operator_test_support.FILE_SCHEMAS:
             text.update(
                 field.field.full_name
                 for field in _fields(message_class)
@@ -187,7 +163,7 @@ class TestTheSchemasSayHowEveryFieldIsTuned(unittest.TestCase):
                 self.assertTrue(fields[path].renders)
 
     def test_every_rendered_field_says_who_applies_it(self):
-        for message_class in FILE_SCHEMAS:
+        for message_class in operator_test_support.FILE_SCHEMAS:
             for field in _fields(message_class):
                 if not field.renders:
                     continue
@@ -199,7 +175,7 @@ class TestTheSchemasSayHowEveryFieldIsTuned(unittest.TestCase):
 
     def test_every_formulation_a_field_names_is_known(self):
         named: set[str] = set()
-        for message_class in FILE_SCHEMAS:
+        for message_class in operator_test_support.FILE_SCHEMAS:
             for field in _fields(message_class):
                 named.update(field.tuning.formulations)
                 with self.subTest(
@@ -232,7 +208,7 @@ class TestTheSchemasSayHowEveryFieldIsTuned(unittest.TestCase):
                 self.assertEqual(config_schema.RELOAD_HOT in classes, has_hot)
 
     def test_every_registry_name_is_a_choice_or_a_name_list(self):
-        for message_class in FILE_SCHEMAS:
+        for message_class in operator_test_support.FILE_SCHEMAS:
             for field in _fields(message_class):
                 if not field.tuning.registry:
                     continue
@@ -282,17 +258,6 @@ class TestTheSchemasSayHowEveryFieldIsTuned(unittest.TestCase):
 def _robot_files() -> list[tuple[str, str]]:
     """(robot package, config/ directory) of every robot."""
     return sorted(operator_test_support.ROBOT_CONFIGS.items())
-
-
-def _shipped_tuned_files() -> list[tuned_file.TunedFile]:
-    """Every file the tabs tune, of every robot (contact_planning only where the robot has one)."""
-    files = []
-    for _, config in _robot_files():
-        for relative, message_class in ROBOT_FILE_SCHEMAS:
-            path = os.path.join(config, relative)
-            if os.path.exists(path):
-                files.append(tuned_file.TunedFile(path, message_class))
-    return files
 
 
 def _every_field(descriptor: Any, seen: set[str]) -> Iterator[Any]:
@@ -409,7 +374,7 @@ class TestTheUnitsOfTheFieldComments(unittest.TestCase):
 class TestTheLabelsAreTheFieldNames(unittest.TestCase):
     def test_no_schema_sets_a_label_option(self):
         # The GUI reads no label option: a field is shown by its name, so a schema that set one would mislead.
-        for message_class in FILE_SCHEMAS + (
+        for message_class in operator_test_support.FILE_SCHEMAS + (
             tuning_test_file_pb2.TuningTestFile,
         ):
             for field in _every_field(message_class.DESCRIPTOR, set()):
@@ -422,7 +387,7 @@ class TestTheLabelsAreTheFieldNames(unittest.TestCase):
                     )
 
     def test_every_label_is_the_field_names_and_keys_of_its_path(self):
-        files = _shipped_tuned_files()
+        files = operator_test_support.shipped_tuned_files()
         self.assertTrue(files)
         for file in files:
             for spec in file.rendered():
@@ -439,7 +404,7 @@ class TestTheLabelsAreTheFieldNames(unittest.TestCase):
 
     def test_no_label_shows_a_comment_of_the_file(self):
         commented = 0
-        for file in _shipped_tuned_files():
+        for file in operator_test_support.shipped_tuned_files():
             for spec in file.rendered():
                 try:
                     comment = file.document.trailing_comment(spec.path)
@@ -459,9 +424,7 @@ class TestTheLabelsAreTheFieldNames(unittest.TestCase):
 @operator_test_support.requires_display
 class TestEveryTabShowsEveryRenderedParameter(unittest.TestCase):
     def setUp(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
 
     def test_the_mpc_parameters_tab(self):
         for package, config in _robot_files():
@@ -478,8 +441,7 @@ class TestEveryTabShowsEveryRenderedParameter(unittest.TestCase):
                     )
                 shown: set[str] = set()
                 for category in tab.categories:
-                    tab.active_category.set(category)
-                    tab._render_active_category()
+                    operator_test_support.show_block(tab, category)
                     self.assertFalse(shown & set(tab.slider_rows), category)
                     shown |= set(tab.slider_rows)
                 self.assertEqual(shown, expected)

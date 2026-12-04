@@ -33,7 +33,8 @@ from typing import Any
 import jax
 import jax.numpy as jnp
 
-# Backward compatibility polyfill for Brax PPO multi-device replication on newer JAX versions
+# Backward compatibility polyfill for Brax PPO multi-device replication on newer JAX versions; importing any module of
+# this package (ppo_runner.py for the PPO binaries) installs it.
 if not hasattr(jax, "device_put_replicated"):
 
     def _device_put_replicated(x: Any, devices: Sequence[Any]) -> Any:

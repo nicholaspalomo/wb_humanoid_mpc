@@ -37,10 +37,6 @@ import os
 import unittest
 
 from legged_mpc_config import config_registries_pb2
-from legged_mpc_config import contact_planning_file_pb2
-from legged_mpc_config import gait_file_pb2
-from legged_mpc_config import joint_pd_gains_file_pb2
-from legged_mpc_config import reference_file_pb2
 from legged_mpc_config import task_file_pb2
 
 import nproto_textproto
@@ -49,48 +45,12 @@ from remote_control import config_files
 from remote_control import config_schema
 from remote_control import tuned_file
 
-FILE_SCHEMAS = (
-    task_file_pb2.TaskFile,
-    reference_file_pb2.ReferenceFile,
-    joint_pd_gains_file_pb2.JointPdGainsFile,
-    contact_planning_file_pb2.ContactPlanningFile,
-    gait_file_pb2.GaitFile,
-)
-# The files of a robot's config/ directory, with their schemas.
-ROBOT_FILE_SCHEMAS = (
-    (os.path.join("mpc", "task.textproto"), task_file_pb2.TaskFile),
-    (
-        os.path.join("mpc", "contact_planning.textproto"),
-        contact_planning_file_pb2.ContactPlanningFile,
-    ),
-    (
-        os.path.join("command", "reference.textproto"),
-        reference_file_pb2.ReferenceFile,
-    ),
-    (
-        os.path.join("controller", "joint_pd_gains.textproto"),
-        joint_pd_gains_file_pb2.JointPdGainsFile,
-    ),
-)
 REGISTRIES_FILE = operator_test_support.repo_path(config_files.REGISTRIES_FILE)
 REGISTRY_KINDS = (config_schema.Kind.CHOICE, config_schema.Kind.NAME_LIST)
 
 
 def _registries() -> dict[str, tuple[str, ...]]:
     return config_files.load_registries(REGISTRIES_FILE)
-
-
-def _shipped_files() -> list[tuned_file.TunedFile]:
-    """Every robot's configuration files that exist, with the registries' names."""
-    files = []
-    for config in sorted(operator_test_support.ROBOT_CONFIGS.values()):
-        for relative, message_class in ROBOT_FILE_SCHEMAS:
-            path = os.path.join(config, relative)
-            if os.path.exists(path):
-                files.append(
-                    tuned_file.TunedFile(path, message_class, _registries())
-                )
-    return files
 
 
 class TestTheFileNamesTheSchemasRegistries(unittest.TestCase):
@@ -102,7 +62,7 @@ class TestTheFileNamesTheSchemasRegistries(unittest.TestCase):
 
     def test_every_registry_a_schema_names_is_listed_and_nothing_else(self):
         named: set[str] = set()
-        for message_class in FILE_SCHEMAS:
+        for message_class in operator_test_support.FILE_SCHEMAS:
             fields = config_schema.schema_fields(message_class.DESCRIPTOR)
             named.update(
                 field.tuning.registry
@@ -114,7 +74,7 @@ class TestTheFileNamesTheSchemasRegistries(unittest.TestCase):
 
     def test_every_name_a_shipped_file_gives_a_registry_string_is_offered(self):
         registries = _registries()
-        files = _shipped_files()
+        files = operator_test_support.shipped_tuned_files(_registries())
         self.assertTrue(files)
         for file in files:
             for spec in file.parameters():
@@ -135,7 +95,7 @@ class TestTheFileNamesTheSchemasRegistries(unittest.TestCase):
 class TestARegistryStringIsADropDown(unittest.TestCase):
     def test_its_choices_are_the_registrys_names(self):
         registries = _registries()
-        for file in _shipped_files():
+        for file in operator_test_support.shipped_tuned_files(_registries()):
             for spec in file.parameters():
                 if not spec.tuning.registry:
                     continue

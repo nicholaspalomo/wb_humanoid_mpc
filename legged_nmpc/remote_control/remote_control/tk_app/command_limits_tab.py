@@ -42,18 +42,11 @@ from remote_control import tuned_file
 from remote_control.tk_app import parameter_rows
 from remote_control.tk_app import robot_save_status
 from remote_control.tk_app import scrollable_frame
+from remote_control.tk_app import tuning_tab
 
 # The colors of the status line: a passing or good status, and a problem.
 _STATUS_COLOR = "#3c9a3c"
 _PROBLEM_COLOR = "#e74c3c"
-
-
-def _disabled_banner(reason: str) -> str:
-    """The banner of a tab whose online tuning is off, for `reason` (empty: the task file's enable_online_tuning)."""
-    return (
-        "Online Tuning Disabled"
-        f" ({reason or 'enable_online_tuning: false in the task file'})"
-    )
 
 
 class CommandLimitsTab(ttk.Frame):
@@ -132,7 +125,7 @@ class CommandLimitsTab(ttk.Frame):
 
         self.warning_banner = ttk.Label(
             self,
-            text=_disabled_banner(""),
+            text=tuning_tab.disabled_banner(""),
             font=("Helvetica", 9, "bold"),
             foreground="#e67e22",
         )
@@ -241,7 +234,9 @@ class CommandLimitsTab(ttk.Frame):
         self.enable_online_tuning = bool(enabled)
         state = "normal" if self.enable_online_tuning else "disabled"
         if not self.enable_online_tuning:
-            self.warning_banner.configure(text=_disabled_banner(reason))
+            self.warning_banner.configure(
+                text=tuning_tab.disabled_banner(reason)
+            )
             self.warning_banner.pack(anchor="w", padx=8, pady=(0, 2))
         else:
             self.warning_banner.pack_forget()

@@ -31,12 +31,9 @@ import argparse
 import os
 import time
 
-from brax.training.agents.ppo import train as ppo
-
 from legged_learning.envs import base_env
-
-# pylint: disable-next=unused-import  # Installs the JAX polyfill Brax PPO needs (training/__init__.py).
-import legged_learning.training
+from legged_learning.training import ppo_runner
+from legged_learning.training import workspace_paths
 
 
 def parse_args() -> argparse.Namespace:
@@ -44,59 +41,22 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Train Legged PPO Policy with Brax and MJX"
     )
-    parser.add_argument(
-        "--num_envs",
-        type=int,
-        default=64,
-        help="Number of parallel MJX environments",
-    )
-    parser.add_argument(
-        "--total_timesteps",
-        type=int,
-        default=100_000,
-        help="Total environment steps",
-    )
-    parser.add_argument(
-        "--num_evals",
-        type=int,
-        default=10,
-        help="Number of evaluation checkpoints",
-    )
-    parser.add_argument(
-        "--episode_length", type=int, default=1000, help="Episode step length"
-    )
-    parser.add_argument("--lr", type=float, default=3e-4, help="Learning rate")
-    parser.add_argument(
-        "--gamma", type=float, default=0.99, help="Discount factor"
+    ppo_runner.add_ppo_flags(
+        parser,
+        default_total_timesteps=100_000,
+        default_episode_length=1000,
+        default_output_dir="./checkpoints",
     )
     parser.add_argument("--seed", type=int, default=42, help="Random seed")
-    parser.add_argument(
-        "--output_dir",
-        type=str,
-        default="./checkpoints",
-        help="Output directory",
-    )
     return parser.parse_args()
 
 
 def main() -> None:
     args = parse_args()
-
-    # Resolve output directory relative to workspace root if invoked via Bazel
-    workspace_dir = os.environ.get(
-        "BUILD_WORKSPACE_DIRECTORY", os.path.abspath(".")
+    args.output_dir = workspace_paths.resolve_workspace_path(args.output_dir)
+    ppo_runner.print_banner(
+        "Google Brax & MuJoCo MJX Legged PPO Training", args
     )
-    if not os.path.isabs(args.output_dir):
-        args.output_dir = os.path.join(workspace_dir, args.output_dir)
-
-    print("=" * 70)
-    print("Google Brax & MuJoCo MJX Legged PPO Training")
-    print(f"   Parallel Envs:       {args.num_envs}")
-    print(f"   Total Timesteps:     {args.total_timesteps:,}")
-    print(f"   Evaluation Epochs:   {args.num_evals}")
-    print(f"   Episode Length:      {args.episode_length}")
-    print(f"   Output Directory:    {os.path.abspath(args.output_dir)}")
-    print("=" * 70)
 
     # Initialize environment
     config = base_env.LeggedEnvConfig()
@@ -106,10 +66,7 @@ def main() -> None:
     t_start = time.time()
 
     def progress_callback(num_steps: int, metrics: dict[str, float]) -> None:
-        eval_reward = float(
-            metrics.get("eval/episode_reward", metrics.get("eval/reward", 0.0))
-        )
-        loss_val = float(metrics.get("training/total_loss", 0.0))
+        eval_reward, loss_val = ppo_runner.eval_reward_and_loss(metrics)
         print(
             f"Step {num_steps:>6d} | Eval Reward: {eval_reward:>+7.2f} | Loss:"
             f" {loss_val:.4f}"
@@ -117,24 +74,8 @@ def main() -> None:
 
     print("\nStarting Brax PPO Training Loop...\n")
 
-    make_inference_fn, params, _ = ppo.train(
-        environment=env,
-        num_timesteps=args.total_timesteps,
-        num_evals=args.num_evals,
-        reward_scaling=1.0,
-        episode_length=args.episode_length,
-        normalize_observations=True,
-        action_repeat=1,
-        unroll_length=20,
-        num_minibatches=16,
-        num_updates_per_batch=4,
-        discounting=args.gamma,
-        learning_rate=args.lr,
-        entropy_cost=1e-2,
-        num_envs=args.num_envs,
-        batch_size=32,
-        seed=args.seed,
-        progress_fn=progress_callback,
+    make_inference_fn, params, _ = ppo_runner.train(
+        env, args, seed=args.seed, progress_fn=progress_callback
     )
 
     make_inference_fn(

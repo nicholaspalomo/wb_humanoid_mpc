@@ -312,19 +312,12 @@ def _floats(
     source: str,
 ) -> np.ndarray:
     """The numbers of `attribute`, as many as `default` has, or `default` when there is no such attribute."""
-    if element is None or element.get(attribute) is None:
+    if element is None:
         return np.array(default, dtype=float)
-    text = element.get(attribute, "")
-    try:
-        values = np.array([float(value) for value in text.split()], dtype=float)
-    except ValueError:
-        values = np.array([])
-    if values.shape != (len(default),) or not np.all(np.isfinite(values)):
-        raise urdf_model.UrdfError(
-            f'{source}: {where}: {attribute}="{text}" is not'
-            f" {len(default)} numbers"
-        )
-    return values
+    values = urdf_model.parse_floats(
+        element, attribute, len(default), where, source
+    )
+    return np.array(default if values is None else values, dtype=float)
 
 
 def _optional_float(

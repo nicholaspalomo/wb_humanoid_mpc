@@ -42,18 +42,9 @@ from legged_mpc_msgs import mpc_status_pb2
 from legged_mpc_ipc import topics
 from legged_rerun_viewer import bus_bridge
 import robot_ipc
+import viewer_test_support
 
 TIMEOUT_S = 10.0
-PUBLISHER = "viz"
-
-
-def wait_for(condition: Callable[[], bool], timeout: float = TIMEOUT_S) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(0.01)
-    return condition()
 
 
 class StandInBridge:
@@ -116,14 +107,12 @@ class StandInBridge:
         return self.delivered
 
 
-def isolated_network() -> robot_ipc.NetworkConfig:
-    """This test process's own domain (robot_ipc.isolated_test_network()), which every bus of it shares."""
-    return robot_ipc.isolated_test_network([PUBLISHER])
-
-
 class WriterThreadTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.publisher = robot_ipc.Bus(PUBLISHER, isolated_network())
+        self.publisher = robot_ipc.Bus(
+            viewer_test_support.PUBLISHER,
+            viewer_test_support.isolated_network(),
+        )
         self.addCleanup(self.publisher.close)
         self.publisher.start()
         self.bridge = StandInBridge()
@@ -134,7 +123,7 @@ class WriterThreadTest(unittest.TestCase):
     def feed(self, **options) -> bus_bridge.BusBridge:
         feed = bus_bridge.BusBridge(
             self.bridge,  # type: ignore[arg-type]  # A stand-in with the methods the BusBridge calls.
-            isolated_network(),
+            viewer_test_support.isolated_network(),
             **options,
         )
         self.addCleanup(feed.stop, recording_flush_timeout=0.1)
@@ -156,7 +145,7 @@ class WriterThreadTest(unittest.TestCase):
             self.publish_status()
             return False
 
-        return wait_for(published)
+        return viewer_test_support.wait_for(published, TIMEOUT_S)
 
     def test_the_handlers_run_on_the_writer_thread_in_order(self) -> None:
         feed = self.feed()
@@ -182,10 +171,11 @@ class WriterThreadTest(unittest.TestCase):
             self.publish_until(lambda: feed.dropped() >= 10),
             f"dropped {feed.dropped()}",
         )
-        self.assertEqual(
-            feed.dropped_by_topic(), {topics.MPC_STATUS: feed.dropped()}
+        self.assertTrue(
+            viewer_test_support.wait_for(
+                lambda: feed.writer_stalled_for() > 0.2, TIMEOUT_S
+            )
         )
-        self.assertTrue(wait_for(lambda: feed.writer_stalled_for() > 0.2))
         stopped: list[bool] = []
 
         def stop() -> None:
@@ -219,7 +209,11 @@ class WriterThreadTest(unittest.TestCase):
         # Six states, which a queue of eight would hold: one entry waits, for the newest.
         self.assertEqual(feed.dropped(), 0)
         self.bridge.release.set()
-        self.assertTrue(wait_for(lambda: "fsm" in self.bridge.events))
+        self.assertTrue(
+            viewer_test_support.wait_for(
+                lambda: "fsm" in self.bridge.events, TIMEOUT_S
+            )
+        )
         time.sleep(0.2)
         self.assertEqual(self.bridge.events.count("fsm"), 1)
 
@@ -266,7 +260,7 @@ class WriterThreadTest(unittest.TestCase):
         ):
             bus_bridge.BusBridge(
                 self.bridge,  # type: ignore[arg-type]  # A stand-in with the methods the BusBridge calls.
-                isolated_network(),
+                viewer_test_support.isolated_network(),
                 max_queued_messages=0,
             )
 

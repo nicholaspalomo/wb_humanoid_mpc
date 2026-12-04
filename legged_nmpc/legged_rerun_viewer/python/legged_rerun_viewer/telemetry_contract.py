@@ -120,9 +120,6 @@ CONSTRAINT_TERM_NAMES_RULE = (
 STATE_NAMES_RULE = "x0, x1, ...: one per component of the MPC state"
 INPUT_NAMES_RULE = "u0, u1, ...: one per component of the MPC input"
 
-# A curve of a robot-dependent group identifies its series by position: "[0]" is the group's first name.
-_INDEX_SERIES = re.compile(r"^\[(\d+)\]$")
-
 
 @dataclasses.dataclass(frozen=True)
 class SeriesGroup:
@@ -148,12 +145,6 @@ class SeriesGroup:
     def robot_dependent(self) -> bool:
         """True when the series names depend on the robot (and `names_rule` says how)."""
         return not self.names
-
-    def has_series(self, series: str) -> bool:
-        """True when `series` is one of the names, or "[i]" (the i-th name) for a robot-dependent group."""
-        if self.robot_dependent:
-            return _INDEX_SERIES.match(series) is not None
-        return series in self.names
 
 
 @dataclasses.dataclass(frozen=True)

@@ -137,7 +137,7 @@ class ShippedNetworkFileTest(unittest.TestCase):
         }
         with mock.patch.dict(os.environ, environment, clear=True):
             path = bus_listener.resolve_input_path(
-                bus_listener.DEFAULT_NETWORK_CONFIG
+                robot_ipc.DEFAULT_NETWORK_CONFIG
             )
         self.assertTrue(os.path.isfile(path), path)
         network = bus_listener.load_network_config(path)
@@ -166,7 +166,7 @@ class ResolveInputPathTest(unittest.TestCase):
             with mock.patch.dict(os.environ, environment):
                 self.assertEqual(
                     bus_listener.resolve_input_path(
-                        bus_listener.DEFAULT_NETWORK_CONFIG
+                        robot_ipc.DEFAULT_NETWORK_CONFIG
                     ),
                     in_workspace,
                 )

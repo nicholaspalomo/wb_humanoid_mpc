@@ -34,14 +34,7 @@ The probe and the clock are fakes; test_end_to_end runs the binary against a vie
 import unittest
 
 from legged_rerun_viewer import cli
-
-
-class ManualClock:
-    def __init__(self) -> None:
-        self.now = 100.0
-
-    def __call__(self) -> float:
-        return self.now
+import viewer_test_support
 
 
 class FakeProbe:
@@ -63,7 +56,7 @@ ENDPOINT = ("127.0.0.1", 40123)
 
 class ViewerWatchTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.clock = ManualClock()
+        self.clock = viewer_test_support.ManualClock()
 
     def watch(self, up: bool, probe: FakeProbe) -> cli.ViewerWatch:
         return cli.ViewerWatch(ENDPOINT, up=up, probe=probe, clock=self.clock)
@@ -155,7 +148,10 @@ class FakeBridge:
 class FollowViewerTest(unittest.TestCase):
     def follow(self, sink: FakeSink, change: cli.ViewerChange | None):
         watch = cli.ViewerWatch(
-            ENDPOINT, up=True, probe=FakeProbe(up=True), clock=ManualClock()
+            ENDPOINT,
+            up=True,
+            probe=FakeProbe(up=True),
+            clock=viewer_test_support.ManualClock(),
         )
         watch.poll = lambda: change  # type: ignore[method-assign]  # The change under test.
         feed = FakeFeed()

@@ -217,17 +217,13 @@ class TestFsmCommandSender(unittest.TestCase):
         sequences = [message.sequence for message in messages]
         self.assertEqual(sequences, sorted(set(sequences)))
         self.assertGreater(sequences[0], 1000)
-        self.assertEqual(sender.last_sequence, sequences[-1])
 
     def test_a_restarted_sender_counts_on_from_the_clock(self):
         # The second run starts later on the wall clock, so its commands are above the first run's.
         _, first = self._sender(1_000)
-        for _ in range(5):
-            first.send("JOINT_PD")
+        last = [first.send("JOINT_PD") for _ in range(5)][-1]
         _, second = self._sender(2_000)
-        self.assertGreater(
-            second.send("JOINT_PD").sequence, first.last_sequence
-        )
+        self.assertGreater(second.send("JOINT_PD").sequence, last.sequence)
 
     def test_the_real_clock_seeds_a_sequence_above_zero(self):
         bus = operator_test_support.RecordingBus()

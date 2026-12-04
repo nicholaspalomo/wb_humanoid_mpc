@@ -48,9 +48,7 @@ from typing import Any
 import unittest
 
 from legged_mpc_config import contact_planning_file_pb2
-from legged_mpc_config import joint_pd_gains_file_pb2
 from legged_mpc_config import mpc_parameter_update_pb2
-from legged_mpc_config import reference_file_pb2
 from legged_mpc_config import task_file_pb2
 
 import nproto_textproto
@@ -60,21 +58,6 @@ from remote_control import operator_bus
 from remote_control import robot_config_save
 from remote_control import tuned_file
 
-FILES = (
-    (os.path.join("mpc", "task.textproto"), task_file_pb2.TaskFile),
-    (
-        os.path.join("mpc", "contact_planning.textproto"),
-        contact_planning_file_pb2.ContactPlanningFile,
-    ),
-    (
-        os.path.join("command", "reference.textproto"),
-        reference_file_pb2.ReferenceFile,
-    ),
-    (
-        os.path.join("controller", "joint_pd_gains.textproto"),
-        joint_pd_gains_file_pb2.JointPdGainsFile,
-    ),
-)
 # How many absent parameters of a file the insertion property inserts, spread over the file.
 INSERTED_SAMPLE = 30
 
@@ -115,7 +98,10 @@ class LiveUpdateCoverageTest(unittest.TestCase):
             copied = operator_test_support.copy_config(
                 config, os.path.join(self.tmpdir, package)
             )
-            for relative, message_class in FILES:
+            for (
+                relative,
+                message_class,
+            ) in operator_test_support.CONFIG_FILE_SCHEMAS:
                 path = os.path.join(copied, relative)
                 if os.path.exists(path):
                     found.append((package, path, message_class))

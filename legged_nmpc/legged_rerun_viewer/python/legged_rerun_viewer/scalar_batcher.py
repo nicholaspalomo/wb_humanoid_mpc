@@ -235,10 +235,6 @@ class FrameBatcher:
         self.rows_sent = 0
         self.batches_sent = 0
 
-    @property
-    def pending_frames(self) -> int:
-        return len(self._robot_times)
-
     def append(
         self,
         robot_time: float,

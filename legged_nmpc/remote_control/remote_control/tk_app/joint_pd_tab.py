@@ -45,6 +45,7 @@ from typing import Any
 
 from legged_mpc_config import joint_pd_gains_file_pb2
 
+from remote_control import config_files
 from remote_control import config_schema
 from remote_control import operator_bus
 from remote_control import robot_config_save
@@ -53,6 +54,7 @@ from remote_control.tk_app import combobox
 from remote_control.tk_app import parameter_rows
 from remote_control.tk_app import robot_save_status
 from remote_control.tk_app import scrollable_frame
+from remote_control.tk_app import tuning_tab
 
 # The gains the global scale buttons scale, by their field names in the schema's Gains and JointGains (a test checks
 # that both messages have them).
@@ -83,10 +85,6 @@ _QUADRUPED_LEG_SECTIONS = {
     "rh_": "Right Hind Leg",
 }
 DEFAULT_GAINS_SECTION = "Default Gains"
-
-_PUBLISH_DEBOUNCE_MS = 300
-# How long a passing status stays on the status line [ms]; a Save's stays until the next status.
-_STATUS_DISPLAY_MS = 5000
 
 
 def classify_joint_section(joint_name: str) -> str:
@@ -131,14 +129,6 @@ def section_of(spec: config_schema.ParameterSpec) -> str:
     return classify_joint_section(spec.row)
 
 
-def _disabled_banner(reason: str) -> str:
-    """The banner of a tab whose online tuning is off, for `reason` (empty: the task file's enable_online_tuning)."""
-    return (
-        "Online Tuning Disabled"
-        f" ({reason or 'enable_online_tuning: false in the task file'})"
-    )
-
-
 class JointPdGainsTab(ttk.Frame):
     """The Joint PD Gains tab: a row per gain of the file, published live and saved to it.
 
@@ -154,18 +144,10 @@ class JointPdGainsTab(ttk.Frame):
         **kwargs: the options of the tab's ttk.Frame.
     """
 
-    KNOWN_PRESETS = {
-        "Unitree G1 (WB)": "robot_models/unitree_g1/g1_wb_mpc/config/controller/joint_pd_gains.textproto",
-        "DRC Atlas (Centroidal)": "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/controller/joint_pd_gains.textproto",
-        "Unitree R1 (Centroidal)": "robot_models/unitree_r1/unitree_r1_centroidal_mpc/config/controller/joint_pd_gains.textproto",
-        "Unitree G1 (Centroidal)": "robot_models/unitree_g1/g1_centroidal_mpc/config/controller/joint_pd_gains.textproto",
-        "EngineAI SA01 (Centroidal)": "robot_models/engineai_sa01/engineai_sa01_centroidal_mpc/config/controller/joint_pd_gains.textproto",
-        "ANYmal B (Centroidal)": "robot_models/anybotics_anymal_b/anymal_b_centroidal_mpc/config/controller/joint_pd_gains.textproto",
-        "LimX Tron1 (Centroidal)": "robot_models/limx_tron1/tron1_centroidal_mpc/config/controller/joint_pd_gains.textproto",
-        "ANYmal C Wheels (Centroidal)": (
-            "robot_models/anybotics_anymal_c_wheels/anymal_c_wheels_centroidal_mpc/config/controller/joint_pd_gains.textproto"
-        ),
-    }
+    # The joint PD gains file of each robot, by preset label; the first is the file when the tab is given none.
+    KNOWN_PRESETS = config_files.robot_presets(
+        "controller/joint_pd_gains.textproto", first="Unitree G1 (WB)"
+    )
 
     def __init__(
         self,
@@ -273,7 +255,7 @@ class JointPdGainsTab(ttk.Frame):
 
         self.warning_banner = ttk.Label(
             self,
-            text=_disabled_banner(""),
+            text=tuning_tab.disabled_banner(""),
             font=("Helvetica", 9, "bold"),
             foreground="#e67e22",
         )
@@ -437,7 +419,9 @@ class JointPdGainsTab(ttk.Frame):
         self.enable_online_tuning = bool(enabled)
         state = "normal" if self.enable_online_tuning else "disabled"
         if not self.enable_online_tuning:
-            self.warning_banner.configure(text=_disabled_banner(reason))
+            self.warning_banner.configure(
+                text=tuning_tab.disabled_banner(reason)
+            )
             self.warning_banner.pack(anchor="w", padx=12, pady=(0, 2))
         else:
             self.warning_banner.pack_forget()
@@ -500,7 +484,7 @@ class JointPdGainsTab(ttk.Frame):
         if self._debounce_publish_id is not None:
             self.after_cancel(self._debounce_publish_id)
         self._debounce_publish_id = self.after(
-            _PUBLISH_DEBOUNCE_MS, self._publish_to_topic
+            tuning_tab.PUBLISH_DEBOUNCE_MS, self._publish_to_topic
         )
 
     def build_gains(self) -> Any:
@@ -602,7 +586,7 @@ class JointPdGainsTab(ttk.Frame):
     def _show_status(
         self, msg: str, error: bool = False, transient: bool = True
     ) -> None:
-        """Shows `msg` on the status line, in red for an error; a transient one is cleared after _STATUS_DISPLAY_MS."""
+        """Shows `msg` on the status line, in red for an error; a transient one is cleared after STATUS_DISPLAY_MS."""
         if self._status_clear_id is not None:
             self.after_cancel(self._status_clear_id)
             self._status_clear_id = None
@@ -610,7 +594,7 @@ class JointPdGainsTab(ttk.Frame):
         self.status_label.configure(text=msg, foreground=color)
         if transient:
             self._status_clear_id = self.after(
-                _STATUS_DISPLAY_MS, self._clear_status
+                tuning_tab.STATUS_DISPLAY_MS, self._clear_status
             )
 
     def _clear_status(self) -> None:

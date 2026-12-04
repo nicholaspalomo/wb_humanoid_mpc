@@ -36,21 +36,11 @@ import unittest
 
 from legged_rerun_viewer import urdf_model
 import synthetic_messages
+import viewer_test_support
 
 PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO_ROOT = os.path.normpath(os.path.join(PACKAGE_DIR, "..", ".."))
 ROBOT_MODELS = os.path.join(REPO_ROOT, "robot_models")
-# LINT.IfChange(shipped_urdfs)
-SHIPPED_URDFS = (
-    "anybotics_anymal_b/anymal_b_description/urdf/anymal_b.urdf",
-    "anybotics_anymal_c_wheels/anymal_c_wheels_description/urdf/anymal_c_wheels.urdf",
-    "drc_atlas/drc_atlas_description/urdf/atlas.urdf",
-    "engineai_sa01/engineai_sa01_description/urdf/zq_sa01.urdf",
-    "limx_tron1/tron1_description/urdf/tron1.urdf",
-    "unitree_g1/g1_description/urdf/g1_29dof.urdf",
-    "unitree_r1/unitree_r1_description/urdf/R1.urdf",
-)
-# LINT.ThenChange(//legged_nmpc/legged_rerun_viewer/BUILD.bazel:robot_descriptions)
 
 
 def repository_urdfs() -> list[str]:
@@ -65,6 +55,13 @@ def repository_urdfs() -> list[str]:
             if name.endswith(".urdf")
         )
     return sorted(found)
+
+
+def visuals_of(
+    model: urdf_model.RobotModel, link: str
+) -> tuple[urdf_model.Visual, ...]:
+    """The visuals of `link`, in document order."""
+    return tuple(visual for visual in model.visuals if visual.link == link)
 
 
 class TemporaryDirectoryTestCase(unittest.TestCase):
@@ -96,7 +93,7 @@ class SampleUrdfTest(TemporaryDirectoryTestCase):
         )
 
     def test_mesh_with_scale_origin_and_named_material(self) -> None:
-        (visual,) = self.model.visuals_of("base_link")
+        (visual,) = visuals_of(self.model, "base_link")
         mesh = visual.geometry
         assert isinstance(mesh, urdf_model.Mesh)
         self.assertTrue(mesh.path.endswith(os.path.join("meshes", "base.STL")))
@@ -112,7 +109,7 @@ class SampleUrdfTest(TemporaryDirectoryTestCase):
         self.assertEqual(visual.color, (0.5, 0.5, 0.6, 1.0))
 
     def test_primitives_and_inline_material(self) -> None:
-        box, cylinder = self.model.visuals_of("thigh")
+        box, cylinder = visuals_of(self.model, "thigh")
         self.assertEqual(box.geometry, urdf_model.Box(size=(0.1, 0.2, 0.3)))
         self.assertEqual(box.color, (1.0, 0.0, 0.0, 1.0))
         self.assertEqual(
@@ -120,11 +117,11 @@ class SampleUrdfTest(TemporaryDirectoryTestCase):
         )
         self.assertIsNone(cylinder.color)
         self.assertEqual((box.index, cylinder.index), (0, 1))
-        (sphere,) = self.model.visuals_of("shin")
+        (sphere,) = visuals_of(self.model, "shin")
         self.assertEqual(sphere.geometry, urdf_model.Sphere(radius=0.03))
 
     def test_a_collada_mesh_is_drawn_from_its_stl_twin(self) -> None:
-        (visual,) = self.model.visuals_of("foot")
+        (visual,) = visuals_of(self.model, "foot")
         mesh = visual.geometry
         assert isinstance(mesh, urdf_model.Mesh)
         self.assertTrue(mesh.uri.endswith("foot.dae"))
@@ -132,12 +129,6 @@ class SampleUrdfTest(TemporaryDirectoryTestCase):
         self.assertEqual(mesh.media_type, "model/stl")
         self.assertEqual(self.model.unsupported_meshes, ())
         self.assertEqual(self.model.missing_meshes, ())
-
-    def test_mesh_paths_are_distinct_and_in_first_use_order(self) -> None:
-        self.assertEqual(
-            [os.path.basename(path) for path in self.model.mesh_paths()],
-            ["base.STL", "foot.stl"],
-        )
 
 
 class PackageResolutionTest(TemporaryDirectoryTestCase):
@@ -333,8 +324,8 @@ class RepositoryUrdfTest(unittest.TestCase):
 
     def test_the_shipped_urdfs_are_found(self) -> None:
         found = repository_urdfs()
-        for relative_path in SHIPPED_URDFS:
-            self.assertIn(os.path.join(ROBOT_MODELS, relative_path), found)
+        for relative_path in viewer_test_support.SHIPPED_URDFS:
+            self.assertIn(os.path.join(REPO_ROOT, relative_path), found)
 
     def test_every_mesh_resolves(self) -> None:
         for path in repository_urdfs():
@@ -358,7 +349,7 @@ class RepositoryUrdfTest(unittest.TestCase):
                     )
 
     def test_the_search_roots_hold_robot_models(self) -> None:
-        path = os.path.join(ROBOT_MODELS, SHIPPED_URDFS[0])
+        path = os.path.join(REPO_ROOT, viewer_test_support.SHIPPED_URDFS[0])
         roots = urdf_model.default_search_roots(path)
         self.assertIn(os.path.abspath(ROBOT_MODELS), roots)
 

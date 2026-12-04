@@ -44,22 +44,9 @@ from remote_control import operator_bus
 from remote_control import teleop
 
 
-class _FakeClock:
-    def __init__(self) -> None:
-        self.now = 100.0
-        self.sleeps: list[float] = []
-
-    def __call__(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.sleeps.append(seconds)
-        self.now += seconds
-
-
 class TestRunPeriodically(unittest.TestCase):
     def test_it_ticks_on_absolute_deadlines(self):
-        clock = _FakeClock()
+        clock = operator_test_support.FakeClock()
         ticks = []
 
         def tick():
@@ -79,7 +66,7 @@ class TestRunPeriodically(unittest.TestCase):
             self.assertAlmostEqual(later - earlier, 0.04)
 
     def test_an_overrun_skips_the_missed_deadlines_instead_of_bursting(self):
-        clock = _FakeClock()
+        clock = operator_test_support.FakeClock()
         ticks = []
 
         def tick():
@@ -236,6 +223,14 @@ class TestInitialPelvisHeight(unittest.TestCase):
             teleop.read_init_cmd_pos_base_rt_surface_ewrt_world_z(""),
             config_files.NOM_POS_BASE_RT_SURFACE_EWRT_WORLD_Z,
         )
+
+
+class TestClamp(unittest.TestCase):
+    def test_a_value_is_limited_to_the_range(self):
+        self.assertEqual(teleop.clamp(0.5, 0.2, 1.0), 0.5)
+        self.assertEqual(teleop.clamp(-3.0, 0.2, 1.0), 0.2)
+        self.assertEqual(teleop.clamp(7.0, 0.2, 1.0), 1.0)
+        self.assertEqual(teleop.clamp(1.0, 0.2, 1.0), 1.0)
 
 
 if __name__ == "__main__":

@@ -35,7 +35,6 @@ classification is checked headless on the DRC Atlas file and on a copy switched 
 real tab and needs a display.
 """
 
-import tkinter as tk
 import unittest
 
 from legged_mpc_config import task_file_pb2
@@ -159,16 +158,14 @@ class ContactRowRenderTest(unittest.TestCase):
     """The tab renders the annotations into the rows' labels. Needs a display."""
 
     def test_the_rendered_contact_rows_say_which_ones_do_not_act_live(self):
-        root = tk.Tk()
-        root.withdraw()
-        self.addCleanup(root.destroy)
+        root = operator_test_support.hidden_tk_root(self)
         tab = mpc_params_tab.MpcParamsTab(
             root,
             task_file=operator_test_support.ATLAS_TASK_FILE,
             enable_online_tuning=False,
         )
         self.assertEqual(tab.contact_input_parameterization(), "basis_vectors")
-        self.assertTrue(tab.render_category_containing(f"{CONE}.mu"))
+        self.assertTrue(operator_test_support.show_row(tab, f"{CONE}.mu"))
         self.assertIn("not applicable", tab.slider_rows[f"{CONE}.mu"].name)
         self.assertIn(
             "restart", tab.slider_rows[f"{CONE}.num_basis_vectors"].name

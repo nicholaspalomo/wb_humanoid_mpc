@@ -39,19 +39,7 @@ import numpy as np
 
 from legged_rerun_viewer import urdf_kinematics
 from legged_rerun_viewer import urdf_model
-
-_RUNFILES_ROOT = os.path.join(os.environ.get("TEST_SRCDIR", ""), "_main")
-# LINT.IfChange(shipped_urdfs)
-SHIPPED_URDFS = (
-    "robot_models/anybotics_anymal_b/anymal_b_description/urdf/anymal_b.urdf",
-    "robot_models/anybotics_anymal_c_wheels/anymal_c_wheels_description/urdf/anymal_c_wheels.urdf",
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf",
-    "robot_models/engineai_sa01/engineai_sa01_description/urdf/zq_sa01.urdf",
-    "robot_models/limx_tron1/tron1_description/urdf/tron1.urdf",
-    "robot_models/unitree_g1/g1_description/urdf/g1_29dof.urdf",
-    "robot_models/unitree_r1/unitree_r1_description/urdf/R1.urdf",
-)
-# LINT.ThenChange(//legged_nmpc/legged_rerun_viewer/BUILD.bazel:robot_descriptions)
+import viewer_test_support
 
 # base --(shoulder: revolute about z, 1 m along x)--> arm --(slide: prismatic along x)--> hand --(fixed)--> tool,
 # and a finger that mimics the shoulder at half its angle.
@@ -87,7 +75,7 @@ ARM = """<robot name="arm">
 
 
 def runfile(path: str) -> str:
-    candidate = os.path.join(_RUNFILES_ROOT, path)
+    candidate = os.path.join(viewer_test_support.RUNFILES_ROOT, path)
     if os.path.exists(candidate):
         return candidate
     return os.path.join(os.path.dirname(__file__), "..", "..", "..", path)
@@ -191,7 +179,7 @@ class SmallTreeTest(unittest.TestCase):
 class ShippedRobotTest(unittest.TestCase):
     def test_every_link_of_every_robot_gets_a_rigid_pose(self) -> None:
         generator = np.random.default_rng(seed=7)
-        for path in SHIPPED_URDFS:
+        for path in viewer_test_support.SHIPPED_URDFS:
             with self.subTest(urdf=path):
                 tree = urdf_kinematics.load_kinematic_tree(runfile(path))
                 self.assertEqual(

@@ -41,7 +41,6 @@ import tkinter as tk
 import unittest
 from unittest import mock
 
-from legged_mpc_config import contact_planning_file_pb2
 from legged_mpc_config import joint_pd_gains_file_pb2
 from legged_mpc_config import reference_file_pb2
 from legged_mpc_config import task_file_pb2
@@ -98,8 +97,7 @@ class TempFileTestCase(unittest.TestCase):
         return path
 
     def read(self, path: str) -> str:
-        with open(path, encoding="utf-8", newline="") as handle:
-            return handle.read()
+        return operator_test_support.read_text(path)
 
 
 class TestTunedFile(TempFileTestCase):
@@ -468,9 +466,7 @@ class TestTheShippedFilesLoad(unittest.TestCase):
 class TestParameterRows(TempFileTestCase):
     def setUp(self):
         super().setUp()
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
         self.task = tuned_file.TunedFile(
             self.write("task.textproto", TASK), task_file_pb2.TaskFile
         )
@@ -555,9 +551,7 @@ class TestParameterRows(TempFileTestCase):
 @operator_test_support.requires_display
 class TestSliderRowEntry(unittest.TestCase):
     def setUp(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
         self.changes: list[tuple[str, float | None]] = []
 
     def _record_change(self, name: str, changed: float | None) -> None:
@@ -699,9 +693,7 @@ class TestUnsetParameters(TempFileTestCase):
 
     def setUp(self):
         super().setUp()
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
         self.path = os.path.join(self.tmpdir, "task.textproto")
         shutil.copyfile(operator_test_support.ATLAS_TASK_FILE, self.path)
         self.original = self.read(self.path)
@@ -767,36 +759,12 @@ def _set_by_path(
     file.set(path, value)
 
 
-def _shipped_files() -> list[tuned_file.TunedFile]:
-    """Copies of every file the tabs tune, of every robot."""
-    files = []
-    for config in operator_test_support.ROBOT_CONFIGS.values():
-        for relative, message_class in (
-            ("mpc/task.textproto", task_file_pb2.TaskFile),
-            (
-                "mpc/contact_planning.textproto",
-                contact_planning_file_pb2.ContactPlanningFile,
-            ),
-            ("command/reference.textproto", reference_file_pb2.ReferenceFile),
-            (
-                "controller/joint_pd_gains.textproto",
-                joint_pd_gains_file_pb2.JointPdGainsFile,
-            ),
-        ):
-            path = os.path.join(config, relative)
-            if os.path.exists(path):
-                files.append(tuned_file.TunedFile(path, message_class))
-    return files
-
-
 @operator_test_support.requires_display
 class TestUntouchedRowsChangeNothing(unittest.TestCase):
     """GUI saving is lossless: a widget the operator does not change never changes the file (test T8's other half)."""
 
     def setUp(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
 
     def _rows(
         self, file: tuned_file.TunedFile
@@ -816,7 +784,7 @@ class TestUntouchedRowsChangeNothing(unittest.TestCase):
         return rows
 
     def test_leaving_every_entry_of_every_shipped_file_changes_nothing(self):
-        files = _shipped_files()
+        files = operator_test_support.shipped_tuned_files()
         self.assertTrue(files)
         for file in files:
             with self.subTest(file=file.path):
@@ -832,7 +800,7 @@ class TestUntouchedRowsChangeNothing(unittest.TestCase):
 
     def test_resetting_every_unset_row_changes_nothing(self):
         unset = 0
-        for file in _shipped_files():
+        for file in operator_test_support.shipped_tuned_files():
             with self.subTest(file=file.path):
                 rows = self._rows(file)
                 for path, row in rows:
@@ -850,9 +818,7 @@ class TestUntouchedRowsChangeNothing(unittest.TestCase):
 @operator_test_support.requires_display
 class TestTabsOnlineTuning(unittest.TestCase):
     def setUp(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
 
     def test_joint_pd_tab_online_tuning_toggle(self):
         tab = joint_pd_tab.JointPdGainsTab(
@@ -918,17 +884,14 @@ class TestTabsOnlineTuning(unittest.TestCase):
         )
         for category in tab.categories:
             with self.subTest(category=category):
-                tab.active_category.set(category)
-                tab._render_active_category()
+                operator_test_support.show_block(tab, category)
                 self.assertTrue(tab.slider_rows, category)
 
 
 @operator_test_support.requires_display
 class TestCommandLimitsTab(TempFileTestCase):
     def test_saving_writes_the_changed_limit_and_keeps_the_file(self):
-        root = tk.Tk()
-        root.withdraw()
-        self.addCleanup(root.destroy)
+        root = operator_test_support.hidden_tk_root(self)
         path = os.path.join(self.tmpdir, "reference.textproto")
         shutil.copyfile(operator_test_support.ATLAS_REFERENCE_FILE, path)
         original = self.read(path)
@@ -965,9 +928,7 @@ class TestCommandLimitsTab(TempFileTestCase):
     def test_the_command_limits_tab_saves_nothing_while_online_tuning_is_off(
         self,
     ):
-        root = tk.Tk()
-        root.withdraw()
-        self.addCleanup(root.destroy)
+        root = operator_test_support.hidden_tk_root(self)
         path = os.path.join(self.tmpdir, "reference.textproto")
         shutil.copyfile(operator_test_support.ATLAS_REFERENCE_FILE, path)
         original = self.read(path)
@@ -995,16 +956,6 @@ class TestCommandLimitsTab(TempFileTestCase):
 _Status = config_file_save_status_pb2.ConfigFileSaveStatus
 
 
-class _FakeClock:
-    """Monotonic seconds that move only when a test advances them."""
-
-    def __init__(self) -> None:
-        self.now = 10.0
-
-    def __call__(self) -> float:
-        return self.now
-
-
 class _QueueFullBus(operator_test_support.RecordingBus):
     """A bus whose send queue is always full: publish() drops every message."""
 
@@ -1019,15 +970,13 @@ class TestTwoCopySave(TempFileTestCase):
 
     def setUp(self):
         super().setUp()
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
         self.config = operator_test_support.copy_config(
             operator_test_support.ATLAS_CONFIG, self.tmpdir
         )
         self.bus = operator_test_support.RecordingBus()
         self.statuses = operator_bus.ConfigSaveStatusMailbox()
-        self.clock = _FakeClock()
+        self.clock = operator_test_support.FakeClock(start=10.0)
         self.saver = self._saver(self.bus)
 
     def _saver(
@@ -1154,13 +1103,10 @@ class TestTwoCopySave(TempFileTestCase):
     ):
         tab = self._mpc_tab()
         assert tab.task is not None and tab.contact_planning is not None
-        tab.render_category_containing(
-            f"{mpc_params_tab.CONTACT_PLANNING_BLOCK}.planner.commit_time"
-        )
         planner_key = (
             f"{mpc_params_tab.CONTACT_PLANNING_BLOCK}.planner.commit_time"
         )
-        self.assertIn(planner_key, tab.slider_rows)
+        self.assertTrue(operator_test_support.show_row(tab, planner_key))
         row = tab.slider_rows[planner_key]
         initial_val = row.get_value()
         new_val = initial_val + 0.1

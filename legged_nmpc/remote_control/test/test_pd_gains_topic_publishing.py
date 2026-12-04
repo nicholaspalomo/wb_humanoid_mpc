@@ -35,7 +35,6 @@ widget tests need a display; the schema checks do not.
 import os
 import shutil
 import tempfile
-import tkinter as tk
 from typing import Any
 import unittest
 
@@ -119,9 +118,7 @@ class TestTheSchemaTheTabReliesOn(unittest.TestCase):
 @operator_test_support.requires_display
 class TestPdGainsTopicPublishing(unittest.TestCase):
     def setUp(self):
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
         self.tmpdir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmpdir, ignore_errors=True)
         self.gains_file = os.path.join(
@@ -137,8 +134,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         )
 
     def _read(self) -> str:
-        with open(self.gains_file, encoding="utf-8", newline="") as handle:
-            return handle.read()
+        return operator_test_support.read_text(self.gains_file)
 
     def _tab(self, **kwargs: Any) -> joint_pd_tab.JointPdGainsTab:
         options: dict[str, Any] = {
@@ -156,11 +152,6 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         row = tab.slider_rows[path]
         assert isinstance(row, slider_row.SliderRow), path
         return row
-
-    def _flush(self, tab: joint_pd_tab.JointPdGainsTab) -> None:
-        if tab._debounce_publish_id is not None:
-            tab.after_cancel(tab._debounce_publish_id)
-        tab._publish_to_topic()
 
     def _published(self) -> joint_pd_gains_update_pb2.JointPdGainsUpdate:
         message = self.publisher.last_message
@@ -185,7 +176,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         tab = self._tab()
         row = self._slider(tab, KNEE_KP)
         row.set_value(row.get_value() * 1.5)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         published = self._published()
         expected = nproto_textproto.load_textproto(
             self.gains_file, joint_pd_gains_file_pb2.JointPdGainsFile
@@ -241,7 +232,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
             )
         kd = self._slider(tab, DEFAULT_KD)
         self.assertFalse(kd.is_modified())
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         published = self._published()
         self.assertAlmostEqual(
             published.gains.default_gains.kp, saved["default_gains.kp"] * 0.5
@@ -262,7 +253,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         tab._scale_all(joint_pd_tab.KP_FIELD, 2.0)
         self.assertNotIn(inherited, tab.gains.changes())
         self.assertFalse(tab.slider_rows[inherited].has_value())
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         published = self._published()
         entry = next(
             entry
@@ -279,7 +270,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         tab = self._tab()
         row = self._slider(tab, KNEE_KP)
         row.set_value(row.get_value() * 2.0)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         self.assertNotEqual(
             self._published().gains,
             nproto_textproto.load_textproto(
@@ -304,7 +295,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
                 row._on_entry_submit()  # what <FocusOut> calls
                 row.reset_to_default()
         self.assertEqual(tab.gains.changes(), {})
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         self.assertEqual(
             self._published().gains,
             nproto_textproto.load_textproto(
@@ -319,7 +310,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         row.set_value(original * 2.0)
         tab.reset_all_defaults()
         self.assertEqual(row.get_value(), original)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         self.assertEqual(
             self._published().gains,
             nproto_textproto.load_textproto(
@@ -331,7 +322,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
     def test_without_a_publisher_or_online_tuning_nothing_is_sent(self):
         tab = self._tab(param_publisher=None)
         self._slider(tab, KNEE_KP).set_value(1.0)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         locked = self._tab(enable_online_tuning=False)
         locked._publish_to_topic()
         self.assertEqual(self.publisher.publish_count, 0)
@@ -343,7 +334,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         for step in range(5):
             row.set_value(row.get_value() + step)
         self.assertIsNotNone(tab._debounce_publish_id)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         self.assertEqual(self.publisher.publish_count, 1)
 
     def test_the_rows_are_grouped_by_limb_with_the_default_gains_first(self):
@@ -370,7 +361,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         knee_kd._on_entry_submit()
         self.assertEqual(knee_kd.get_value(), 0.0)
 
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         published = self._published()
         self.assertEqual(published.gains.default_gains.kp, 0.0)
         knee_entry = next(
@@ -406,7 +397,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         self.assertEqual(rebuilt_default_kd.get_value(), new_kd)
         self.assertFalse(rebuilt_default_kd.is_modified())
 
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         published = self._published()
         self.assertEqual(published.gains.default_gains.kd, new_kd)
         knee_entry = next(
@@ -428,7 +419,7 @@ class TestPdGainsTopicPublishing(unittest.TestCase):
         knee_row = self._slider(tab, KNEE_KP)
         knee_val = knee_row.get_value()
         knee_row.set_value(knee_val + 25.0)
-        self._flush(tab)
+        operator_test_support.flush_debounced_publish(tab)
         self.assertEqual(self._published().gains.default_gains.kd, new_kd)
         self.assertEqual(self._slider(tab, DEFAULT_KD).get_value(), new_kd)
         self.assertEqual(

@@ -48,7 +48,6 @@ import shutil
 import tempfile
 import threading
 import time
-import tkinter as tk
 from typing import Any
 import unittest
 
@@ -192,9 +191,7 @@ class TwoCopySaveEndToEndTest(unittest.TestCase):
         self.store = os.path.join(self.scratch, "robot_config", "drc_atlas")
         self.laptop = os.path.join(self.scratch, "laptop")
         self.config = copy_robot_config(ATLAS_PACKAGE, self.laptop)
-        self.root = tk.Tk()
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
+        self.root = operator_test_support.hidden_tk_root(self)
         self.lock = threading.Lock()
         self.sample_times: list[float] = []
         self.operator = operator_bus.OperatorBus.connect(self.network_file)

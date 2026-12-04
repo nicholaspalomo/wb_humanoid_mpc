@@ -61,19 +61,6 @@ ATLAS_IDENTITY = (
 STORED = "/var/lib/wb-humanoid-robot/config/drc_atlas/mpc/task.textproto"
 
 
-class FakeClock:
-    """Monotonic seconds that move only when a test sleeps."""
-
-    def __init__(self) -> None:
-        self.now = 100.0
-
-    def __call__(self) -> float:
-        return self.now
-
-    def sleep(self, seconds: float) -> None:
-        self.now += seconds
-
-
 class DroppingBus(operator_test_support.RecordingBus):
     """A recording bus whose send queue is full for the first `drops` messages: publish() returns False for them."""
 
@@ -297,7 +284,7 @@ class TestRobotConfigSaver(unittest.TestCase):
     def setUp(self):
         self.bus = operator_test_support.RecordingBus()
         self.statuses = operator_bus.ConfigSaveStatusMailbox()
-        self.clock = FakeClock()
+        self.clock = operator_test_support.FakeClock()
         self.saver = self._saver(self.bus)
 
     def _saver(
@@ -556,7 +543,7 @@ class TestSaveTracker(unittest.TestCase):
 
     def test_the_tracker_reports_each_change_of_its_last_save_once(self):
         statuses = operator_bus.ConfigSaveStatusMailbox()
-        clock = FakeClock()
+        clock = operator_test_support.FakeClock()
         bus = operator_test_support.RecordingBus()
         saver = robot_config_save.RobotConfigSaver(
             operator_bus.TopicPublisher.for_topic(
@@ -592,7 +579,7 @@ class TestPushRobotConfig(unittest.TestCase):
         statuses: operator_bus.ConfigSaveStatusMailbox,
     ) -> robot_config_save.SaveOutcome:
         """push() of the Atlas task file through `publisher`, on a fake clock that moves only while push() sleeps."""
-        clock = FakeClock()
+        clock = operator_test_support.FakeClock()
         saver = robot_config_save.RobotConfigSaver(
             publisher,
             statuses,

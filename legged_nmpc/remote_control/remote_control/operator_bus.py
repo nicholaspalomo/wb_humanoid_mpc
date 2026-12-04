@@ -88,10 +88,6 @@ TELEOP_NODE = "teleop"
 CONFIG_PUSH_NODE = "config_push"
 # LINT.ThenChange(//config/ipc/network.textproto:localhost_nodes)
 
-# The network file the processes of one machine share (robot_runtime/robot_ipc, "The network file"); a relative path
-# is resolved by config_files.resolve_input_path().
-DEFAULT_NETWORK_CONFIG = "config/ipc/network.textproto"
-
 
 class Direction(str, enum.Enum):
     """Whether the remote control publishes a topic or subscribes to it."""
@@ -301,12 +297,6 @@ class FsmCommandSender:
         self._lock = threading.Lock()
         # The sequence of the last command sent; the first one is one above the clock.
         self._sequence = max(0, int(clock_ns()))
-
-    @property
-    def last_sequence(self) -> int:
-        """The sequence number of the last command sent (before the first one: the one below it)."""
-        with self._lock:
-            return self._sequence
 
     def send(self, command: str) -> fsm_command_pb2.FsmCommand:
         """Publishes one command (a control mode name, LOCK_GANTRY or UNLOCK_GANTRY) and returns the message.

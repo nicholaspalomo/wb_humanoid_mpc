@@ -41,6 +41,7 @@ import onnx
 import onnx.numpy_helper
 
 from legged_learning.training import actor_critic
+from legged_learning.training import workspace_paths
 
 # The ActorCritic layers the exported policy consists of: the shared torso and the actor's mean.
 _POLICY_LAYERS = ("Dense_0", "Dense_1", "Dense_2")
@@ -209,20 +210,13 @@ def export_policy_to_onnx(
     print(f"ONNX model successfully saved to: {output_path}")
 
 
-def _resolved(path: str) -> str:
-    """Returns `path`, a relative one taken relative to the workspace under bazel run."""
-    if os.path.isabs(path):
-        return path
-    return os.path.join(
-        os.environ.get("BUILD_WORKSPACE_DIRECTORY", os.path.abspath(".")), path
-    )
-
-
 def main(argv: Sequence[str] | None = None) -> None:
     """Exports the checkpoint of the command line."""
     args = parse_args(argv)
-    checkpoint_path = _resolved(args.checkpoint_path)
-    output_path = _resolved(args.output_path)
+    checkpoint_path = workspace_paths.resolve_workspace_path(
+        args.checkpoint_path
+    )
+    output_path = workspace_paths.resolve_workspace_path(args.output_path)
     print("=" * 60)
     print("Exporting JAX Policy to ONNX for C++ Real-Time Bridge")
     print(f"   Checkpoint:  {checkpoint_path}")

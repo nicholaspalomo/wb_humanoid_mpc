@@ -58,6 +58,7 @@ tcp_port_range = session_config.tcp_port_range
 isolated_test_network = isolated_network.isolated_test_network
 format_network_config = network_config.format_network_config
 load_network_config = network_config.load_network_config
+DEFAULT_NETWORK_CONFIG = network_config.DEFAULT_NETWORK_CONFIG
 LOOPBACK_HOST = network_config.LOOPBACK_HOST
 MAX_DOMAIN_ID = network_config.MAX_DOMAIN_ID
 NetworkConfig = network_config.NetworkConfig
@@ -73,6 +74,7 @@ parse_qos_profile = qos_profile.parse_qos_profile
 __all__ = [
     "Bus",
     "BusError",
+    "DEFAULT_NETWORK_CONFIG",
     "Delivery",
     "Envelope",
     "InterfaceError",

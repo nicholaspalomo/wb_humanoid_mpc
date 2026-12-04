@@ -70,13 +70,21 @@ STOP_COMMAND_SEND_TIMEOUT = 1.0
 STOP_COMMAND_GRACE_PERIOD = 0.1
 # How often close_after_stop() looks at the bus's counter [s].
 _SENT_POLL_PERIOD = 0.005
+# The range the keyboard and Xbox publishers keep the commanded pelvis height in [m].
+CMD_MIN_POS_BASE_RT_SURFACE_EWRT_WORLD_Z = 0.2
+CMD_MAX_POS_BASE_RT_SURFACE_EWRT_WORLD_Z = 1.0
+
+
+def clamp(value: float, min_value: float, max_value: float) -> float:
+    """Returns `value` limited to [min_value, max_value]."""
+    return max(min_value, min(value, max_value))
 
 
 def add_bus_flags(parser: argparse.ArgumentParser, default_node: str) -> None:
     """Adds --network_config and --ipc_node, the bus flags of every process (README "Configuration")."""
     parser.add_argument(
         "--network_config",
-        default=operator_bus.DEFAULT_NETWORK_CONFIG,
+        default=robot_ipc.DEFAULT_NETWORK_CONFIG,
         help=(
             "the network file of the bus (default: %(default)s, found from the"
             " repository root as well)"

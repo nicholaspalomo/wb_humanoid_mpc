@@ -60,7 +60,6 @@ import robot_ipc
 
 _LOGGER = logging.getLogger("mpc_observation_logger")
 
-DEFAULT_NETWORK_CONFIG = os.path.join("config", "ipc", "network.textproto")
 FILE_PREFIX = "mpc_observation_"
 TIME_COLUMN = "time"
 MODE_COLUMN = "mode"
@@ -163,7 +162,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parser.add_argument(
         "--network_config",
-        default=DEFAULT_NETWORK_CONFIG,
+        default=robot_ipc.DEFAULT_NETWORK_CONFIG,
         help="the network file of the bus (default: %(default)s)",
     )
     parser.add_argument(

@@ -229,11 +229,6 @@ class BusBridge:
         with self._lock:
             return sum(self._dropped.values())
 
-    def dropped_by_topic(self) -> dict[str, int]:
-        """dropped(), by topic."""
-        with self._lock:
-            return dict(self._dropped)
-
     @property
     def paused(self) -> bool:
         with self._lock:

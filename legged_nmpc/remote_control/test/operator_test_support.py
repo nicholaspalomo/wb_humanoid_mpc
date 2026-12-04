@@ -51,8 +51,16 @@ from typing import Any
 import unittest
 
 from google.protobuf import message as protobuf_message
+from legged_mpc_config import contact_planning_file_pb2
+from legged_mpc_config import gait_file_pb2
+from legged_mpc_config import joint_pd_gains_file_pb2
+from legged_mpc_config import reference_file_pb2
+from legged_mpc_config import task_file_pb2
 
 from remote_control import operator_bus
+from remote_control import tuned_file
+from remote_control.tk_app import joint_pd_tab
+from remote_control.tk_app import mpc_params_tab
 import robot_ipc
 
 # The root of the files the tests read: the runfiles tree under Bazel, the checkout otherwise.
@@ -92,13 +100,56 @@ ROBOT_CONFIGS = {
         ("unitree_r1", "unitree_r1_centroidal_mpc"),
     )
 }
-# The configuration files of a robot's config/ directory.
-CONFIG_TEXTPROTOS = (
-    os.path.join("mpc", "task.textproto"),
-    os.path.join("mpc", "contact_planning.textproto"),
-    os.path.join("command", "reference.textproto"),
-    os.path.join("controller", "joint_pd_gains.textproto"),
+# The configuration files of a robot's config/ directory, which the tabs tune, with their schemas.
+CONFIG_FILE_SCHEMAS = (
+    (os.path.join("mpc", "task.textproto"), task_file_pb2.TaskFile),
+    (
+        os.path.join("mpc", "contact_planning.textproto"),
+        contact_planning_file_pb2.ContactPlanningFile,
+    ),
+    (
+        os.path.join("command", "reference.textproto"),
+        reference_file_pb2.ReferenceFile,
+    ),
+    (
+        os.path.join("controller", "joint_pd_gains.textproto"),
+        joint_pd_gains_file_pb2.JointPdGainsFile,
+    ),
 )
+CONFIG_TEXTPROTOS = tuple(relative for relative, _ in CONFIG_FILE_SCHEMAS)
+# The schema of every configuration file, the gait files included.
+FILE_SCHEMAS = (
+    task_file_pb2.TaskFile,
+    reference_file_pb2.ReferenceFile,
+    joint_pd_gains_file_pb2.JointPdGainsFile,
+    contact_planning_file_pb2.ContactPlanningFile,
+    gait_file_pb2.GaitFile,
+)
+
+
+def shipped_tuned_files(
+    registries: dict[str, tuple[str, ...]] | None = None,
+) -> list[tuned_file.TunedFile]:
+    """Returns every file the tabs tune, of every robot in package order; contact_planning where the robot has one.
+
+    Args:
+        registries: The names each registry accepts (config_files.load_registries()); None: none.
+    """
+    files = []
+    for _, config in sorted(ROBOT_CONFIGS.items()):
+        for relative, message_class in CONFIG_FILE_SCHEMAS:
+            path = os.path.join(config, relative)
+            if os.path.exists(path):
+                files.append(
+                    tuned_file.TunedFile(path, message_class, registries)
+                )
+    return files
+
+
+def read_text(path: str) -> str:
+    """Returns the text of `path` as written, line endings included (newline="")."""
+    with open(path, encoding="utf-8", newline="") as handle:
+        return handle.read()
 
 
 def copy_config(config_dir: str, destination: str) -> str:
@@ -120,6 +171,25 @@ def copy_config(config_dir: str, destination: str) -> str:
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(source, target)
     return copied
+
+
+class FakeClock:
+    """Monotonic seconds that move only when a test sleeps or sets `now`; records the sleeps.
+
+    Args:
+        start: The first time [s].
+    """
+
+    def __init__(self, start: float = 100.0) -> None:
+        self.now = start
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
 
 
 class RecordingBus:
@@ -224,6 +294,58 @@ class RecordingPublisher(operator_bus.TopicPublisher):
     def last_message(self) -> protobuf_message.Message | None:
         messages = self.messages
         return messages[-1] if messages else None
+
+
+def hidden_tk_root(test: unittest.TestCase) -> tk.Tk:
+    """Returns a withdrawn Tk root, which `test` destroys at its cleanup. Needs a display (requires_display)."""
+    root = tk.Tk()
+    root.withdraw()
+    test.addCleanup(root.destroy)
+    return root
+
+
+def flush_debounced_publish(
+    tab: mpc_params_tab.MpcParamsTab | joint_pd_tab.JointPdGainsTab,
+) -> None:
+    """Runs the tab's pending debounced publish now, instead of after its debounce."""
+    if tab._debounce_publish_id is not None:
+        tab.after_cancel(tab._debounce_publish_id)
+    tab._publish_to_topic()
+
+
+def show_block(tab: mpc_params_tab.MpcParamsTab, block: str) -> None:
+    """Selects `block` in the tab's block drop-down as the operator does, which renders that block's rows.
+
+    Raises:
+        ValueError: the tab has loaded no blocks, so it shows no drop-down.
+    """
+    selector = tab.category_selector
+    if selector is None:
+        raise ValueError("the tab shows no block drop-down")
+    tab.active_category.set(block)
+    selector.event_generate("<<ComboboxSelected>>")
+
+
+def show_row(tab: mpc_params_tab.MpcParamsTab, key: str) -> bool:
+    """Selects the blocks of the tab's drop-down in turn until the row `key` is on screen.
+
+    Args:
+        tab: The tab, with its files loaded.
+        key: The row's key: a parameter path of the task file, or CONTACT_PLANNING_BLOCK + "." and one of the
+            contact-planning file.
+
+    Returns:
+        Whether a block shows the row; that block stays selected.
+    """
+    # The block named by the key's first field comes first; a top-level scalar is under ROOT_CATEGORY.
+    blocks = sorted(
+        tab.categories, key=lambda block: not key.startswith(f"{block}.")
+    )
+    for block in blocks:
+        show_block(tab, block)
+        if key in tab.slider_rows:
+            return True
+    return False
 
 
 # How long an Xvfb of the tests' own may take to report its display [s].

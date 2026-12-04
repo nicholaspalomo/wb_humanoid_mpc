@@ -57,6 +57,7 @@ from remote_control.tk_app import combobox
 from remote_control.tk_app import parameter_rows
 from remote_control.tk_app import robot_save_status
 from remote_control.tk_app import scrollable_frame
+from remote_control.tk_app import tuning_tab
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -66,19 +67,6 @@ CONTACT_PLANNING_BLOCK = "contact_planning"
 
 # The block selector's entry of the task file's top-level scalars.
 ROOT_CATEGORY = "(top level)"
-
-# The debounce of a publish after a change [ms].
-_PUBLISH_DEBOUNCE_MS = 300
-# How long a passing status stays on the status line [ms]; a Save's stays until the next status.
-_STATUS_DISPLAY_MS = 5000
-
-
-def _disabled_banner(reason: str) -> str:
-    """The banner of a tab whose online tuning is off, for `reason` (empty: the task file's enable_online_tuning)."""
-    return (
-        "Online Tuning Disabled"
-        f" ({reason or 'enable_online_tuning: false in the task file'})"
-    )
 
 
 class MpcParamsTab(ttk.Frame):
@@ -97,18 +85,8 @@ class MpcParamsTab(ttk.Frame):
         **kwargs: the options of the tab's ttk.Frame.
     """
 
-    KNOWN_PRESETS = {
-        "DRC Atlas (Centroidal)": "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/task.textproto",
-        "Unitree G1 (WB)": (
-            "robot_models/unitree_g1/g1_wb_mpc/config/mpc/task.textproto"
-        ),
-        "Unitree R1 (Centroidal)": "robot_models/unitree_r1/unitree_r1_centroidal_mpc/config/mpc/task.textproto",
-        "Unitree G1 (Centroidal)": "robot_models/unitree_g1/g1_centroidal_mpc/config/mpc/task.textproto",
-        "EngineAI SA01 (Centroidal)": "robot_models/engineai_sa01/engineai_sa01_centroidal_mpc/config/mpc/task.textproto",
-        "ANYmal B (Centroidal)": "robot_models/anybotics_anymal_b/anymal_b_centroidal_mpc/config/mpc/task.textproto",
-        "LimX Tron1 (Centroidal)": "robot_models/limx_tron1/tron1_centroidal_mpc/config/mpc/task.textproto",
-        "ANYmal C Wheels (Centroidal)": "robot_models/anybotics_anymal_c_wheels/anymal_c_wheels_centroidal_mpc/config/mpc/task.textproto",
-    }
+    # The task file of each robot, by preset label; the first is the file when the tab is given none.
+    KNOWN_PRESETS = config_files.robot_presets("mpc/task.textproto")
 
     # The task file's field that selects the contact inputs, which the labels of the contact blocks depend on.
     # LINT.IfChange(contact_input_parameterization_gui)
@@ -218,9 +196,7 @@ class MpcParamsTab(ttk.Frame):
         )
         self.reset_btn.pack(side="left", padx=2)
 
-        self.save_btn = ttk.Button(
-            toolbar, text="Save", command=self.save_and_checkpoint
-        )
+        self.save_btn = ttk.Button(toolbar, text="Save", command=self.save)
         self.save_btn.pack(side="left", padx=(4, 0))
 
         self.status_label = ttk.Label(
@@ -231,7 +207,7 @@ class MpcParamsTab(ttk.Frame):
         # Online tuning disabled warning banner
         self.warning_banner = ttk.Label(
             self,
-            text=_disabled_banner(""),
+            text=tuning_tab.disabled_banner(""),
             font=("Helvetica", 9, "bold"),
             foreground="#e67e22",
         )
@@ -247,7 +223,9 @@ class MpcParamsTab(ttk.Frame):
         self.enable_online_tuning = bool(enabled)
         state = "normal" if self.enable_online_tuning else "disabled"
         if not self.enable_online_tuning:
-            self.warning_banner.configure(text=_disabled_banner(reason))
+            self.warning_banner.configure(
+                text=tuning_tab.disabled_banner(reason)
+            )
             self.warning_banner.pack(anchor="w", padx=12, pady=(0, 2))
         else:
             self.warning_banner.pack_forget()
@@ -481,30 +459,6 @@ class MpcParamsTab(ttk.Frame):
             return ""
         return str(self.task.value(self.CONTACT_INPUT_PARAMETERIZATION_KEY))
 
-    def render_category_containing(self, key: str) -> bool:
-        """Renders the block of the row `key`, so the caller can reach that row.
-
-        Args:
-            key: The row's key: a parameter path of the task file, or CONTACT_PLANNING_BLOCK + "." and one of the
-                contact-planning file.
-
-        Returns:
-            Whether the row is on screen now.
-        """
-        for prefix, file in self._files():
-            path = (
-                key[len(prefix) :] if prefix and key.startswith(prefix) else key
-            )
-            if (prefix and not key.startswith(prefix)) or not file.has(path):
-                continue
-            block = self._category_of(prefix, file.spec(path))
-            if block not in self.categories:
-                return False
-            self.active_category.set(block)
-            self._render_active_category()
-            return key in self.slider_rows
-        return False
-
     def _clear_rows(self) -> None:
         for child in self.scroll_container.scrollable_content.winfo_children():
             child.destroy()
@@ -590,7 +544,7 @@ class MpcParamsTab(ttk.Frame):
         if self._debounce_publish_id is not None:
             self.after_cancel(self._debounce_publish_id)
         self._debounce_publish_id = self.after(
-            _PUBLISH_DEBOUNCE_MS, self._publish_to_topic
+            tuning_tab.PUBLISH_DEBOUNCE_MS, self._publish_to_topic
         )
 
     def build_parameter_update(self) -> Any:
@@ -673,10 +627,6 @@ class MpcParamsTab(ttk.Frame):
             _LOGGER.exception("Failed to publish MPC parameter updates.")
             self._show_status(f"Error publishing to topic: {error}", error=True)
 
-    def save_and_checkpoint(self) -> None:
-        """Explicit save: writes the files AND makes them the reset checkpoint ('Reset All' returns to them)."""
-        self.save()
-
     def save(self) -> bool:
         """Writes every change into its file on the laptop, then sends the saved task file to the robot.
 
@@ -734,7 +684,7 @@ class MpcParamsTab(ttk.Frame):
     def _show_status(
         self, msg: str, error: bool = False, transient: bool = True
     ) -> None:
-        """Shows `msg` on the status line, in red for an error; a transient one is cleared after _STATUS_DISPLAY_MS."""
+        """Shows `msg` on the status line, in red for an error; a transient one is cleared after STATUS_DISPLAY_MS."""
         if self._status_clear_id is not None:
             self.after_cancel(self._status_clear_id)
             self._status_clear_id = None
@@ -742,7 +692,7 @@ class MpcParamsTab(ttk.Frame):
         self.status_label.configure(text=msg, foreground=color)
         if transient:
             self._status_clear_id = self.after(
-                _STATUS_DISPLAY_MS, self._clear_status
+                tuning_tab.STATUS_DISPLAY_MS, self._clear_status
             )
 
     def _clear_status(self) -> None:

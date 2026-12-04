@@ -38,6 +38,9 @@ from typing import Any
 
 import pyarrow as pa
 from rerun import chunk as rerun_chunk
+import rerun as rr
+
+from legged_rerun_viewer import bridge
 
 # The columns of a chunk that are not components.
 _CONTROL_COLUMNS = frozenset({"rerun.controls.RowId"})
@@ -185,3 +188,23 @@ class RrdContents:
         for value in self.blueprint_values("ViewBlueprint:display_name"):
             names.update(value if isinstance(value, list) else [value])
         return names
+
+
+def saved_recording(application_id: str, path: str) -> rr.RecordingStream:
+    """Returns a recording of the bridge (bridge.new_recording()) that saves to the .rrd file `path`."""
+    recording = bridge.new_recording(application_id)
+    recording.save(path)
+    return recording
+
+
+def read_back(recording: rr.RecordingStream, path: str) -> RrdContents:
+    """Flushes and disconnects `recording`, then reads back the .rrd file `path` it saved to."""
+    recording.flush()
+    recording.disconnect()
+    return RrdContents(path)
+
+
+def packed(rgba8: Iterable[int]) -> int:
+    """Returns Rerun's Rgba32 of 8-bit (red, green, blue, alpha): 0xRRGGBBAA."""
+    red, green, blue, alpha = rgba8
+    return (red << 24) | (green << 16) | (blue << 8) | alpha

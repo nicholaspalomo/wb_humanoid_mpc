@@ -46,10 +46,11 @@ from legged_rerun_viewer import scene_contract
 from legged_rerun_viewer import urdf_kinematics
 import operator_test_support
 import robot_ipc
+import viewer_test_support
 
-_RUNFILES_ROOT = os.path.join(os.environ.get("TEST_SRCDIR", ""), "_main")
 G1_URDF = os.path.join(
-    _RUNFILES_ROOT, "robot_models/unitree_g1/g1_description/urdf/g1_29dof.urdf"
+    viewer_test_support.RUNFILES_ROOT,
+    "robot_models/unitree_g1/g1_description/urdf/g1_29dof.urdf",
 )
 
 TWO_JOINTS = """<robot name="two">
@@ -68,14 +69,6 @@ def two_joint_scene() -> model_sandbox.SandboxScene:
     return model_sandbox.SandboxScene(
         urdf_kinematics.parse_kinematic_tree(TWO_JOINTS, "two.urdf")
     )
-
-
-class FakeClock:
-    def __init__(self) -> None:
-        self.now = 100.0
-
-    def __call__(self) -> float:
-        return self.now
 
 
 class SandboxSceneTest(unittest.TestCase):
@@ -137,7 +130,7 @@ class SandboxSceneTest(unittest.TestCase):
 class ScenePublisherTest(unittest.TestCase):
     def setUp(self) -> None:
         self.scene = two_joint_scene()
-        self.clock = FakeClock()
+        self.clock = viewer_test_support.ManualClock()
         self.sent: list[visualization_scene_pb2.VisualizationScene] = []
         self.accept = True
 

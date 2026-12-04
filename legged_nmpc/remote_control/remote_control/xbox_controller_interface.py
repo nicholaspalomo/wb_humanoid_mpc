@@ -42,6 +42,7 @@ from legged_mpc_msgs import walking_velocity_command_pb2
 
 from remote_control import config_files
 from remote_control import operator_bus
+from remote_control import teleop
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -114,10 +115,6 @@ def read_controller_input(
     )
 
 
-def clamp(value: float, min_value: float, max_value: float) -> float:
-    return max(min_value, min(value, max_value))
-
-
 class JoystickBackend(Protocol):
     """The joystick API this module needs; PygameJoystickBackend is the real one."""
 
@@ -182,9 +179,13 @@ class XBoxControllerInterface:
         )
         self._backend.init()
         self.publisher_rate = publisher_rate
-        self.cmd_min_pos_base_rt_surface_ewrt_world_z = 0.2
-        self.cmd_max_pos_base_rt_surface_ewrt_world_z = 1.0
-        self.cmd_pos_base_rt_surface_ewrt_world_z = clamp(
+        self.cmd_min_pos_base_rt_surface_ewrt_world_z = (
+            teleop.CMD_MIN_POS_BASE_RT_SURFACE_EWRT_WORLD_Z
+        )
+        self.cmd_max_pos_base_rt_surface_ewrt_world_z = (
+            teleop.CMD_MAX_POS_BASE_RT_SURFACE_EWRT_WORLD_Z
+        )
+        self.cmd_pos_base_rt_surface_ewrt_world_z = teleop.clamp(
             init_cmd_pos_base_rt_surface_ewrt_world_z,
             self.cmd_min_pos_base_rt_surface_ewrt_world_z,
             self.cmd_max_pos_base_rt_surface_ewrt_world_z,
@@ -252,7 +253,7 @@ class XBoxControllerInterface:
         cmd_linvel_base_rt_surface_ewrt_world_z = (
             controller_input.rt - controller_input.lt
         )
-        self.cmd_pos_base_rt_surface_ewrt_world_z = clamp(
+        self.cmd_pos_base_rt_surface_ewrt_world_z = teleop.clamp(
             self.cmd_pos_base_rt_surface_ewrt_world_z
             + cmd_linvel_base_rt_surface_ewrt_world_z / self.publisher_rate,
             self.cmd_min_pos_base_rt_surface_ewrt_world_z,
@@ -308,7 +309,7 @@ class GamepadPoller:
         Args:
             height: the new target [m].
         """
-        self._controller.cmd_pos_base_rt_surface_ewrt_world_z = clamp(
+        self._controller.cmd_pos_base_rt_surface_ewrt_world_z = teleop.clamp(
             height,
             self._controller.cmd_min_pos_base_rt_surface_ewrt_world_z,
             self._controller.cmd_max_pos_base_rt_surface_ewrt_world_z,

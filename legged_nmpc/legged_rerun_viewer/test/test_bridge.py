@@ -58,17 +58,13 @@ from legged_rerun_viewer import terrain_drawing
 from legged_rerun_viewer import urdf_model
 import rrd_contents
 import synthetic_messages
+import viewer_test_support
 
 ROBOT_TIMELINE = scene_contract.ROBOT_TIMELINE
 WALL_TIMELINE = scene_contract.WALL_TIMELINE
 
 WALL_START = 1.7e9
 LINKS = synthetic_messages.link_names_with_visuals()
-
-
-def packed(rgba8) -> int:
-    red, green, blue, alpha = rgba8
-    return (red << 24) | (green << 16) | (blue << 8) | alpha
 
 
 def rounded(times: list[float]) -> list[float]:
@@ -101,14 +97,9 @@ class FakeClock:
         return self.now
 
 
-class ManualClock:
-    """A wall clock that only moves when the test sets it."""
-
-    def __init__(self) -> None:
-        self.now = WALL_START
-
-    def __call__(self) -> float:
-        return self.now
+def manual_clock() -> viewer_test_support.ManualClock:
+    """A wall clock at WALL_START that only moves when the test sets it."""
+    return viewer_test_support.ManualClock(start=WALL_START)
 
 
 class BridgeTestCase(unittest.TestCase):
@@ -120,8 +111,9 @@ class BridgeTestCase(unittest.TestCase):
         self.directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.directory)
         self.rrd_path = os.path.join(self.directory, "bridge.rrd")
-        self.recording = bridge.new_recording("test_bridge")
-        self.recording.save(self.rrd_path)
+        self.recording = rrd_contents.saved_recording(
+            "test_bridge", self.rrd_path
+        )
         self.model: urdf_model.RobotModel | None = None
         if self.with_model:
             self.model = urdf_model.load_urdf(
@@ -135,9 +127,9 @@ class BridgeTestCase(unittest.TestCase):
     def contents(self) -> rrd_contents.RrdContents:
         if self._contents is None:
             self.bridge.flush()
-            self.recording.flush()
-            self.recording.disconnect()
-            self._contents = rrd_contents.RrdContents(self.rrd_path)
+            self._contents = rrd_contents.read_back(
+                self.recording, self.rrd_path
+            )
         return self._contents
 
     def malformed(self, topic: str) -> int:
@@ -323,7 +315,9 @@ class SceneTest(BridgeTestCase):
                 )
                 self.assertEqual(
                     colors[0],
-                    packed(palette.to_rgba8(marker.default_colors[0])),
+                    rrd_contents.packed(
+                        palette.to_rgba8(marker.default_colors[0])
+                    ),
                 )
 
     def test_the_message_radius_and_colors_win(self) -> None:
@@ -338,7 +332,8 @@ class SceneTest(BridgeTestCase):
             entity.values("Arrows3D:radii")[0][0], 0.03, places=6
         )
         self.assertEqual(
-            entity.values("Arrows3D:colors")[0], [packed((255, 0, 0, 255))]
+            entity.values("Arrows3D:colors")[0],
+            [rrd_contents.packed((255, 0, 0, 255))],
         )
 
     def test_empty_and_missing_markers_are_cleared(self) -> None:
@@ -419,14 +414,16 @@ class SceneTest(BridgeTestCase):
         throttled_bridge.handle_scene(scene)
         self.assertEqual(throttled_bridge.statistics.scenes_throttled, 5)
 
-    def throttled(self, clock: ManualClock) -> bridge.RerunBridge:
+    def throttled(
+        self, clock: viewer_test_support.ManualClock
+    ) -> bridge.RerunBridge:
         return bridge.RerunBridge(
             self.recording, self.model, clock=clock, max_scene_frequency=12.5
         )
 
     def test_the_last_throttled_scene_is_drawn_after_the_interval(self) -> None:
         # The end of a stream (a robot that fell and stopped) must not leave the viewer on an older scene.
-        clock = ManualClock()
+        clock = manual_clock()
         throttled_bridge = self.throttled(clock)
         throttled_bridge.handle_scene(
             synthetic_messages.full_scene(10.0, LINKS)
@@ -444,7 +441,7 @@ class SceneTest(BridgeTestCase):
         self.assertAlmostEqual(times[1], 10.033)
 
     def test_a_held_back_scene_waits_for_the_interval(self) -> None:
-        clock = ManualClock()
+        clock = manual_clock()
         throttled_bridge = self.throttled(clock)
         throttled_bridge.handle_scene(
             synthetic_messages.full_scene(10.0, LINKS)
@@ -461,7 +458,7 @@ class SceneTest(BridgeTestCase):
         )
 
     def test_a_newer_scene_drawn_replaces_the_held_back_one(self) -> None:
-        clock = ManualClock()
+        clock = manual_clock()
         throttled_bridge = self.throttled(clock)
         throttled_bridge.handle_scene(
             synthetic_messages.full_scene(10.0, LINKS)
@@ -482,7 +479,7 @@ class SceneTest(BridgeTestCase):
         self.assertAlmostEqual(times[1], 10.133)
 
     def test_a_clock_that_goes_back_drops_the_held_back_scene(self) -> None:
-        clock = ManualClock()
+        clock = manual_clock()
         throttled_bridge = self.throttled(clock)
         throttled_bridge.handle_scene(
             synthetic_messages.full_scene(10.0, LINKS)
@@ -686,7 +683,8 @@ class TelemetryTest(BridgeTestCase):
         self.assertEqual(
             self.bridge.statistics.telemetry_groups, 5 * len(groups)
         )
-        self.assertEqual(self.bridge.telemetry_batcher.pending_frames, 5)
+        # The 5 frames wait in the batcher; contents() flushes them.
+        self.assertEqual(self.bridge.telemetry_batcher.rows_sent, 0)
         contents = self.contents()
         for group in groups:
             path = f"{scene_contract.TELEMETRY_ROOT}/{group.path}"
@@ -708,7 +706,7 @@ class TelemetryTest(BridgeTestCase):
                     self.assertEqual(
                         colors,
                         [
-                            packed(palette.hex_to_rgba8(color))
+                            rrd_contents.packed(palette.hex_to_rgba8(color))
                             for color in group.colors
                         ],
                     )
@@ -1112,8 +1110,7 @@ class RunTest(unittest.TestCase):
 
     def new_recording(self) -> rr.RecordingStream:
         path = os.path.join(self.directory, f"run{len(self.paths) + 1}.rrd")
-        recording = bridge.new_recording("test_bridge_runs")
-        recording.save(path)
+        recording = rrd_contents.saved_recording("test_bridge_runs", path)
         self.paths.append(path)
         self.recordings.append(recording)
         return recording
@@ -1304,7 +1301,7 @@ class RunTest(unittest.TestCase):
     def test_messages_wait_for_a_quiet_clock_at_most_the_clock_timeout(
         self,
     ) -> None:
-        clock = ManualClock()
+        clock = manual_clock()
         the_bridge = bridge.RerunBridge(
             self.new_recording(), None, clock=clock, new_run=self.next_run
         )
@@ -1399,8 +1396,7 @@ class TelemetryRecordingTest(unittest.TestCase):
         directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, directory)
         path = os.path.join(directory, "telemetry.rrd")
-        recording = bridge.new_recording("test_bridge_telemetry")
-        recording.save(path)
+        recording = rrd_contents.saved_recording("test_bridge_telemetry", path)
         the_bridge = bridge.RerunBridge(
             recording,
             None,
@@ -1524,8 +1520,9 @@ class MarkerHelpersTest(unittest.TestCase):
         spheres.radii.append(0.1)
         directory = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, directory)
-        recording = bridge.new_recording("test_bridge_spheres")
-        recording.save(os.path.join(directory, "spheres.rrd"))
+        recording = rrd_contents.saved_recording(
+            "test_bridge_spheres", os.path.join(directory, "spheres.rrd")
+        )
         the_bridge = bridge.RerunBridge(recording, None)
         scene = visualization_scene_pb2.VisualizationScene(time=0.0)
         scene.spheres.append(spheres)
