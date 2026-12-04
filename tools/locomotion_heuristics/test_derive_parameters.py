@@ -104,6 +104,25 @@ ALL_HEURISTIC_NAMES = tuple(
     itertools.chain.from_iterable(EXPECTED_HEURISTIC_NAMES.values())
 )
 
+# LINT.IfChange(parameter_block_names)
+#: The heuristics whose parameter block is not named after them alone, as parameterBlockName() in C++: their names
+#: contain a frame-dependent quantity word (legged_nmpc/docs/frame_naming/README.md), so their blocks take `_parameters`.
+SUFFIXED_PARAMETER_BLOCKS = frozenset(
+    {
+        "orientation_compensation",
+        "periodic_orientation",
+        "centripetal_acceleration",
+    }
+)
+# LINT.ThenChange(//legged_nmpc/legged_common_mpc/src/locomotion_heuristics/LocomotionHeuristicFormulation.cpp:parameter_block_names)
+
+# The blocks of the derived parameters, one per heuristic, in the same order: the `locomotion_heuristics` field that
+# stores the parameters of each.
+ALL_PARAMETER_BLOCKS = tuple(
+    f"{name}_parameters" if name in SUFFIXED_PARAMETER_BLOCKS else name
+    for name in ALL_HEURISTIC_NAMES
+)
+
 #: The two friction cones a task file can list in `soft_constraints`, and the `contacts` block each one reads.
 FRICTION_CONES = (
     ("contact_wrench_cone", "contact_wrench_cone_soft_constraint"),
@@ -195,10 +214,6 @@ def _load_script(have_pinocchio: bool) -> types.ModuleType:
 
 HAVE_PINOCCHIO = _pinocchio_available()
 derive = _load_script(HAVE_PINOCCHIO)
-# The blocks of the derived parameters, one per heuristic, in the same order.
-ALL_PARAMETER_BLOCKS = tuple(
-    derive.parameter_block_name(name) for name in ALL_HEURISTIC_NAMES
-)
 
 
 def _read_textproto(path):

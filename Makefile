@@ -33,7 +33,7 @@ bazel_indexed := cd $(current_path) && $(bazel_indexed_in_repo)
         start-vnc stop-vnc kill-sims check-zombies \
         deploy-robot robot-images socket-buffers rerun-viewer rerun-web ipc-list ipc-echo ipc-hz \
         closed-loop-metrics benchmark-mpc-solve compare-closed-loop \
-        run-ocs2-tests run-mpc-tests test-rl train-rl train-cartpole train-cartpole-vnc train-bc export-rollouts lock-rl-deps echo-packages update-submodules install-hooks train-acom-jupyter
+        run-ocs2-tests run-mpc-tests test-rl train-rl train-cartpole train-cartpole-vnc train-bc export-rollouts lock-rl-deps echo-packages install-hooks train-acom-jupyter
 # The launch targets are declared .PHONY where the robot table below generates them.
 
 ## Launch ACoM SIREN training notebook in Jupyter Lab
@@ -45,9 +45,9 @@ train-acom-jupyter:
 ## This cannot remove zombies: a zombie has already exited and only its parent can reap it. See check-zombies.
 kill-sims:
 	@echo "Cleaning up previous sim processes..."
-# 	@$(session) stop
-# 	@echo "Cleanup done."
-# 	@$(MAKE) --no-print-directory check-zombies WARN_ONLY=1
+	@$(session) stop
+	@echo "Cleanup done."
+	@$(MAKE) --no-print-directory check-zombies WARN_ONLY=1
 
 ## Report zombie processes and which parent is holding them.
 ## A zombie has already exited and only its parent can reap it, so kill/pkill have no effect; that is why kill-sims
@@ -336,10 +336,6 @@ install-hooks:
 	@chmod +x tools/hooks/pre-commit && \
 	ln -sfn ../../tools/hooks/pre-commit .git/hooks/pre-commit && \
 	echo "Git pre-commit hook installed successfully (a symlink to tools/hooks/pre-commit)."
-
-## Update git submodules (tools/ifttt-lint)
-update-submodules:
-	git submodule update --init --recursive
 
 ############################################################
 # VNC visualization (for macOS host)

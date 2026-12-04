@@ -51,7 +51,7 @@ from tools.hooks import repo_layout
 # Third-party code the repository vendors. lib/ocs2 is this project's own fork of OCS2: the nullability rules and the
 # Boost check cover it (FIRST_PARTY_AND_OCS2), the style checks do not.
 # LINT.IfChange(vendored_dirs)
-VENDORED_DIRS = ("lib/", "tools/ifttt-lint/")
+VENDORED_DIRS = ("lib/",)
 # LINT.ThenChange(//tools/clang_tidy/clang_tidy.bzl:excluded_packages)
 # The CppAD, CppADCodeGen and iit copies inside the OCS2 fork, which no rule of this repository covers.
 OCS2_DIR = repo_layout.LIB_OCS2_DIR
@@ -104,8 +104,7 @@ class Scope(enum.Enum):
     # Every file except vendored code: the spelling and inclusive-language checks, which read fixtures and generated
     # files too.
     TEXT = "text"
-    # All of the repository except lib/ocs2/thirdparty and tools/ifttt-lint: the Boost check, which also reads the BUILD
-    # files of lib/.
+    # All of the repository except lib/ocs2/thirdparty: the Boost check, which also reads the BUILD files of lib/.
     NOT_THIRDPARTY = "not_thirdparty"
 
 
@@ -187,7 +186,7 @@ def in_scope(path: str, scope: Scope) -> bool:
         return not is_vendored(path)
     if scope == Scope.NOT_THIRDPARTY:
         path = normalize(path)
-        return not path.startswith((OCS2_THIRDPARTY_DIR, "tools/ifttt-lint/"))
+        return not path.startswith(OCS2_THIRDPARTY_DIR)
     raise ValueError(f"unknown scope {scope!r}")
 
 

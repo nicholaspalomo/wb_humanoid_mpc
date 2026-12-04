@@ -1568,6 +1568,33 @@ class MakefileTest(unittest.TestCase):
         self.assertIn("VIEWS=desktop is not a view", unknown.stderr)
         self.assertIn("browser vnc display", unknown.stderr)
 
+    @unittest.skipUnless(shutil.which("make"), "needs make")
+    def test_every_launch_target_first_stops_what_the_last_one_left(
+        self,
+    ) -> None:
+        for arguments in (
+            ("kill-sims",),
+            ("launch-drc-atlas-sim",),
+            ("launch-drc-atlas-dummy-sim",),
+            ("launch-drc-atlas-mpc", "NETWORK=config/ipc/network.textproto"),
+            ("launch-drc-atlas-sandbox",),
+            ("launch-drc-atlas-stairs-dummy-sim",),
+        ):
+            with self.subTest(arguments=arguments):
+                result = make_dry_run(*arguments)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                lines = result.stdout.splitlines()
+                stops = [
+                    i
+                    for i, line in enumerate(lines)
+                    if line.rstrip().endswith("tools/deploy/session.sh stop")
+                ]
+                self.assertEqual(len(stops), 1, result.stdout)
+                self.assertIn("check-zombies WARN_ONLY=1", result.stdout)
+                if arguments[0] != "kill-sims":
+                    start = lines.index(session_command(result.stdout))
+                    self.assertLess(stops[0], start, result.stdout)
+
     # LINT.IfChange(multi_contact_targets)
     def multi_contact_scenarios(self) -> list[list[str]]:
         """The rows <target name>:<scenario> of the Makefile's MULTI_CONTACT_SCENARIOS."""

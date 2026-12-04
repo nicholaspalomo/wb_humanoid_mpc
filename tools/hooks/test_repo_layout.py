@@ -30,7 +30,7 @@
 A moved directory leaves a stale prefix wherever a path is spelled out, and a stale prefix fails silently: a check whose
 scope specifies a directory that is gone reads nothing and reports nothing. This test reads, in the checkout:
 
-- every path of repo_layout.all_scoped_paths();
+- every directory and file constant of repo_layout (the upper-case strings with a `/`);
 - every string constant of the non-test modules of tools/hooks that looks like a repository path (`_is_path_like()`),
   with `+` chains of constants and repo_layout attributes evaluated first;
 - every `//<package>/...` pattern of the CI workflows;
@@ -204,6 +204,15 @@ def _bzl_strings(source: str) -> dict[str, str | list[str]]:
     return strings
 
 
+def _scoped_paths() -> list[str]:
+    """Returns the directory and file constants of repo_layout: its upper-case strings with a `/`, sorted."""
+    return sorted(
+        value
+        for name, value in vars(repo_layout).items()
+        if name.isupper() and isinstance(value, str) and "/" in value
+    )
+
+
 def _header_filter_dirs(header_filter: str) -> list[str] | None:
     """Returns the directories of a header filter of _HEADER_FILTER's form, ending in `/`, or None for another form."""
     match = _HEADER_FILTER.fullmatch(header_filter)
@@ -221,17 +230,9 @@ class RepoLayoutTest(unittest.TestCase):
             return f.read()
 
     def test_every_scoped_path_exists(self):
-        self.assertEqual(
-            _missing(self.root, repo_layout.all_scoped_paths()), []
-        )
-
-    def test_every_constant_of_the_module_is_a_scoped_path(self):
-        constants = {
-            value
-            for name, value in vars(repo_layout).items()
-            if name.isupper() and isinstance(value, str) and "/" in value
-        }
-        self.assertEqual(constants, set(repo_layout.all_scoped_paths()))
+        paths = _scoped_paths()
+        self.assertIn(repo_layout.FRAME_NAMING_README, paths)
+        self.assertEqual(_missing(self.root, paths), [])
 
     def test_every_path_literal_of_the_checks_exists(self):
         modules = sorted(

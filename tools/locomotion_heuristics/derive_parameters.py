@@ -1374,31 +1374,6 @@ def formulation_warnings(task: dict) -> list[str]:
     return lines
 
 
-# LINT.IfChange(parameter_block_names)
-#: The heuristics whose parameter block is not named after them alone: their names contain a frame-dependent quantity
-#: word (legged_nmpc/docs/frame_naming/README.md), so their blocks take `_parameters`.
-_SUFFIXED_PARAMETER_BLOCKS = frozenset(
-    {
-        "orientation_compensation",
-        "periodic_orientation",
-        "centripetal_acceleration",
-    }
-)
-# LINT.ThenChange(//legged_nmpc/legged_common_mpc/src/locomotion_heuristics/LocomotionHeuristicFormulation.cpp:parameter_block_names)
-
-
-def parameter_block_name(name: str) -> str:
-    """The `locomotion_heuristics` field that stores the parameters of the heuristic `name`, as parameterBlockName() in C++.
-
-    Args:
-      name: A heuristic's registry name.
-
-    Returns:
-      The name, with `_parameters` where it contains a quantity word.
-    """
-    return f"{name}_parameters" if name in _SUFFIXED_PARAMETER_BLOCKS else name
-
-
 def shipped_parameters(task: dict) -> dict[str, dict[str, float]]:
     """The heuristic blocks of the task file's `locomotion_heuristics`, by block name, as floats."""
     block = task.get("locomotion_heuristics", {}) or {}

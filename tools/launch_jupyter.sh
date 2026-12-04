@@ -48,10 +48,8 @@ if ! python3 -m jupyter --version &> /dev/null; then
     python3 -m ipykernel install --user --name "wb_humanoid_mpc" --display-name "Python 3 (Humanoid MPC)" 2>/dev/null || true
 fi
 
-NOTEBOOK_DIR="${SCRIPT_DIR}/notebooks"
-mkdir -p "${NOTEBOOK_DIR}"
-
-echo "Notebook directory: ${NOTEBOOK_DIR}"
+# Jupyter's root is the checkout; the notebook is notebooks/train_acom_siren.ipynb below it.
+echo "Jupyter root: ${SCRIPT_DIR}"
 echo "Listening on: http://0.0.0.0:${PORT}"
 echo "Open 'notebooks/train_acom_siren.ipynb' (ACoM SIREN training) once Jupyter is running."
 echo "=================================================================="

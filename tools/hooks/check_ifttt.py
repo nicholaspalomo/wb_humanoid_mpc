@@ -27,8 +27,8 @@
 
 """Validates the Google LINT.IfChange / LINT.ThenChange directives of the repository.
 
-The pre-commit hook and `make lint` run it where the ifttt-lint Rust binary is not installed. It matches directives
-alone on comment lines (shell, C++, Markdown, YAML, etc.).
+The pre-commit hook and `make lint` run it (the `ifttt` check). It matches directives alone on comment lines (shell,
+C++, Markdown, YAML, etc.).
 """
 
 import os
@@ -125,8 +125,8 @@ def check_file(rel_path: str) -> list[str]:
                         f" '{label}'"
                     )
                 seen_labels.add(label)
-            # ifttt-lint, which the pre-commit hook runs, does not support nesting: it reports the outer block as
-            # unmatched. Rejecting it here too keeps this fallback from passing what the real hook fails.
+            # Blocks do not nest: a block that needs a part of itself guarded separately is split into consecutive
+            # blocks.
             if if_stack:
                 open_idx, open_label = if_stack[-1]
                 open_str = f"({open_label})" if open_label else ""
@@ -208,7 +208,7 @@ def main() -> None:
             files = []
     if not files:
         for root, _, fnames in os.walk(REPO_ROOT):
-            if ".git" in root or "bazel-" in root or "tools/ifttt-lint" in root:
+            if ".git" in root or "bazel-" in root:
                 continue
             for fname in fnames:
                 rel = os.path.relpath(os.path.join(root, fname), REPO_ROOT)
@@ -216,9 +216,7 @@ def main() -> None:
 
     total_errors = []
     for rel_path in files:
-        if rel_path.startswith("tools/ifttt-lint") or rel_path.startswith(
-            ".git"
-        ):
+        if rel_path.startswith(".git"):
             continue
         errs = check_file(rel_path)
         total_errors.extend(errs)

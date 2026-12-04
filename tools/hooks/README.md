@@ -65,7 +65,7 @@ says to rebuild the dev container. black and clang-format come from the image's 
   must not be able to change behavior.
 
 A finding prints as `path:line:column: message [check]`. `lint_files.py` is the one place that defines the file sets:
-the vendored directories (`lib/`, `tools/ifttt-lint/`), the checked-in generated files, the fixture directories that
+the vendored directory (`lib/`), the checked-in generated files, the fixture directories that
 only the spelling checks read, test paths, and the Python import roots. `cpp_source.py` is the shared C++ tokenizer and
 comment / string masker; use it rather than regular expressions over raw source.
 

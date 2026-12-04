@@ -91,7 +91,7 @@ std::string parameterBlockName(absl::string_view name) {
       name == heuristic::kCentripetalAccelerationName) {
     return absl::StrCat(name, "_parameters");
   }
-  // LINT.ThenChange(//tools/locomotion_heuristics/derive_parameters.py:parameter_block_names, //legged_nmpc/legged_mpc_config/locomotion_heuristics_config.proto:locomotion_heuristic_keys)
+  // LINT.ThenChange(//tools/locomotion_heuristics/test_derive_parameters.py:parameter_block_names, //legged_nmpc/legged_mpc_config/locomotion_heuristics_config.proto:locomotion_heuristic_keys)
   return std::string(name);
 }
 

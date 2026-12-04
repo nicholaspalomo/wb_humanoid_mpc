@@ -81,7 +81,7 @@ shared {  # parameters read by more than one term
     quadratic: 10000  # quadratic penalty on the ZMP / reachability slacks
     linear: 100  # linear penalty on the same slacks
   }
-# The file is one configuration split into blocks, because ifttt-lint cannot nest the small cross-file pairs below (the
+# The file is one configuration split into blocks, because the IFTTT check cannot nest the small cross-file pairs below (the
 # pendulum against task.textproto's DCM cost, the two cadences against task.textproto's swing_time_scale) in a file-wide block.
   # The pendulum, omega = sqrt(g / nom_pos_com_rt_feetmean_ewrt_world_z), g the robot model's gravity (the one its dynamics use). nom_pos_com_rt_feetmean_ewrt_world_z
   # left out is the robot's own: the model's center of mass above the mean height of its soles at task.textproto

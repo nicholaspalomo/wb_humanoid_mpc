@@ -8,9 +8,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
 echo "Pre-Commit Hook: Running IFTTT cross-file directive linter..."
-if [ -f "tools/hooks/check_ifttt.py" ]; then
-    python3 -m tools.hooks.check_ifttt
-fi
+python3 -m tools.hooks.check_ifttt
 
 # The staged files that also have unstaged changes (a partial `git add -p`), with their working-tree contents before
 # the fixes and `make format`: such a file is never re-staged, because that would commit the hunks left out of the commit.

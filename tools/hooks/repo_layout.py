@@ -60,23 +60,3 @@ VALIDATION_INCLUDE_DIR = VALIDATION_PACKAGE + "include/" + VALIDATION_NAME + "/"
 # The design documents the checks enforce.
 FRAME_NAMING_README = NMPC_DIR + "docs/frame_naming/README.md"
 QUATERNION_README = NMPC_DIR + "docs/quaternion_base_orientation/README.md"
-
-
-def all_scoped_paths() -> tuple[str, ...]:
-    """Returns every directory (ending in `/`) and file path of this module, relative to the repository root."""
-    return (
-        NMPC_DIR,
-        STATE_ESTIMATION_DIR,
-        LEARNING_DIR,
-        ROBOT_MODELS_DIR,
-        ROBOT_RUNTIME_DIR,
-        LIB_OCS2_DIR,
-        COMMON_MPC_PACKAGE,
-        COMMON_MPC_INCLUDE_DIR,
-        WB_MPC_PACKAGE,
-        WB_MPC_INCLUDE_DIR,
-        VALIDATION_PACKAGE,
-        VALIDATION_INCLUDE_DIR,
-        FRAME_NAMING_README,
-        QUATERNION_README,
-    )

@@ -40,7 +40,7 @@ builds its `clang_tidy` output group (`--config=clang-tidy`), and `make lint-tid
 (`--config=clang-tidy-fix`).
 
 The aspect does not propagate: `//...` already matches every first-party target, and no external repository is
-visited. For each `cc_library`, `cc_binary` and `cc_test` outside `lib/`, `tools/ifttt-lint/` and `testdata/` it runs
+visited. For each `cc_library`, `cc_binary` and `cc_test` outside `lib/` and `testdata/` it runs
 one action per source file.
 
 - Each `.cpp` is a translation unit. Its header filter shows the diagnostics of every first-party

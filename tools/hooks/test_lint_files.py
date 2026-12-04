@@ -43,7 +43,6 @@ class ScopeTest(unittest.TestCase):
             ("tools/hooks/lint_code.py", True),
             ("lib/ocs2/core/src/A.cpp", False),
             ("lib/mujoco_vendor/BUILD.bazel", False),
-            ("tools/ifttt-lint/src/main.rs", False),
             ("tools/clang_tidy/testdata/Bad.cpp", False),
             (sorted(lint_files.GENERATED_FILES)[0], False),
         ]:

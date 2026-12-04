@@ -50,7 +50,6 @@ fi
 # Safe directories
 WORKSPACE_DIR="/wb_humanoid_mpc_ws/workspace/wb_humanoid_mpc"
 git config --global --add safe.directory "${WORKSPACE_DIR}"
-git submodule foreach --recursive bash -c "git config --global --add safe.directory \$(realpath .)" 2>/dev/null || true
 
 # Git completion
 curl -sSLo "${CONTAINER_HOME}/.git-completion.bash" https://raw.githubusercontent.com/git/git/master/contrib/completion/git-completion.bash

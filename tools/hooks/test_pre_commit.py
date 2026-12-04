@@ -27,9 +27,9 @@
 
 """Tests for the pre-commit hook in a temporary repository: formatting is staged, but never a partial file's hunks.
 
-`make` and `python3` are stand-ins on PATH: the formatter rewrites UNFORMATTED to FORMATTED in every tracked file, the
-linter's automatic fixes rewrite MISFIXED to FIXED in the staged files, and the linter fails on a staged UNFIXABLE, so
-what is under test is the hook's own staging and blocking.
+`make` and `python3` are stand-ins on PATH: the IFTTT check passes, the formatter rewrites UNFORMATTED to FORMATTED in
+every tracked file, the linter's automatic fixes rewrite MISFIXED to FIXED in the staged files, and the linter fails on a
+staged UNFIXABLE, so what is under test is the hook's own staging and blocking.
 """
 
 import os
@@ -47,6 +47,7 @@ for file in $(git ls-files); do
 done
 """
 _FAKE_PYTHON = """#!/bin/sh
+[ "$1 $2" = "-m tools.hooks.check_ifttt" ] && exit 0
 [ "$1 $2" = "-m tools.hooks.lint_code" ] || exit 2
 if [ "$3 $4" = "--fix-only --git-staged" ]; then
     for file in $(git diff --cached --name-only); do

@@ -69,7 +69,6 @@ jobs:
     # tools/hooks/checks.py, cpplint, pylint and mypy. Run after `make format`, so a failure here is a rule the formatter
     # cannot fix. GitHub sets CI=true, so a lint tool missing from the lock's install is an error here.
     - name: Run linter
-      id: lint
       run: python3 -m tools.hooks.lint_code
 
     - name: Display formatting instructions

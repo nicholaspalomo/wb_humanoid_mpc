@@ -39,10 +39,7 @@ load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 # Packages the aspect never lints. Vendored code is left as it comes, and its include directories stay -isystem; the
 # fixtures are deliberately bad code, linted only by the self-test (scope = "selftest").
 # LINT.IfChange(excluded_packages)
-VENDORED_PACKAGES = [
-    "lib/",
-    "tools/ifttt-lint/",
-]
+VENDORED_PACKAGES = ["lib/"]
 FIXTURE_PACKAGES = ["tools/clang_tidy/testdata/"]
 # LINT.ThenChange(//tools/hooks/lint_files.py:vendored_dirs, //tools/hooks/lint_files.py:fixture_dirs)
 EXCLUDED_PACKAGES = VENDORED_PACKAGES + FIXTURE_PACKAGES
