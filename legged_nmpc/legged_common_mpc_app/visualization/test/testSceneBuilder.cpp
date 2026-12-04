@@ -678,6 +678,12 @@ TEST_P(SceneBuilderTest, ThePlanIsTheFramesBaseAndTheComAtItsHeight) {
             static_cast<int>(kNodes));
   ASSERT_EQ(com.strips(0).pos_strippoints_rt_world_ewrt_world_size(),
             static_cast<int>(kNodes));
+  // The MPC's robot instances list the links of the MPC's model.
+  const legged_mpc_msgs::RobotModelInstance* absl_nullable terminalState =
+      findInstance(scene, scene::kTerminalStateInstance);
+  ASSERT_NE(terminalState, nullptr);
+  ASSERT_GT(terminalState->link_names_size(), 0);
+  const std::string& rootLink = terminalState->link_names(0);
   for (size_t node = 0; node < kNodes; ++node) {
     const vector_t q =
         robot_->robotModel().getGeneralizedCoordinates(policy_.state[node]);
@@ -699,9 +705,7 @@ TEST_P(SceneBuilderTest, ThePlanIsTheFramesBaseAndTheComAtItsHeight) {
     }
     // The base is the root link: the MPC model's first link.
     const vector3_t posBaseRtWorldEwrtWorld =
-        reference.getData()
-            .oMf[model.getFrameId(builder_->mpcLinkNames().front())]
-            .translation();
+        reference.getData().oMf[model.getFrameId(rootLink)].translation();
     EXPECT_TRUE(
         (toVector(base.strips(0).pos_strippoints_rt_world_ewrt_world(point)) -
          posBaseRtWorldEwrtWorld)

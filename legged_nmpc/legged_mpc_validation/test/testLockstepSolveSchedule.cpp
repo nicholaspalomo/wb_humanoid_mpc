@@ -146,7 +146,9 @@ TEST(LockstepSolveSchedule, SolvesInTheFirstCycleAtOrAfterEachPeriod) {
     EXPECT_GE(times[k], due - kTolerance) << k;
     EXPECT_LT(times[k], due + kCycle - kTolerance) << k;
   }
-  EXPECT_FALSE(schedule.isPaused());
+  // No pause: a requested reset waits for the next solve, due at 1 s.
+  EXPECT_FALSE(
+      schedule.isDue(/*time=*/0.99, /*resetRequestedSinceFailure=*/true));
 }
 
 TEST(LockstepSolveSchedule, APauseHoldsTheSolvesUntilItsDelayHasPassed) {
@@ -155,7 +157,6 @@ TEST(LockstepSolveSchedule, APauseHoldsTheSolvesUntilItsDelayHasPassed) {
   ASSERT_TRUE(
       schedule.isDue(/*time=*/0.01, /*resetRequestedSinceFailure=*/false));
   schedule.onSolve(/*time=*/0.01, /*retryDelay=*/0.1);
-  EXPECT_TRUE(schedule.isPaused());
   // The solves the period would have made are held back ...
   EXPECT_FALSE(
       schedule.isDue(/*time=*/0.02, /*resetRequestedSinceFailure=*/false));
@@ -166,7 +167,9 @@ TEST(LockstepSolveSchedule, APauseHoldsTheSolvesUntilItsDelayHasPassed) {
   ASSERT_TRUE(
       schedule.isDue(/*time=*/0.11, /*resetRequestedSinceFailure=*/false));
   schedule.onSolve(/*time=*/0.11, /*retryDelay=*/0.0);
-  EXPECT_FALSE(schedule.isPaused());
+  // The pause is over: a requested reset waits for the next period.
+  EXPECT_FALSE(
+      schedule.isDue(/*time=*/0.118, /*resetRequestedSinceFailure=*/true));
   EXPECT_FALSE(
       schedule.isDue(/*time=*/0.118, /*resetRequestedSinceFailure=*/false));
   EXPECT_TRUE(
@@ -187,11 +190,11 @@ TEST(LockstepSolveSchedule, AResetRequestedAfterTheFailureEndsThePauseAtOnce) {
   // That solve fails again: a new pause, which the request made before it does
   // not end.
   schedule.onSolve(/*time=*/0.5, /*retryDelay=*/0.2);
-  EXPECT_TRUE(schedule.isPaused());
   EXPECT_FALSE(
       schedule.isDue(/*time=*/0.6, /*resetRequestedSinceFailure=*/false));
   schedule.onSolve(/*time=*/0.7, /*retryDelay=*/0.0);
-  EXPECT_FALSE(schedule.isPaused());
+  EXPECT_FALSE(
+      schedule.isDue(/*time=*/0.705, /*resetRequestedSinceFailure=*/true));
   EXPECT_TRUE(
       schedule.isDue(/*time=*/0.71, /*resetRequestedSinceFailure=*/false));
 }

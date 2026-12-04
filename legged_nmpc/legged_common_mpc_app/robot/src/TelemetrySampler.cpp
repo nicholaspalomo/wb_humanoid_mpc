@@ -30,7 +30,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc_app/robot/TelemetrySampler.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -85,7 +84,6 @@ bool TelemetrySampler::sample(
     return false;
   }
   cycle_ = 0;
-  samplesTaken_.fetch_add(1, std::memory_order_relaxed);
   queue_.tryPushInPlace([&](msgs::RobotStateSample& slot) {
     slot.time = robotState.getTime();
     // Every control mode name fits std::string's small-string buffer, so this

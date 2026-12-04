@@ -263,7 +263,9 @@ TEST(SimFallRecovery,
      EverySimulatorResetIsOneDiscontinuityWhereverTheGantryWas) {
   const std::unique_ptr<MujocoSimInterface> sim =
       makeSim(/*gantryLocked=*/false);
-  SimFallRecovery recovery(recoveryConfig(0.0), sim.get(), mpcJoints(*sim));
+  RealtimeEventLog log;
+  SimFallRecovery recovery(recoveryConfig(0.0), sim.get(), mpcJoints(*sim),
+                           &log);
   const std::vector<scalar_t> nominal = currentPosture(*sim);
   std::string mode = "WB_MPC";
   EXPECT_FALSE(recovery.update(advance(*sim), nominal, mode).discontinuity);
@@ -281,9 +283,13 @@ TEST(SimFallRecovery,
   const SimFallRecovery::Cycle caught = recovery.update(state, nominal, mode);
   EXPECT_TRUE(caught.discontinuity);
   EXPECT_EQ(caught.cause, DiscontinuityCause::kSimulatorReset);
-  EXPECT_NE(recovery.describeDiscontinuity(caught).find("reset epoch 1"),
-            std::string::npos)
-      << recovery.describeDiscontinuity(caught);
+  std::vector<std::string> lines;
+  log.drain([&](const RealtimeEvent& event) {
+    lines.push_back(formatRealtimeEvent(event));
+  });
+  ASSERT_EQ(lines.size(), 1u);
+  EXPECT_NE(lines.front().find("reset epoch 1"), std::string::npos)
+      << lines.front();
   EXPECT_TRUE(caught.modeChanged);
   EXPECT_EQ(mode, "JOINT_PD");
   EXPECT_FALSE(sim->isZeroTorqueMode()) << "JOINT_PD needs the torques";
@@ -346,8 +352,9 @@ TEST(SimFallRecovery, ATiltIsCaughtOnceAndAnOperatorLockAndUnlockAreSeen) {
   const SimFallRecovery::Cycle locked =
       recovery.update(advance(*sim), nominal, mode);
   EXPECT_TRUE(locked.discontinuity);
-  EXPECT_FALSE(recovery.isSettling());
+  mode = "WB_MPC";
   EXPECT_FALSE(recovery.update(advance(*sim), nominal, mode).discontinuity);
+  EXPECT_EQ(mode, "WB_MPC") << "no settle sequence refuses WB_MPC";
 }
 
 TEST(SimFallRecovery,
@@ -355,7 +362,8 @@ TEST(SimFallRecovery,
   const std::unique_ptr<MujocoSimInterface> sim =
       makeSim(/*gantryLocked=*/false);
   const SimFallRecovery::Config config = recoveryConfig(0.15);
-  SimFallRecovery recovery(config, sim.get(), mpcJoints(*sim));
+  RealtimeEventLog log;
+  SimFallRecovery recovery(config, sim.get(), mpcJoints(*sim), &log);
   const std::vector<scalar_t> nominal = currentPosture(*sim);
   const double standingHeight = sim->getGantryPosBaseRtWorldEwrtWorldZ();
   AtlasJointPd jointPd(*sim);
@@ -370,48 +378,65 @@ TEST(SimFallRecovery,
       {0.0, 1.0, -0.5, 2.0, 0.0, 0.0});
 
   const std::vector<size_t> joints = mpcJoints(*sim);
-  std::vector<SimFallRecovery::Phase> phases;
-  std::vector<scalar_t> phaseStartTimes;
-  std::vector<std::string> phaseEndStates;  // the robot when each phase began,
-                                            // for the failure messages
+  // The settle sequence as the event log reports it, from the catch to the
+  // robot resting on its feet, and the gantry's moves in between (+1 up, -1
+  // down, repeats merged).
+  std::vector<RealtimeEventCode> events;
+  std::vector<int> gantryMoves;
+  std::string restWhenTimedOut;  // the robot when a wait timed out
+  double prevGantryPosBaseRtWorldEwrtWorldZ =
+      sim->getGantryPosBaseRtWorldEwrtWorldZ();
   double maxGantryPosBaseRtWorldEwrtWorldZ = 0.0;
   bool wbMpcLetThroughWhileSettling = false;
-  bool caught = false;
-  for (int cycle = 0; cycle < 3000; ++cycle) {
+  bool settling = false;
+  bool sequenceEnded = false;  // at rest on its feet, or timed out there
+  for (int cycle = 0; cycle < 3000 && !sequenceEnded; ++cycle) {
     const robot::model::RobotState& state = advance(*sim);
     mode = "WB_MPC";  // the operator asks for WB_MPC at every cycle
-    const SimFallRecovery::Cycle result = recovery.update(state, nominal, mode);
-    caught = caught || result.discontinuity;
-    if (phases.empty() || phases.back() != recovery.phase()) {
-      phases.push_back(recovery.phase());
-      phaseStartTimes.push_back(state.getTime());
-      phaseEndStates.push_back(describeRest(state, nominal, joints));
+    recovery.update(state, nominal, mode);
+    log.drain([&](const RealtimeEvent& event) {
+      events.push_back(event.code);
+      if (event.code == RealtimeEventCode::kCaughtAndSettling) settling = true;
+      if (event.code == RealtimeEventCode::kSettled ||
+          event.code == RealtimeEventCode::kOnFeetSettleTimedOut) {
+        settling = false;
+        sequenceEnded = true;
+      }
+      if (event.code == RealtimeEventCode::kLiftedSettleTimedOut ||
+          event.code == RealtimeEventCode::kOnFeetSettleTimedOut) {
+        restWhenTimedOut = describeRest(state, nominal, joints);
+      }
+    });
+    const double gantryPosBaseRtWorldEwrtWorldZ =
+        sim->getGantryPosBaseRtWorldEwrtWorldZ();
+    if (settling &&
+        gantryPosBaseRtWorldEwrtWorldZ != prevGantryPosBaseRtWorldEwrtWorldZ) {
+      const int move =
+          gantryPosBaseRtWorldEwrtWorldZ > prevGantryPosBaseRtWorldEwrtWorldZ
+              ? 1
+              : -1;
+      if (gantryMoves.empty() || gantryMoves.back() != move) {
+        gantryMoves.push_back(move);
+      }
     }
-    maxGantryPosBaseRtWorldEwrtWorldZ =
-        std::max(maxGantryPosBaseRtWorldEwrtWorldZ,
-                 sim->getGantryPosBaseRtWorldEwrtWorldZ());
-    if (recovery.isSettling() && mode == "WB_MPC") {
-      wbMpcLetThroughWhileSettling = true;
-    }
+    prevGantryPosBaseRtWorldEwrtWorldZ = gantryPosBaseRtWorldEwrtWorldZ;
+    maxGantryPosBaseRtWorldEwrtWorldZ = std::max(
+        maxGantryPosBaseRtWorldEwrtWorldZ, gantryPosBaseRtWorldEwrtWorldZ);
+    if (settling && mode == "WB_MPC") wbMpcLetThroughWhileSettling = true;
     jointPd.command(*sim, nominal);
-    if (caught && !recovery.isSettling()) break;
   }
 
-  ASSERT_TRUE(caught);
+  ASSERT_TRUE(sequenceEnded) << "the settle sequence did not end";
   EXPECT_FALSE(wbMpcLetThroughWhileSettling)
       << "WB_MPC was accepted before the caught robot had settled";
-  const std::vector<SimFallRecovery::Phase> expected{
-      SimFallRecovery::Phase::kLifting, SimFallRecovery::Phase::kSettlingLifted,
-      SimFallRecovery::Phase::kLowering,
-      SimFallRecovery::Phase::kSettlingOnFeet, SimFallRecovery::Phase::kIdle};
-  EXPECT_EQ(phases, expected);
   // Each wait ended because the robot came to rest, not because it timed out.
-  for (size_t phase = 1; phase < phaseStartTimes.size(); ++phase) {
-    EXPECT_LT(phaseStartTimes[phase] - phaseStartTimes[phase - 1],
-              config.settleTimeout)
-        << "phase " << phase - 1
-        << " timed out; when it ended: " << phaseEndStates[phase];
-  }
+  EXPECT_EQ(events, (std::vector<RealtimeEventCode>{
+                        RealtimeEventCode::kCaughtAndSettling,
+                        RealtimeEventCode::kMpcModeRefusedWhileSettling,
+                        RealtimeEventCode::kSettled}))
+      << "when a wait timed out: " << restWhenTimedOut;
+  EXPECT_EQ(gantryMoves, (std::vector<int>{1, -1}))
+      << "the gantry lifts the robot, then lowers it";
   EXPECT_NEAR(maxGantryPosBaseRtWorldEwrtWorldZ,
               standingHeight + config.catchErrPosBaseRtWorldEwrtWorldZ, 1.0e-6)
       << "the gantry did not lift the robot clear of the ground";

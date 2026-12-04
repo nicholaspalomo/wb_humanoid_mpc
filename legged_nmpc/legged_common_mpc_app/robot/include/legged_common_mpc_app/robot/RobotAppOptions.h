@@ -54,7 +54,7 @@ namespace ocs2::legged {
 absl::StatusOr<std::vector<int>> parseCoreList(
     absl::string_view value, absl::Span<const int> defaultCores);
 
-/** The values of the robot binaries' viewer flags (RobotAppFlags.h) as given,
+/** The values of the robot binaries' viewer flags (RobotAppFlags.cpp) as given,
  * before viewerSettingsFromFlags() checks them. */
 struct ViewerFlagValues {
   /**
@@ -150,7 +150,7 @@ std::string describeSoftwareRasterizerThreads(
     absl::string_view threads);
 
 /** Everything the robot binaries take from their command line
- * (RobotAppFlags.h). */
+ * (RobotAppFlags.cpp). */
 struct RobotAppOptions {
   std::string robotName;
   /** --task_file, --reference_file, --urdf_file (--gait_file is the MPC

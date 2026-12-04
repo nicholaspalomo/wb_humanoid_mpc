@@ -1133,13 +1133,6 @@ class TextprotoDocument:
             return 0
         return len(_elements(parent, segments[-1].name))
 
-    def field_names(self, path: str = "") -> list[str]:
-        """The names of the fields of the block `path` names, in file order, each once."""
-        block = self.get(path) if path else self.root
-        if not isinstance(block, BlockNode):
-            raise self._path_error(path, "is a value, not a block")
-        return list(dict.fromkeys(field.name for field in block.fields))
-
     def span(self, path: str) -> tuple[int, int]:
         """The offsets of the field (or list element) `path` names: its start and the offset after it."""
         element = self._element(path)

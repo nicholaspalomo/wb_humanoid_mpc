@@ -158,8 +158,6 @@ TEST(ContactSurfaceHeightSourceTest,
       PlannedSurfaceHeights::Create(seatAndWallPlan(), modelSettings);
   ASSERT_TRUE(created.ok()) << created.status();
   const PlannedSurfaceHeights& planned = **created;
-  EXPECT_EQ(planned.numPatches(0), 2u) << "the seat once, and the floor";
-  EXPECT_EQ(planned.numPatches(1), 3u);
   estimation::ContactEstimationInputs inputs(modelSettings.numContacts());
 
   // The left foot on the seat, 2 cm off its center; the right one on the wall.
@@ -171,6 +169,12 @@ TEST(ContactSurfaceHeightSourceTest,
   EXPECT_DOUBLE_EQ(inputs.nomPosContactRtWorldEwrtWorldZ(0), seatCenter().z());
   EXPECT_FALSE(inputs.hasNomPosContactRtWorldEwrtWorldZ(1))
       << "a foot against a wall has no height row";
+
+  // The left foot on the floor, the other patch the plan rests it on.
+  estPosContactsRtWorldEwrtWorld[0] = vector3_t(-0.98, 0.1, 0.01);
+  planned.fill(estPosContactsRtWorldEwrtWorld, inputs);
+  ASSERT_TRUE(inputs.hasNomPosContactRtWorldEwrtWorldZ(0));
+  EXPECT_DOUBLE_EQ(inputs.nomPosContactRtWorldEwrtWorldZ(0), 0.0);
 
   // The right foot on the ramp, 5 cm uphill of its center: the ramp's plane
   // there. The left foot far from every patch of it.

@@ -301,14 +301,13 @@ TEST_F(MpcServerTest,
             none.solver_status().solve_count());
   // One server instance, nonzero, on everything it publishes: the robot tells a
   // restarted node by it.
-  EXPECT_NE(server_->serverInstance(), 0u);
+  const uint64_t serverInstance = full.solver_status().server_instance();
+  EXPECT_NE(serverInstance, 0u);
   for (const legged_mpc_msgs::MpcPolicy& policy : {full, solver, none}) {
-    EXPECT_EQ(policy.solver_status().server_instance(),
-              server_->serverInstance());
+    EXPECT_EQ(policy.solver_status().server_instance(), serverInstance);
   }
   for (const legged_mpc_msgs::MpcStatus& status : statuses) {
-    EXPECT_EQ(status.solver_status().server_instance(),
-              server_->serverInstance());
+    EXPECT_EQ(status.solver_status().server_instance(), serverInstance);
   }
   uint64_t received = 0;
   for (const legged_mpc_msgs::MpcStatus& status : statuses) {

@@ -52,7 +52,7 @@ std::string formulationName(MpcFormulation formulation);
  * launch files pass to its robot binary and its MPC node
  * (robot_models/<robot>/<package>/launch/robot.textproto and mpc.textproto), as
  * paths relative to the workspace root, which is the working directory of a
- * Bazel test. A state-estimator variant (isStateEstimatorVariant()) runs the
+ * Bazel test. A state-estimator variant (stateEstimator set) runs the
  * files of another configuration with another state estimator: its MPC is that
  * configuration's, so the solve benchmark and the MPC equivalence suites leave
  * it out.
@@ -83,10 +83,6 @@ struct RobotConfiguration {
   /// configuration it varies, within the bands closedLoopMetricBandsFor() gives
   /// it.
   std::string baselineConfiguration;
-
-  /** Returns whether this configuration runs another's files with another
-   * state estimator (stateEstimator is set). */
-  bool isStateEstimatorVariant() const { return !stateEstimator.empty(); }
 
   /** Whether the run covers `scenario`: every scenario when `scenarios` is
    * empty. */

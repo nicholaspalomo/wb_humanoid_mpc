@@ -84,9 +84,6 @@ class LockstepSolveSchedule {
    * `retryDelay` [s] before the next (zero: none). */
   void onSolve(double time, double retryDelay);
 
-  /** Whether a failed solve's pause is delaying the solves. */
-  bool isPaused() const { return retryUntil_.has_value(); }
-
  private:
   const double period_;
   const double timeTolerance_;

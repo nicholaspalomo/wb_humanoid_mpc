@@ -201,7 +201,7 @@ std::vector<std::string> mpcEquivalenceConfigurationNames() {
   for (const validation::RobotConfiguration& robot :
        validation::robotConfigurations()) {
     // A state-estimator variant runs the MPC of the configuration it varies.
-    if (!robot.isStateEstimatorVariant()) names.push_back(robot.name);
+    if (robot.stateEstimator.empty()) names.push_back(robot.name);
   }
   return names;
 }

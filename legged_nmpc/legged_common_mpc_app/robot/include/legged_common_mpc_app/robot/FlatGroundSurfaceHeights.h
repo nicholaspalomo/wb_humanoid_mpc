@@ -55,10 +55,6 @@ class FlatGroundSurfaceHeights final : public ContactSurfaceHeightSource {
   void fill(absl::Span<const vector3_t> estPosContactsRtWorldEwrtWorld,
             estimation::ContactEstimationInputs& inputs) const override;
 
-  scalar_t posSurfaceRtWorldEwrtWorldZ() const {
-    return posSurfaceRtWorldEwrtWorldZ_;
-  }
-
  private:
   scalar_t posSurfaceRtWorldEwrtWorldZ_ = 0.0;
 };

@@ -241,7 +241,6 @@ class ClosedLoopMetrics {
   void setFall(double time, std::string reason);
   void setCounters(const ClosedLoopCounters& counters) { counters_ = counters; }
 
-  size_t numSolves() const { return wallTimesMs_.size(); }
   bool survived() const { return !fallTime_.has_value(); }
 
   /** The metrics document, with `info` around it. */

@@ -29,7 +29,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -111,10 +110,6 @@ class TelemetrySampler {
 
   /** Samples dropped because the queue was full. Any thread. */
   uint64_t dropped() const { return queue_.droppedCount(); }
-  /** Samples taken so far, the dropped ones included. Any thread. */
-  uint64_t samplesTaken() const {
-    return samplesTaken_.load(std::memory_order_relaxed);
-  }
 
   size_t decimation() const { return decimation_; }
 
@@ -129,7 +124,6 @@ class TelemetrySampler {
   const size_t numContacts_;
   robot::realtime::SpscQueue<msgs::RobotStateSample> queue_;
   size_t cycle_ = 0;  // realtime thread
-  std::atomic<uint64_t> samplesTaken_{0};
 };
 
 }  // namespace ocs2::legged

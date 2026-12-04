@@ -107,12 +107,6 @@ bool SimFallRecovery::isAtRest(const robot::model::RobotState& robotState,
   return true;
 }
 
-std::string SimFallRecovery::describeDiscontinuity(const Cycle& cycle) const {
-  return discontinuityReason(cycle.cause, cycle.resetEpoch,
-                             cycle.tiltangleBaseRtWorld,
-                             config_.maxTiltangleBaseRtWorld);
-}
-
 void SimFallRecovery::report(RealtimeEventCode code,
                              int32_t detail,
                              absl::string_view text,

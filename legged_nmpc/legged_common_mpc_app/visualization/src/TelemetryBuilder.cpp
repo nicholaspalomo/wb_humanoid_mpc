@@ -480,15 +480,6 @@ absl::Status TelemetryBuilder::initialize(const VisualizationConfig& config,
   return absl::OkStatus();
 }
 
-std::vector<std::string> TelemetryBuilder::groupPaths() const {
-  std::vector<std::string> paths;
-  paths.reserve(static_cast<size_t>(series_.groups_size()));
-  for (const legged_mpc_msgs::ScalarGroup& group : series_.groups()) {
-    paths.push_back(group.path());
-  }
-  return paths;
-}
-
 std::vector<std::string> TelemetryBuilder::contactSeriesNames(
     absl::Span<const std::string> contactNames, size_t numSixDofContacts) {
   std::vector<std::string> names(contactNames.begin(), contactNames.end());

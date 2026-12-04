@@ -680,7 +680,7 @@ _ROBOT_DATA = {
     ],
 }
 
-# The state-estimator variants (RobotConfiguration::isStateEstimatorVariant()) run another configuration's MPC on the
+# The state-estimator variants (RobotConfiguration::stateEstimator set) run another configuration's MPC on the
 # same files: the solve benchmark of that MPC is the other configuration's, so they get no benchmark_mpc_solve_ test.
 _STATE_ESTIMATOR_VARIANTS = ["unitree_g1_kalman"]
 

@@ -373,7 +373,8 @@ class TreeTest(unittest.TestCase):
             " [ext.name]: 3"
         )
         self.assertEqual(
-            document.field_names(), ["a", "b", "d", "f", "g", "[ext.name]"]
+            [field.name for field in document.root.fields],
+            ["a", "b", "d", "f", "g", "[ext.name]"],
         )
         self.assertEqual(document.value("b.c"), "x")
         self.assertEqual(document.value("d.e"), 2)

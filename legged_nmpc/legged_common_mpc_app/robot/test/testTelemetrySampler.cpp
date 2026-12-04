@@ -120,7 +120,6 @@ TEST_F(TelemetrySamplerTest, TakesOneSampleEveryDecimationCycles) {
     }
   }
   EXPECT_EQ(taken, 4u);
-  EXPECT_EQ(sampler.samplesTaken(), 4u);
   EXPECT_EQ(sampler.drain([](const msgs::RobotStateSample&) {}), 4u);
   EXPECT_EQ(sampler.dropped(), 0u);
 }

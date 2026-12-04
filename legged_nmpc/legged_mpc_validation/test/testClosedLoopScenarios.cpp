@@ -266,7 +266,6 @@ TEST(RobotConfigurations, TheNineConfigurationsNameTheirFiles) {
 TEST(RobotConfigurations, OnlyTheKalmanVariantOverridesTheStateEstimator) {
   for (const RobotConfiguration& configuration : robotConfigurations()) {
     if (configuration.name == "unitree_g1_kalman") continue;
-    EXPECT_FALSE(configuration.isStateEstimatorVariant()) << configuration.name;
     EXPECT_TRUE(configuration.stateEstimator.empty()) << configuration.name;
     EXPECT_EQ(configuration.baselineName(), configuration.name);
   }
@@ -298,7 +297,6 @@ TEST(RobotConfigurations, TheKalmanVariantRunsUnitreeG1sFilesWithKalman) {
   const absl::StatusOr<RobotConfiguration> g1 =
       findRobotConfiguration("unitree_g1");
   ASSERT_TRUE(g1.ok()) << g1.status();
-  EXPECT_TRUE(variant->isStateEstimatorVariant());
   EXPECT_EQ(variant->stateEstimator, "kalman");
   EXPECT_EQ(variant->formulation, g1->formulation);
   EXPECT_EQ(variant->configurationFiles(), g1->configurationFiles());
@@ -321,7 +319,7 @@ TEST(RobotConfigurations, AnymalBTrotsOnTheQuadrupedGaitFile) {
       findRobotConfiguration("anymal_b");
   ASSERT_TRUE(anymal.ok()) << anymal.status();
   EXPECT_EQ(anymal->formulation, MpcFormulation::kCentroidal);
-  EXPECT_FALSE(anymal->isStateEstimatorVariant());
+  EXPECT_TRUE(anymal->stateEstimator.empty());
   EXPECT_EQ(anymal->gaitFile,
             "legged_nmpc/legged_common_mpc/config/command/"
             "quadruped_gait.textproto");
@@ -363,7 +361,7 @@ TEST(RobotConfigurations, TheWheeledRobotsDriveOnTheirWheeledGaitFiles) {
         findRobotConfiguration(name);
     ASSERT_TRUE(wheeled.ok()) << wheeled.status();
     EXPECT_EQ(wheeled->formulation, MpcFormulation::kCentroidal) << name;
-    EXPECT_FALSE(wheeled->isStateEstimatorVariant()) << name;
+    EXPECT_TRUE(wheeled->stateEstimator.empty()) << name;
     EXPECT_EQ(wheeled->gaitFile, robot.gaitFile) << name;
     EXPECT_EQ(wheeled->walkingScenario, "walk_0p5") << name;
     EXPECT_EQ(wheeled->scenarios, robot.scenarios) << name;

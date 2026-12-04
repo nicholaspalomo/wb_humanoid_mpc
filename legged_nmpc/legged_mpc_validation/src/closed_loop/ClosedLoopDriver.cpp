@@ -491,10 +491,9 @@ absl::Status ClosedLoopDriver::initializeShared(
                      " must set positive mpc.mpc_desired_frequency and "
                      "mpc.mrt_desired_frequency for a lockstep run"));
   }
-  initialMpcState_ = initialMpcState;
   initialRobotState_ =
       std::make_unique<const robot::model::RobotState>(createInitialSimState(
-          *robotDescription_, modelSettings, robotModel, initialMpcState_));
+          *robotDescription_, modelSettings, robotModel, initialMpcState));
 
   // The MPC of the MPC node, with the solver threads of the options, on the
   // problem's state manifold, which every legged MPC problem has

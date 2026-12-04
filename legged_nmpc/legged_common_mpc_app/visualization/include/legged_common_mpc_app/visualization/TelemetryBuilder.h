@@ -176,9 +176,6 @@ class TelemetryBuilder {
    * acceleration. */
   void reset() { hasPreviousSample_ = false; }
 
-  /** The paths of the groups, in the order of the message. */
-  std::vector<std::string> groupPaths() const;
-
   /**
    * Returns the name of each contact of `contactNames`
    * (ModelSettings::contactNames, of which the last `numSixDofContacts` are

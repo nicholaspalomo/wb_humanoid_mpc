@@ -189,7 +189,7 @@ cc_library(
     ],
 )
 
-# The flags of the robot binaries (RobotAppFlags.h), besides those they share with the MPC node. Defines them: for
+# The flags of the robot binaries (RobotAppFlags.cpp), besides those they share with the MPC node. Defines them: for
 # binaries only.
 cc_library(
     name = "robot_app_flags",

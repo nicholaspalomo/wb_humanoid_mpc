@@ -171,8 +171,6 @@ class RobotConfigDirectory {
   /** The file of `kind` the robot reads (files()): the stored copy, or the seed
    * without a usable store; "" for kUnspecified. */
   std::string readPath(msgs::ConfigFileKind kind) const;
-  /** The store directory (--config_store_dir); empty: none. */
-  const std::string& storeDirectory() const { return options_.storeDirectory; }
   /** Why the store directory cannot be used; empty when it can or when there is
    * none. */
   const std::string& storeError() const { return storeError_; }

@@ -233,10 +233,6 @@ class MpcServer {
   /** The server's own supervisor: its solves, failures and back-off. */
   const MpcResetSupervisor& resetSupervisor() const { return supervisor_; }
 
-  /** MpcSolverStatus.server_instance of everything this server publishes:
-   * random, nonzero, drawn once per server. */
-  uint64_t serverInstance() const { return serverInstance_; }
-
  private:
   /** What the callbacks on the bus reach the server through, cleared by the
    * destructor. */

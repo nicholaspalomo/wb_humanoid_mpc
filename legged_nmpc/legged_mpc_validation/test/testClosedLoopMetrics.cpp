@@ -826,7 +826,7 @@ TEST(MetricBands, EveryConfigurationIsHeldToTheDefaultBands) {
     EXPECT_EQ(&closedLoopMetricBandsFor(configuration),
               &closedLoopMetricBands())
         << configuration.name;
-    sawVariant = sawVariant || configuration.isStateEstimatorVariant();
+    sawVariant = sawVariant || !configuration.stateEstimator.empty();
   }
   EXPECT_TRUE(sawVariant) << "no state-estimator variant to hold";
 }

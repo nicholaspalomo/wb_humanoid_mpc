@@ -40,12 +40,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 // network. Each binary defines --ipc_node itself, with the node it plays as
 // default. Defined in MpcAppFlags.cpp, so link :mpc_app_flags into binaries
 // only: a library that defined them as well could not be linked next to it.
+// Declared here are the flags the binaries read themselves; the file flags are
+// read through mpcFilesFromFlags().
 // LINT.IfChange(mpc_app_flags)
 ABSL_DECLARE_FLAG(std::string, robot_name);
-ABSL_DECLARE_FLAG(std::string, task_file);
-ABSL_DECLARE_FLAG(std::string, reference_file);
-ABSL_DECLARE_FLAG(std::string, urdf_file);
-ABSL_DECLARE_FLAG(std::string, gait_file);
 ABSL_DECLARE_FLAG(std::string, network_config);
 // clang-format off
 // LINT.ThenChange(//legged_nmpc/legged_common_mpc_app/node/src/MpcAppFlags.cpp:mpc_app_flags, //legged_nmpc/legged_common_mpc_app/node/README.md:mpc_app_flags)

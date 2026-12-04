@@ -125,7 +125,6 @@ void VelocityCommandRepeater::reloadLimitsIfChanged(State& state) {
   state.referenceFileTime = writeTime;
   absl::MutexLock lock(state.mutex);
   state.limits = *std::move(reloaded);
-  state.limitsReloads.fetch_add(1);
 }
 
 void VelocityCommandRepeater::publishFromIoThread(State& state,
@@ -149,7 +148,6 @@ void VelocityCommandRepeater::publishFromIoThread(State& state,
         << "[teleop] Publishing the walking command failed: " << sent.message();
     return;
   }
-  state.published.fetch_add(1);
   absl::MutexLock lock(state.mutex);
   state.publishedGeneration = std::max(state.publishedGeneration, generation);
 }

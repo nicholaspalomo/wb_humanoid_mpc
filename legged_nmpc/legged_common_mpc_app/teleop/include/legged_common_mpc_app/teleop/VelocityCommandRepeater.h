@@ -29,7 +29,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
-#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -125,13 +124,6 @@ class VelocityCommandRepeater {
   bool publishStopCommand(absl::Duration timeout = kStopCommandSendTimeout,
                           absl::Duration gracePeriod = kStopCommandGracePeriod);
 
-  /** Messages published to the bus so far. Thread-safe. */
-  uint64_t published() const { return state_->published.load(); }
-
-  /** Times the command limits were read again from a changed reference file.
-   * Thread-safe. */
-  uint64_t limitsReloads() const { return state_->limitsReloads.load(); }
-
  private:
   /** Shared with the bus's callback, so that a bus that outlives the repeater
    * never reaches a destroyed one. */
@@ -152,8 +144,6 @@ class VelocityCommandRepeater {
     /** IO-thread callbacks until the next look at the reference file. */
     int64_t callbacksUntilLimitsCheck = 0;
     int64_t callbacksPerLimitsCheck = 1;
-    std::atomic<uint64_t> published{0};
-    std::atomic<uint64_t> limitsReloads{0};
   };
 
   explicit VelocityCommandRepeater(std::shared_ptr<State> state)

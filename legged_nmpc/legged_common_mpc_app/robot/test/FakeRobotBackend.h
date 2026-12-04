@@ -61,7 +61,7 @@ inline constexpr absl::string_view kFakeBackendName = "fake";
  * (legged_nmpc/legged_common_mpc_app/robot/README.md, "A hardware
  * backend"), with a driver thread in place of a robot's drives. start()
  * launches the driver, which every `period` publishes the state the trajectory
- * gives for its time (by default the initial state, standing still, the IMU
+ * gives for its time (the initial state, standing still, the IMU
  * reading gravity alone) and takes the newest joint action, counting the ones
  * it would execute: those applied while the torques are on and after they came
  * on. The torque switch is an atomic flag; there is no gantry, no contact force
@@ -69,7 +69,7 @@ inline constexpr absl::string_view kFakeBackendName = "fake";
  *
  * Thread-safe as a backend is: the robot process's realtime thread calls the
  * RobotBackend methods, the driver thread publishes, and the test thread reads
- * the counters. setTrajectory() comes before start().
+ * the counters.
  */
 class FakeRobotBackend final : public RobotBackend {
  public:
@@ -87,11 +87,6 @@ class FakeRobotBackend final : public RobotBackend {
 
   FakeRobotBackend(const FakeRobotBackend&) = delete;
   FakeRobotBackend& operator=(const FakeRobotBackend&) = delete;
-
-  /** Replaces the standing-still trajectory. Before start(). */
-  void setTrajectory(Trajectory trajectory) {
-    trajectory_ = std::move(trajectory);
-  }
 
   absl::string_view name() const override { return kFakeBackendName; }
   robot::model::RobotHWInterfaceBase& hardware() override { return hardware_; }

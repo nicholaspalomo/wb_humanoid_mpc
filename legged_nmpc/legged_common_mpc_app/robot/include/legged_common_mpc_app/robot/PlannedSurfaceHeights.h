@@ -29,7 +29,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
-#include <cstddef>
 #include <memory>
 #include <numbers>
 #include <utility>
@@ -106,14 +105,6 @@ class PlannedSurfaceHeights final : public ContactSurfaceHeightSource {
    */
   void fill(absl::Span<const vector3_t> estPosContactsRtWorldEwrtWorld,
             estimation::ContactEstimationInputs& inputs) const override;
-
-  /** Returns the number of distinct patches the plan rests contact `contact`
-   * on; 0 for a contact out of range. */
-  size_t numPatches(size_t contact) const {
-    return contact < patchesByContact_.size()
-               ? patchesByContact_[contact].size()
-               : 0;
-  }
 
  private:
   /** One planned patch: its center and its unit normal, in the world. */

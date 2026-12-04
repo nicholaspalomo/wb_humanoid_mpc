@@ -330,8 +330,6 @@ class RobotProcess {
   const RealtimeLoopRunner& loop() const { return loop_; }
   OperatorCommandMailbox& mailbox() { return *mailbox_; }
   ConfigFileStore& configStore() { return *configStore_; }
-  /** [s] The control period. */
-  scalar_t controlPeriod() const { return 1.0 / config_.controlFrequency; }
 
  private:
   RobotProcess(robot::ipc::Bus* absl_nonnull bus,

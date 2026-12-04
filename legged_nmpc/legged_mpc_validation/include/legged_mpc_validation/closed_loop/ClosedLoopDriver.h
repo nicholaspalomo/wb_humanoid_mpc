@@ -183,7 +183,6 @@ class ClosedLoopDriver {
   ClosedLoopDriver(const ClosedLoopDriver&) = delete;
   ClosedLoopDriver& operator=(const ClosedLoopDriver&) = delete;
 
-  const RobotConfiguration& configuration() const { return configuration_; }
   /** The robot process's settings of the task file
    * (loadRobotProcessSettings()), as the robot binaries read them. */
   const RobotProcessSettings& settings() const { return settings_; }
@@ -208,8 +207,6 @@ class ClosedLoopDriver {
   double mrtFrequency() const { return mrtFrequency_; }
   /** The SQP's threads, after ClosedLoopDriverOptions::solverThreads. */
   size_t solverThreads() const { return solverThreads_; }
-  /** The MPC's initial state, from the task file. */
-  const vector_t& initialMpcState() const { return initialMpcState_; }
   /** The state the robot is spawned in (createInitialSimState()), which is also
    * the JOINT_PD posture. */
   const robot::model::RobotState& initialRobotState() const {
@@ -452,7 +449,6 @@ class ClosedLoopDriver {
   double mpcFrequency_ = 0.0;
   double mrtFrequency_ = 0.0;
   size_t solverThreads_ = 0;
-  vector_t initialMpcState_;
   std::unique_ptr<const robot::model::RobotState>
       initialRobotState_;  ///< set by initializeShared(), as robotDescription_
 

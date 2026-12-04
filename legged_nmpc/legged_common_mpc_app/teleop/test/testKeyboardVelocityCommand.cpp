@@ -31,7 +31,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <atomic>
 #include <chrono>
-#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -361,7 +360,6 @@ TEST(VelocityCommandRepeater,
   ASSERT_TRUE(mpc->start().ok());
 
   absl::SleepFor(absl::Milliseconds(200));
-  EXPECT_EQ((*repeater)->published(), 0);
   EXPECT_EQ(receivedCount.load(), 0);
 
   (*repeater)->setCommand(vector4_t(0.5, 0.0, 0.0, 0.0), *limits);
@@ -378,9 +376,9 @@ TEST(VelocityCommandRepeater,
     EXPECT_EQ(received->cmd_lnorm_linvel_base_rt_world_ewrt_heading_x(), 0.5);
   }
   // Repeated at about 25 Hz, not as fast as the IO thread can.
-  const uint64_t before = (*repeater)->published();
+  const int before = receivedCount.load();
   absl::SleepFor(absl::Milliseconds(400));
-  const uint64_t inPeriod = (*repeater)->published() - before;
+  const int inPeriod = receivedCount.load() - before;
   EXPECT_GE(inPeriod, 2);
   EXPECT_LE(inPeriod, 15);
   teleop->stop();
@@ -452,7 +450,6 @@ TEST(VelocityCommandRepeater, ASavedChangeOfTheLimitsKeepsTheTypedSpeed) {
         return c.cmd_lnorm_linvel_base_rt_world_ewrt_heading_x() == 0.25;
       },
       absl::Seconds(10)));
-  EXPECT_GE(rig.repeater->limitsReloads(), 1u);
 
   // A lowered limit clamps the held command: 0.5 m/s at a limit of 0.4 m/s is
   // the full 1.0.
@@ -490,7 +487,7 @@ TEST(VelocityCommandRepeater, EndsWithTheStopCommandKeepingTheHeight) {
   EXPECT_FALSE(
       rig.repeater->publishStopCommand(/*timeout=*/absl::Milliseconds(100),
                                        /*gracePeriod=*/absl::ZeroDuration()));
-  EXPECT_EQ(rig.repeater->published(), 0u);
+  EXPECT_EQ(rig.recorder->count(), 0);
 
   rig.repeater->setCommand(vector4_t(0.5, 0.1, 0.05, 0.2), *limits);
   ASSERT_TRUE(rig.recorder->waitFor(

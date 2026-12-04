@@ -170,13 +170,7 @@ class SimFallRecovery final : public FallRecovery {
                absl::Span<const scalar_t> nominalJointPositions,
                std::string& currentModeName) override;
 
-  Phase phase() const { return phase_; }
-  bool isSettling() const { return phase_ != Phase::kIdle; }
   const Config& getConfig() const { return config_; }
-
-  /** Why `cycle` was a discontinuity, as the log states it. Allocates; not for
-   * the realtime thread. */
-  std::string describeDiscontinuity(const Cycle& cycle) const;
 
   /** The angle between the base's vertical and the world vertical, in radians
    * (0 upright, pi upside down). */

@@ -139,10 +139,6 @@ class SceneBuilder {
   absl::Status build(const SceneInputs& inputs,
                      legged_mpc_msgs::VisualizationScene* absl_nonnull scene);
 
-  /** The links of the MPC's robot instance: the BODY frames of the MPC's model,
-   * in frame order. */
-  const std::vector<std::string>& mpcLinkNames() const { return mpcLinkNames_; }
-
  private:
   /** The corners of a foot's contact rectangle: the planned wrench of a stance
    * foot is drawn as a force at each. */

@@ -229,6 +229,16 @@ std::vector<std::string> contractPaths(absl::Span<const std::string> frames) {
   return paths;
 }
 
+/** The paths of the groups of `series`, in the order of the message. */
+std::vector<std::string> groupPathsOf(
+    const legged_mpc_msgs::TelemetrySeries& series) {
+  std::vector<std::string> paths;
+  for (const legged_mpc_msgs::ScalarGroup& group : series.groups()) {
+    paths.push_back(group.path());
+  }
+  return paths;
+}
+
 /** `proto` with each foot's force sensor carrying `measForceFootEwrtWorldZ`
  * [N] straight up. */
 legged_mpc_msgs::RobotStateSample withMeasForceFeetEwrtWorldZ(
@@ -460,14 +470,14 @@ class TelemetryBuilderTest : public ::testing::Test {
 };
 
 TEST_F(TelemetryBuilderTest, TheGroupsAreTheContractsInItsOrder) {
-  EXPECT_EQ(builder_->groupPaths(), contractPaths(config_.telemetryFrames));
-  // 42 panel groups, 24 complete groups of the robot and 12 per tracked frame.
-  EXPECT_EQ(builder_->groupPaths().size(),
-            42 + 24 + 12 * config_.telemetryFrames.size());
   const legged_mpc_msgs::TelemetrySeries& series =
       builder_->build(decode(robot_->robotState(/*time=*/0.1, vector3_t::Zero(),
                                                 vector3_t::Zero())),
                       &observation_, &policy_);
+  EXPECT_EQ(groupPathsOf(series), contractPaths(config_.telemetryFrames));
+  // 42 panel groups, 24 complete groups of the robot and 12 per tracked frame.
+  EXPECT_EQ(static_cast<size_t>(series.groups_size()),
+            42 + 24 + 12 * config_.telemetryFrames.size());
   absl::flat_hash_set<std::string> paths;
   for (const legged_mpc_msgs::ScalarGroup& group : series.groups()) {
     EXPECT_TRUE(paths.insert(group.path()).second) << group.path();
@@ -1152,13 +1162,13 @@ TEST_F(TelemetryBuilderTest, EveryFormulationGivesTheContractsGroups) {
                        test::Formulation::kWholeBody)}) {
     SCOPED_TRACE(configuration.first.taskFile);
     load(configuration.first, configuration.second);
-    EXPECT_EQ(builder_->groupPaths(), contractPaths(config_.telemetryFrames));
     const legged_mpc_msgs::TelemetrySeries& series = builder_->build(
         decode(withMeasForceFeetEwrtWorldZ(
             robot_->robotState(/*time=*/0.1, vector3_t(0.0, 0.0, 0.8),
                                vector3_t::Zero()),
             /*measForceFootEwrtWorldZ=*/300.0)),
         &observation_, &policy_, &solutionTerms_);
+    EXPECT_EQ(groupPathsOf(series), contractPaths(config_.telemetryFrames));
     vector_t state;
     vector_t input;
     samplePlan(policy_, robot_->stateManifold(), /*time=*/0.1, &state, &input);
@@ -1232,36 +1242,8 @@ TEST(TelemetryBuilderContactSet, PlotsEveryContactInContactOrder) {
   absl::StatusOr<std::unique_ptr<TelemetryBuilder>> builder =
       TelemetryBuilder::Create(atlas->model(), *config);
   ASSERT_TRUE(builder.ok()) << builder.status();
-  const std::vector<std::string> paths = (*builder)->groupPaths();
-  // Six groups per contact: the biped's twelve and six more per hand.
-  EXPECT_EQ(paths.size(), 42 + 24 + 12 + 12 * config->telemetryFrames.size());
   const std::vector<std::string> names = {"hand_l_contact", "hand_r_contact",
                                           "left", "right"};
-  // Each per-contact group runs over the contacts in contact order.
-  for (const char* absl_nonnull pattern :
-       {"contact_forces/%s_normal", "contact_forces/%s_tangential",
-        "foot_kinematics/%s_acceleration_z", "foot_kinematics/%s_velocity_z"}) {
-    const std::string first = absl::StrReplaceAll(pattern, {{"%s", names[0]}});
-    const std::vector<std::string>::const_iterator start =
-        std::find(paths.begin(), paths.end(), first);
-    ASSERT_NE(start, paths.end()) << first;
-    for (size_t contact = 0; contact < names.size(); ++contact) {
-      ASSERT_LT(static_cast<size_t>(start - paths.begin()) + contact,
-                paths.size());
-      EXPECT_EQ(*(start + static_cast<ptrdiff_t>(contact)),
-                absl::StrReplaceAll(pattern, {{"%s", names[contact]}}));
-    }
-  }
-  const std::vector<std::string>::const_iterator firstHandGroupPath = std::find(
-      paths.begin(), paths.end(), "contact_wrenches/hand_l_contact/mpc");
-  ASSERT_NE(firstHandGroupPath, paths.end());
-  for (size_t contact = 0; contact < names.size(); ++contact) {
-    const ptrdiff_t offset = static_cast<ptrdiff_t>(2 * contact);
-    EXPECT_EQ(*(firstHandGroupPath + offset),
-              absl::StrCat("contact_wrenches/", names[contact], "/mpc"));
-    EXPECT_EQ(*(firstHandGroupPath + offset + 1),
-              absl::StrCat("contact_wrenches/", names[contact], "/measured"));
-  }
 
   // A policy whose left hand pushes on a wall and whose feet carry the rest:
   // every contact's plan wrench, the sensor wrench of the sample's contact of
@@ -1300,6 +1282,34 @@ TEST(TelemetryBuilderContactSet, PlotsEveryContactInContactOrder) {
 
   const legged_mpc_msgs::TelemetrySeries& series =
       (*builder)->build(measured, &observation, &policy);
+  const std::vector<std::string> paths = groupPathsOf(series);
+  // Six groups per contact: the biped's twelve and six more per hand.
+  EXPECT_EQ(paths.size(), 42 + 24 + 12 + 12 * config->telemetryFrames.size());
+  // Each per-contact group runs over the contacts in contact order.
+  for (const char* absl_nonnull pattern :
+       {"contact_forces/%s_normal", "contact_forces/%s_tangential",
+        "foot_kinematics/%s_acceleration_z", "foot_kinematics/%s_velocity_z"}) {
+    const std::string first = absl::StrReplaceAll(pattern, {{"%s", names[0]}});
+    const std::vector<std::string>::const_iterator start =
+        std::find(paths.begin(), paths.end(), first);
+    ASSERT_NE(start, paths.end()) << first;
+    for (size_t contact = 0; contact < names.size(); ++contact) {
+      ASSERT_LT(static_cast<size_t>(start - paths.begin()) + contact,
+                paths.size());
+      EXPECT_EQ(*(start + static_cast<ptrdiff_t>(contact)),
+                absl::StrReplaceAll(pattern, {{"%s", names[contact]}}));
+    }
+  }
+  const std::vector<std::string>::const_iterator firstHandGroupPath = std::find(
+      paths.begin(), paths.end(), "contact_wrenches/hand_l_contact/mpc");
+  ASSERT_NE(firstHandGroupPath, paths.end());
+  for (size_t contact = 0; contact < names.size(); ++contact) {
+    const ptrdiff_t offset = static_cast<ptrdiff_t>(2 * contact);
+    EXPECT_EQ(*(firstHandGroupPath + offset),
+              absl::StrCat("contact_wrenches/", names[contact], "/mpc"));
+    EXPECT_EQ(*(firstHandGroupPath + offset + 1),
+              absl::StrCat("contact_wrenches/", names[contact], "/measured"));
+  }
   vector_t state;
   vector_t input;
   samplePlan(policy, atlas->stateManifold(), /*time=*/0.1, &state, &input);

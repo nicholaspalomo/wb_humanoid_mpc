@@ -29,9 +29,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
-#include <string>
-
-#include "absl/flags/declare.h"
 #include "absl/status/statusor.h"
 
 #include "legged_common_mpc/common/ThreadAffinity.h"
@@ -39,23 +36,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/viewer/ViewerSettings.h"
 
 // The flags of the robot binaries besides those they share with the MPC node
-// (--robot_name, --task_file,
-// --reference_file, --urdf_file, --gait_file, --network_config;
-// node/MpcAppFlags.h). Defined by :robot_app_flags, for binaries only.
-ABSL_DECLARE_FLAG(std::string, mjcf_file);
-ABSL_DECLARE_FLAG(std::string, ipc_node);
-ABSL_DECLARE_FLAG(std::string, backend);
-ABSL_DECLARE_FLAG(int, realtime_priority);
-ABSL_DECLARE_FLAG(std::string, realtime_cores);
-ABSL_DECLARE_FLAG(std::string, backend_cores);
-ABSL_DECLARE_FLAG(std::string, viewer);
-ABSL_DECLARE_FLAG(std::string, plot_config);
-ABSL_DECLARE_FLAG(std::string, web_viewer_address);
-ABSL_DECLARE_FLAG(int, web_viewer_port);
-ABSL_DECLARE_FLAG(std::string, web_viewer_allowed_hosts);
-ABSL_DECLARE_FLAG(std::string, viewer_cores);
-ABSL_DECLARE_FLAG(std::string, config_store_dir);
-ABSL_DECLARE_FLAG(std::string, config_seed);
+// (--robot_name, --task_file, --reference_file, --urdf_file, --gait_file,
+// --network_config; node/MpcAppFlags.h) are defined by :robot_app_flags, for
+// binaries only, and read through robotAppOptionsFromFlags().
 
 namespace ocs2::legged {
 
