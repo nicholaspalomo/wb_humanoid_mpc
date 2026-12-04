@@ -35,7 +35,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/container/flat_hash_map.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_format.h"
@@ -106,11 +105,6 @@ class RobotDescription {
   const std::vector<std::string>& getJointNames() const { return joint_names_; }
 
   bool containsJoint(absl::string_view jointName) const;
-
-  /** The joint called `jointName`, or nullptr when the URDF has no revolute,
-   * continuous or prismatic joint of that name. */
-  const JointDescription* absl_nullable findJointDescription(
-      absl::string_view jointName) const;
 
   size_t getNumJoints() const { return joint_names_.size(); }
   const std::string& getURDFPath() const { return urdf_path_; }

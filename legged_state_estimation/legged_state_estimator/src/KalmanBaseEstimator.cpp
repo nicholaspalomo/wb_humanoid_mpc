@@ -430,17 +430,6 @@ absl::Status KalmanBaseEstimator::readEstimate() {
   return absl::OkStatus();
 }
 
-absl::StatusOr<vector3_t> KalmanBaseEstimator::posContactRtWorldEwrtWorld(
-    size_t contact) const {
-  if (contact >= contacts_.size()) {
-    return absl::OutOfRangeError(
-        absl::StrCat("KalmanBaseEstimator: no contact point ", contact));
-  }
-  ASSIGN_OR_RETURN(const KalmanFilterState state,
-                   filter_.getState(contacts_[contact].stateName));
-  return vector3_t(state.state);
-}
-
 absl::StatusOr<matrix_t> KalmanBaseEstimator::contactStateCovariance(
     size_t contact) const {
   if (contact >= contacts_.size()) {

@@ -125,18 +125,11 @@ class PeriodicTimer {
    */
   TimerWakeup waitForNextPeriod();
 
-  std::chrono::nanoseconds period() const { return period_; }
-  OverrunPolicy overrunPolicy() const { return overrunPolicy_; }
-  /// The deadline the next waitForNextPeriod() waits for.
-  std::chrono::nanoseconds nextDeadline() const { return nextDeadline_; }
-  /// The sum of TimerWakeup::missedPeriods since the last start.
-  int64_t totalMissedPeriods() const { return totalMissedPeriods_; }
-
  private:
   std::chrono::nanoseconds period_;
   OverrunPolicy overrunPolicy_;
+  // The deadline the next waitForNextPeriod() waits for.
   std::chrono::nanoseconds nextDeadline_{0};
-  int64_t totalMissedPeriods_ = 0;
   bool started_ = false;
 };
 

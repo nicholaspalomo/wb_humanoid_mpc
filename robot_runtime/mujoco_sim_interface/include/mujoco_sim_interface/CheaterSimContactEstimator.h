@@ -77,21 +77,16 @@ class CheaterSimContactEstimator final : public robot::model::ContactEstimator {
   }
 
   /**
-   * The flag vector for the given masks; exposed for tests.
+   * Writes the contact flags for the given masks into `flags`, resized to
+   * `numContactPoints`; no allocation once it has that size.
    * @param groundTruthMask Bit i set: contact point i carries contact force.
    * @param unresolvedMask Bit i set: contact point i has no MuJoCo body (it is
    * reported as touching).
    * @param numDetectedContacts Contact points the simulator resolves (0: no
    * contact detection at all).
-   * @param numContactPoints Contact points of the controller, the size of the
-   * result.
+   * @param numContactPoints Contact points of the controller, the size of
+   * `flags`.
    */
-  static std::vector<bool> flagsFromMasks(uint32_t groundTruthMask,
-                                          uint32_t unresolvedMask,
-                                          size_t numDetectedContacts,
-                                          size_t numContactPoints);
-
-  /** flagsFromMasks() into `flags`, resized to `numContactPoints`. */
   static void writeFlagsFromMasks(uint32_t groundTruthMask,
                                   uint32_t unresolvedMask,
                                   size_t numDetectedContacts,

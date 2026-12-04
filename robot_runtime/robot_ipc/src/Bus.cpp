@@ -421,15 +421,9 @@ class Bus::Impl {
 
   const std::string& nodeName() const { return options_.nodeName; }
   int domainId() const { return options_.network.domainId; }
-  const std::vector<std::string>& discoveryPeers() const {
-    return discoveryPeers_;
-  }
   const std::string& domainConfig() const { return sessionConfig_; }
   TopicStatistics topicStatistics(absl::string_view topic) const;
   absl::flat_hash_map<std::string, TopicStatistics> statistics() const;
-  uint64_t periodicCallbackErrors() const {
-    return periodicCallbackErrors_.load();
-  }
 
  private:
   absl::Status checkCanPublish(absl::string_view topic) const;
@@ -464,7 +458,6 @@ class Bus::Impl {
   // This bus's id in its liveliness tokens (KeyExprs.h).
   const std::string busId_;
   std::string sessionConfig_;
-  std::vector<std::string> discoveryPeers_;
   // Null until initialize() acquired the session of the domain.
   const z_loaned_session_t* absl_nullable session_ = nullptr;
   Waker waker_;
@@ -507,7 +500,6 @@ class Bus::Impl {
   mutable absl::Mutex countersMutex_;
   absl::flat_hash_map<std::string, std::unique_ptr<TopicCounters>> counters_
       ABSL_GUARDED_BY(countersMutex_);
-  std::atomic<uint64_t> periodicCallbackErrors_ = 0;
 };
 
 absl::Status Bus::Impl::initialize() {
@@ -515,7 +507,6 @@ absl::Status Bus::Impl::initialize() {
   sending_.reserve(options_.publishQueueCapacity);
   pending_.reserve(
       std::min(options_.maxMessagesPerDrain, kInitialPendingCapacity));
-  discoveryPeers_ = options_.network.peerHosts();
   tokenInbox_.waker = &waker_;
   ROBOT_IPC_ASSIGN_OR_RETURN(
       SessionLease lease,
@@ -1211,16 +1202,14 @@ void Bus::Impl::runDueCallbacks(Clock::time_point now) {
     if (now < periodic.nextDeadline) {
       continue;
     }
-    try {  // NOLINT(exceptions): a periodic callback's exception is counted and logged, not let end the IO thread
+    try {  // NOLINT(exceptions): a periodic callback's exception is logged, not let end the IO thread
       periodic.callback();
-      // NOLINTNEXTLINE(exceptions): a periodic callback's exception is counted and logged, not let end the IO thread
+      // NOLINTNEXTLINE(exceptions): a periodic callback's exception is logged, not let end the IO thread
     } catch (const std::exception& exception) {
-      periodicCallbackErrors_.fetch_add(kOneEvent);
       LOG_EVERY_N_SEC(ERROR, kLogPeriodSeconds)
           << "robot_ipc: a periodic callback threw: " << exception.what();
-      // NOLINTNEXTLINE(exceptions): a periodic callback's exception is counted and logged, not let end the IO thread
+      // NOLINTNEXTLINE(exceptions): a periodic callback's exception is logged, not let end the IO thread
     } catch (...) {
-      periodicCallbackErrors_.fetch_add(kOneEvent);
       LOG_EVERY_N_SEC(ERROR, kLogPeriodSeconds)
           << "robot_ipc: a periodic callback threw an exception of unknown "
              "type";
@@ -1314,20 +1303,12 @@ absl::Status Bus::publishFromIoThread(
   return impl_->publishFromIoThread(topic, message);
 }
 
-bool Bus::isIoThread() const {
-  return impl_->isIoThread();
-}
-
 const std::string& Bus::nodeName() const {
   return impl_->nodeName();
 }
 
 int Bus::domainId() const {
   return impl_->domainId();
-}
-
-const std::vector<std::string>& Bus::discoveryPeers() const {
-  return impl_->discoveryPeers();
 }
 
 const std::string& Bus::domainConfig() const {
@@ -1340,10 +1321,6 @@ TopicStatistics Bus::topicStatistics(absl::string_view topic) const {
 
 absl::flat_hash_map<std::string, TopicStatistics> Bus::statistics() const {
   return impl_->statistics();
-}
-
-uint64_t Bus::periodicCallbackErrors() const {
-  return impl_->periodicCallbackErrors();
 }
 
 }  // namespace robot::ipc

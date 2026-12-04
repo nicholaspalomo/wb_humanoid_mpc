@@ -94,8 +94,6 @@ class KalmanStateEstimator final : public StateEstimator {
     return failedUpdates_.load(std::memory_order_relaxed);
   }
 
-  const KalmanBaseEstimator& baseEstimator() const { return *estimator_; }
-
  private:
   KalmanStateEstimator(const robot::model::RobotDescription& description,
                        std::unique_ptr<KalmanBaseEstimator> estimator);

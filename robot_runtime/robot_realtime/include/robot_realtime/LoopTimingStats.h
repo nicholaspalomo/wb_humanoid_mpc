@@ -86,9 +86,6 @@ class LoopTimingStats {
   /// until the first has closed.
   const LoopTimingSnapshot& lastSnapshot() const { return snapshot_; }
 
-  std::chrono::nanoseconds targetPeriod() const { return targetPeriod_; }
-  std::chrono::nanoseconds reportingWindow() const { return reportingWindow_; }
-
  private:
   // Accumulated over the open window, in integer nanoseconds so that a long
   // window loses no precision.

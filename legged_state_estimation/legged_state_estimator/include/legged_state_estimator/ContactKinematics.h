@@ -151,10 +151,6 @@ class ContactKinematics {
   ~ContactKinematics();
 
   size_t numContacts() const { return contactLinkNames_.size(); }
-  /** The link of contact `contact` (ContactPointSpec::linkName). */
-  const std::string& contactLinkName(size_t contact) const {
-    return contactLinkNames_[contact];
-  }
   /** The number of joints update() takes: the size of the joint names given to
    * Create(). */
   size_t numJoints() const { return numRobotJoints_; }

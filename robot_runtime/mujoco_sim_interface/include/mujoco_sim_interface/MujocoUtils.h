@@ -164,8 +164,6 @@ absl::StatusOr<MjDataPtr> makeMjData(const mjModel* absl_nonnull model);
 struct Metrics {
   /// FPS of Simulation::step
   double fpsSim = 0.0;
-  /// Real time factor for current sim step: RTF = dt_sim / dt_real
-  double rtfTick = 0.0;
   /// Smoothed RTF (exponential moving average)
   double rtfSmoothed = 0.0;
   /// Time drift per-tick.
@@ -175,7 +173,6 @@ struct Metrics {
 
   void reset() {
     fpsSim = 0.0;
-    rtfTick = 0.0;
     rtfSmoothed = 1.0;  // Start at ideal value
     driftTick = 0.0;
     driftCumulative = 0.0;

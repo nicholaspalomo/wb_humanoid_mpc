@@ -109,9 +109,6 @@ constexpr int kMaxCatchUpMilliseconds = 10;
 /// [us] How long before a wake-up the physics loop stops sleeping and spins,
 /// for a precise step.
 constexpr int kBusySpinMicroseconds = 50;
-/// [s] The real time per step below which a step's real-time factor is reported
-/// as 1 rather than divided by ~0.
-constexpr double kMinRealTimePerStep = 1.0e-7;
 /// [s] The wall time the smoothed real-time factor waits for before it is
 /// measured.
 constexpr double kMinRealTimeFactorWindow = 0.1;
@@ -990,10 +987,6 @@ void MujocoSimInterface::updateMetrics() {
 
   metrics_.driftTick = config_.dt - realElapsedTime;
   metrics_.driftCumulative += metrics_.driftTick;
-
-  metrics_.rtfTick = (realElapsedTime > kMinRealTimePerStep)
-                         ? (config_.dt / realElapsedTime)
-                         : 1.0;
 
   // Window-based RTF: total sim time elapsed / total wall time elapsed.
   // This is the true real-time factor, immune to per-tick scheduling noise.

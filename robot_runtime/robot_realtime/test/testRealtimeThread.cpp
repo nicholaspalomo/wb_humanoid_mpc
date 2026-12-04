@@ -187,23 +187,19 @@ TEST(RealtimeThreadTest, rejectsPrioritiesOutsideTheSchedFifoRange) {
   EXPECT_EQ(currentPolicy(), SCHED_OTHER);
 }
 
-// Holds on any machine: with the privilege the thread runs SCHED_FIFO (and is
-// put back), without it the call reports the missing permission and the thread
-// keeps its scheduling.
+// Holds on any machine: with the privilege the thread runs SCHED_FIFO, without
+// it the call reports the missing permission and the thread keeps its
+// scheduling. The scheduling ends with the thread.
 TEST(RealtimeThreadTest,
      schedFifoEitherTakesEffectOrReportsTheMissingPermission) {
   absl::Status status;
   int policyAfterwards = -1;
   int priorityAfterwards = -1;
-  absl::Status restored;
-  int policyRestored = -1;
   std::thread thread([&]() {
     status = setCurrentThreadRealtime(/*priority=*/1);
     sched_param parameters{};
     pthread_getschedparam(pthread_self(), &policyAfterwards, &parameters);
     priorityAfterwards = parameters.sched_priority;
-    restored = setCurrentThreadNonRealtime();
-    policyRestored = currentPolicy();
   });
   thread.join();
   if (status.ok()) {
@@ -213,8 +209,6 @@ TEST(RealtimeThreadTest,
     EXPECT_EQ(status.code(), absl::StatusCode::kPermissionDenied) << status;
     EXPECT_EQ(policyAfterwards, SCHED_OTHER);
   }
-  EXPECT_TRUE(restored.ok()) << restored;
-  EXPECT_EQ(policyRestored, SCHED_OTHER);
 }
 
 // Removes the capabilities that let a process ignore RLIMIT_RTPRIO and

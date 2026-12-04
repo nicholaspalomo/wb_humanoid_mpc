@@ -92,12 +92,6 @@ void RobotState::setJointVelocity(size_t jointId, scalar_t jointVelocity) {
   }
 }
 
-scalar_t RobotState::getCheckedJointVelocity(size_t jointId) const {
-  const JointState* absl_nullable const joint = findJoint(jointId);
-  ABSL_CHECK(joint != nullptr) << "RobotState: no joint " << jointId;
-  return joint->jointVelocity;
-}
-
 void RobotState::setConfigurationToZero() {
   posBaseRtWorldEwrtWorld_.setZero();
   quatBaseRtWorld_.setIdentity();

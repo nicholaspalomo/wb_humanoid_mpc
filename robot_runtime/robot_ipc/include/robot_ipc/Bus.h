@@ -29,12 +29,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
-#include <cstdint>
 #include <memory>
 #include <string>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 #include "absl/container/flat_hash_map.h"
 #include "absl/functional/any_invocable.h"
@@ -201,17 +199,10 @@ class Bus {
   absl::Status publishFromIoThread(absl::string_view topic,
                                    const google::protobuf::Message& message);
 
-  /** True on the bus's IO thread, i.e. inside a handler or a periodic callback.
-   */
-  bool isIoThread() const;
-
   /** BusOptions::nodeName; empty for a bus that only subscribes. */
   const std::string& nodeName() const;
   /** NetworkConfig::domainId. */
   int domainId() const;
-  /** The hosts the bus connects to: the distinct hosts of the network's nodes.
-   */
-  const std::vector<std::string>& discoveryPeers() const;
   /** The Zenoh configuration the bus's session was opened with
    * (SessionConfig.h). */
   const std::string& domainConfig() const;
@@ -222,8 +213,6 @@ class Bus {
   /** The counters of every topic the bus has published or subscribed.
    * Thread-safe. */
   absl::flat_hash_map<std::string, TopicStatistics> statistics() const;
-  /** Periodic callback calls that threw. Thread-safe. */
-  uint64_t periodicCallbackErrors() const;
 
  private:
   class Impl;

@@ -96,7 +96,6 @@ void PeriodicTimer::start() {
 
 void PeriodicTimer::startAt(std::chrono::nanoseconds firstDeadline) {
   nextDeadline_ = firstDeadline;
-  totalMissedPeriods_ = 0;
   started_ = true;
 }
 
@@ -110,7 +109,6 @@ TimerWakeup PeriodicTimer::waitForNextPeriod() {
   const DeadlineAdvance advance =
       advanceDeadline(deadline, now, period_, overrunPolicy_);
   nextDeadline_ = advance.nextDeadline;
-  totalMissedPeriods_ += advance.missedPeriods;
   return TimerWakeup{.deadline = deadline,
                      .lateness = now - deadline,
                      .missedPeriods = advance.missedPeriods};

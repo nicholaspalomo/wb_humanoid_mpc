@@ -156,18 +156,6 @@ absl::Status setCurrentThreadRealtime(int priority) {
   return absl::OkStatus();
 }
 
-absl::Status setCurrentThreadNonRealtime() {
-  sched_param parameters{};
-  parameters.sched_priority = 0;
-  const int error =
-      pthread_setschedparam(pthread_self(), SCHED_OTHER, &parameters);
-  if (error != 0) {
-    return absl::ErrnoToStatus(error,
-                               "pthread_setschedparam(SCHED_OTHER) failed");
-  }
-  return absl::OkStatus();
-}
-
 absl::Status lockProcessMemory() {
   if (mlockall(MCL_CURRENT | MCL_FUTURE) == 0) {
     return absl::OkStatus();

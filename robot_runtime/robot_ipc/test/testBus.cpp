@@ -385,8 +385,6 @@ TEST(BusCreateTest, ASubscribeOnlyBusReportsItsDomainAndCannotPublish) {
   ASSERT_NE(bus, nullptr);
   EXPECT_TRUE(bus->nodeName().empty());
   EXPECT_EQ(bus->domainId(), testNetwork().domainId);
-  EXPECT_EQ(bus->discoveryPeers(),
-            std::vector<std::string>{std::string(kLoopbackHost)});
   EXPECT_TRUE(absl::StrContains(
       bus->domainConfig(),
       absl::StrCat("\"tcp/127.0.0.1:", tcpPortRange(testNetwork()).first,
@@ -556,19 +554,19 @@ TEST(BusLifecycleTest,
   absl::Notification entered;
   absl::Notification go;
   absl::Mutex mutex;
-  std::vector<std::string> peers;
+  std::string config;
   absl::Status subscribed;
   bool ran = false;
   ASSERT_TRUE(
       bus->addPeriodicCallback(
              absl::Milliseconds(10),
-             [&ran, &entered, &go, &mutex, &peers, &subscribed, self]() {
+             [&ran, &entered, &go, &mutex, &config, &subscribed, self]() {
                if (ran) return;
                ran = true;
                entered.Notify();
                go.WaitForNotification();
                absl::MutexLock lock(mutex);
-               peers = self->discoveryPeers();
+               config = self->domainConfig();
                subscribed =
                    self->subscribeRaw("test/late", Delivery::kAll,
                                       [](absl::string_view /*typeName*/,
@@ -594,7 +592,7 @@ TEST(BusLifecycleTest,
   }
   stopper.join();
   absl::MutexLock lock(mutex);
-  EXPECT_EQ(peers.size(), 1u);
+  EXPECT_FALSE(config.empty());
   EXPECT_EQ(subscribed.code(), absl::StatusCode::kFailedPrecondition);
 }
 
@@ -643,19 +641,18 @@ TEST(BusDeliveryTest,
   const std::unique_ptr<Bus> bus = createPublisher();
   ASSERT_NE(bus, nullptr);
   Bus* absl_nonnull const self = bus.get();
-  std::atomic<bool> handlersOnIoThread = true;
   Collector pongs;
   ASSERT_TRUE(subscribeProbe(*bus).ok());
-  ASSERT_TRUE(
-      bus->subscribe<TestSample>(
-             "test/ping", Delivery::kAll,
-             [self, &handlersOnIoThread](const TestSample& ping) {
-               handlersOnIoThread = handlersOnIoThread && self->isIoThread();
-               TestSample pong = ping;
-               pong.set_origin("pong");
-               EXPECT_TRUE(self->publishFromIoThread("test/pong", pong).ok());
-             })
-          .ok());
+  ASSERT_TRUE(bus->subscribe<TestSample>(
+                     "test/ping", Delivery::kAll,
+                     [self](const TestSample& ping) {
+                       // Succeeds on the IO thread only.
+                       TestSample pong = ping;
+                       pong.set_origin("pong");
+                       EXPECT_TRUE(
+                           self->publishFromIoThread("test/pong", pong).ok());
+                     })
+                  .ok());
   ASSERT_TRUE(
       bus->subscribe<TestSample>("test/pong", Delivery::kAll, pongs.handler())
           .ok());
@@ -669,8 +666,6 @@ TEST(BusDeliveryTest,
   ASSERT_TRUE(waitFor([&]() { return pongs.size() == 1; }));
   EXPECT_EQ(pongs.samples()[0].sequence(), 7u);
   EXPECT_EQ(pongs.samples()[0].origin(), "pong");
-  EXPECT_TRUE(handlersOnIoThread.load());
-  EXPECT_FALSE(bus->isIoThread());
 }
 
 TEST(BusDeliveryTest, EveryTopicIsAKeyExpressionOfItsOwn) {
@@ -1174,12 +1169,11 @@ TEST(BusDeliveryTest, PeriodicCallbacksRunOnTheIoThreadAndMayPublish) {
 
   Bus* absl_nonnull const self = publisher.get();
   std::atomic<uint64_t> calls = 0;
-  std::atomic<bool> onIoThread = true;
   ASSERT_TRUE(publisher
                   ->addPeriodicCallback(
                       absl::Milliseconds(2),
-                      [self, &calls, &onIoThread]() {
-                        onIoThread = onIoThread && self->isIoThread();
+                      [self, &calls]() {
+                        // Succeeds on the IO thread only.
                         EXPECT_TRUE(self->publishFromIoThread(
                                             "test/periodic",
                                             makeSample(calls.fetch_add(1)))
@@ -1198,8 +1192,7 @@ TEST(BusDeliveryTest, PeriodicCallbacksRunOnTheIoThreadAndMayPublish) {
   const uint64_t callsBefore = calls.load();
   ASSERT_TRUE(waitFor([&]() { return calls.load() >= callsBefore + 20; }));
   ASSERT_TRUE(waitFor([&]() { return collector.size() >= 10; }));
-  EXPECT_TRUE(onIoThread.load());
-  EXPECT_GT(publisher->periodicCallbackErrors(), 0u);
+  // The callback that throws on every call has not ended the IO thread.
   EXPECT_TRUE(publisher->isRunning());
 }
 

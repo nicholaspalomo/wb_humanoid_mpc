@@ -144,8 +144,6 @@ class RobotState {
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access): the precondition above
     return jointStateMap_[jointId]->jointVelocity;
   }
-  /** As getCheckedJointPosition(), for the velocity. */
-  scalar_t getCheckedJointVelocity(size_t jointId) const;
 
   //  Get a vector_t of joint positions given a vector of joint IDs
   vector_t getJointPositions(
@@ -185,15 +183,8 @@ class RobotState {
                                jointVelocities, defaultValue);
   }
 
-  /** The flag of contact point `index`, which must be below
+  /** Sets the flag of contact point `index`, which must be below
    * getContactFlags().size(); another index ends the process. */
-  bool getContactFlag(size_t index) const {
-    ABSL_CHECK_LT(index, contactFlags_.size())
-        << "RobotState: no contact point " << index;
-    return contactFlags_[index];
-  }
-
-  /** Sets the flag of contact point `index`, as getContactFlag(). */
   void setContactFlag(size_t index, bool contactFlag) {
     ABSL_CHECK_LT(index, contactFlags_.size())
         << "RobotState: no contact point " << index;

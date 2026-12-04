@@ -65,22 +65,6 @@ enum class EndpointRole {
 /** The key expression `topic`'s samples are put on in `network`. */
 std::string dataKeyExpr(const NetworkConfig& network, absl::string_view topic);
 
-/** The key expression of every topic of `network`, of every profile. */
-std::string allTopicsKeyExpr(const NetworkConfig& network);
-
-/** The profile and topic of a data key expression (dataKeyExpr()). */
-struct DataKey {
-  QosProfile profile = QosProfile::kReliableEvents;
-  std::string topic;
-
-  bool operator==(const DataKey& other) const = default;
-};
-
-/** The profile and topic of a data key expression of `network`; nullopt for a
- * key of another domain or tag, or of no profile. */
-std::optional<DataKey> parseDataKeyExpr(const NetworkConfig& network,
-                                        absl::string_view keyExpr);
-
 /** One publisher or subscriber of a bus, as its liveliness token names it. */
 struct EndpointToken {
   EndpointRole role = EndpointRole::kPublisher;

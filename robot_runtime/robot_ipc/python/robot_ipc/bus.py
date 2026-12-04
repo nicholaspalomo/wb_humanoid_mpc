@@ -106,7 +106,7 @@ class Delivery(str, enum.Enum):
     ALL = "all"
 
 
-# LINT.ThenChange(//robot_runtime/robot_ipc/src/Delivery.cpp:delivery_names)
+# LINT.ThenChange(//robot_runtime/robot_ipc/include/robot_ipc/Delivery.h:delivery_names)
 
 
 def parse_delivery(value: str | Delivery) -> Delivery:

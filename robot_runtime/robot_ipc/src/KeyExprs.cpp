@@ -46,9 +46,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace robot::ipc {
 namespace {
 
-// The chunks between the domain prefix and the topic: a data key's profile, and
-// a token key's role, profile and bus id.
-constexpr size_t kDataKeyChunks = 1;
+// The chunks between the domain prefix and the topic of a token key: its role,
+// profile and bus id.
 constexpr size_t kTokenKeyChunks = 3;
 // The bus id's index among a token key's chunks.
 constexpr size_t kBusIdChunk = 2;
@@ -89,24 +88,6 @@ std::optional<std::vector<absl::string_view>> splitAfter(
 std::string dataKeyExpr(const NetworkConfig& network, absl::string_view topic) {
   return absl::StrCat(domainPrefix(kDataKeyExprRoot, network), "/",
                       qosProfileName(network.qosProfileOf(topic)), "/", topic);
-}
-
-std::string allTopicsKeyExpr(const NetworkConfig& network) {
-  return absl::StrCat(domainPrefix(kDataKeyExprRoot, network), "/*/**");
-}
-
-std::optional<DataKey> parseDataKeyExpr(const NetworkConfig& network,
-                                        absl::string_view keyExpr) {
-  const std::optional<std::vector<absl::string_view>> parts = splitAfter(
-      keyExpr, domainPrefix(kDataKeyExprRoot, network), kDataKeyChunks);
-  if (!parts.has_value()) {
-    return std::nullopt;
-  }
-  const absl::StatusOr<QosProfile> profile = parseQosProfile((*parts)[0]);
-  if (!profile.ok()) {
-    return std::nullopt;
-  }
-  return DataKey{.profile = *profile, .topic = std::string((*parts)[1])};
 }
 
 std::string endpointTokenKeyExpr(const NetworkConfig& network,

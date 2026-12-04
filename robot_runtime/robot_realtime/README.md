@@ -47,8 +47,9 @@ const absl::Status setup = robot::realtime::configureCurrentThread(
     {.name = "rt_control", .priority = absl::GetFlag(FLAGS_realtime_priority), .cores = mrtCores});
 if (!setup.ok()) LOG(WARNING) << "running without realtime scheduling: " << setup;
 
-robot::realtime::PeriodicTimer timer(std::chrono::milliseconds(2), robot::realtime::OverrunPolicy::kSkipMissedPeriods);
-robot::realtime::LoopTimingStats stats(timer.period(), std::chrono::seconds(1));
+constexpr std::chrono::milliseconds kPeriod(2);
+robot::realtime::PeriodicTimer timer(kPeriod, robot::realtime::OverrunPolicy::kSkipMissedPeriods);
+robot::realtime::LoopTimingStats stats(kPeriod, std::chrono::seconds(1));
 timer.start();
 while (running.load(std::memory_order_relaxed)) {
   const robot::realtime::TimerWakeup wakeup = timer.waitForNextPeriod();

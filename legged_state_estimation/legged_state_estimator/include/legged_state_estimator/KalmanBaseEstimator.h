@@ -216,9 +216,6 @@ class KalmanBaseEstimator {
   absl::Span<const vector3_t> estPosContactsRtWorldEwrtWorld() const {
     return estPosContactsRtWorldEwrtWorld_;
   }
-  /** Returns contact `contact`'s estimated position [m] in the world.
-   * Allocates: for tests and tools, not the realtime thread. */
-  absl::StatusOr<vector3_t> posContactRtWorldEwrtWorld(size_t contact) const;
   /** Returns the 3 x 3 covariance of contact `contact`'s estimated world
    * position. Allocates: for tests and tools, not the realtime thread. */
   absl::StatusOr<matrix_t> contactStateCovariance(size_t contact) const;

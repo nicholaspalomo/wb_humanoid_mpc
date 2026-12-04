@@ -27,6 +27,8 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -35,33 +37,44 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 using robot::mujoco_sim_interface::CheaterSimContactEstimator;
 
+namespace {
+
+// The flags CheaterSimContactEstimator::writeFlagsFromMasks() writes into an
+// empty vector.
+std::vector<bool> flagsFromMasks(uint32_t groundTruthMask,
+                                 uint32_t unresolvedMask,
+                                 size_t numDetectedContacts,
+                                 size_t numContactPoints) {
+  std::vector<bool> flags;
+  CheaterSimContactEstimator::writeFlagsFromMasks(
+      groundTruthMask, unresolvedMask, numDetectedContacts, numContactPoints,
+      flags);
+  return flags;
+}
+
 TEST(CheaterSimContactEstimator, flagsFollowTheGroundTruthMask) {
-  EXPECT_EQ(CheaterSimContactEstimator::flagsFromMasks(0b01u, 0u, 2, 2),
-            (std::vector<bool>{true, false}));
-  EXPECT_EQ(CheaterSimContactEstimator::flagsFromMasks(0b10u, 0u, 2, 2),
-            (std::vector<bool>{false, true}));
-  EXPECT_EQ(CheaterSimContactEstimator::flagsFromMasks(0b11u, 0u, 2, 2),
-            (std::vector<bool>{true, true}));
-  EXPECT_EQ(CheaterSimContactEstimator::flagsFromMasks(0b00u, 0u, 2, 2),
-            (std::vector<bool>{false, false}));
+  EXPECT_EQ(flagsFromMasks(0b01u, 0u, 2, 2), (std::vector<bool>{true, false}));
+  EXPECT_EQ(flagsFromMasks(0b10u, 0u, 2, 2), (std::vector<bool>{false, true}));
+  EXPECT_EQ(flagsFromMasks(0b11u, 0u, 2, 2), (std::vector<bool>{true, true}));
+  EXPECT_EQ(flagsFromMasks(0b00u, 0u, 2, 2), (std::vector<bool>{false, false}));
 }
 
 TEST(CheaterSimContactEstimator, unresolvedContactPointsAreReportedAsTouching) {
   // Contact point 1 has no MuJoCo body: it keeps its planned wrenches, like the
   // RobotState flags of the simulator.
-  EXPECT_EQ(CheaterSimContactEstimator::flagsFromMasks(0b00u, 0b10u, 2, 2),
+  EXPECT_EQ(flagsFromMasks(0b00u, 0b10u, 2, 2),
             (std::vector<bool>{false, true}));
 }
 
 TEST(CheaterSimContactEstimator,
      contactPointsBeyondTheDetectedOnesAreReportedAsTouching) {
-  EXPECT_EQ(CheaterSimContactEstimator::flagsFromMasks(0b0u, 0u, 1, 2),
-            (std::vector<bool>{false, true}));
+  EXPECT_EQ(flagsFromMasks(0b0u, 0u, 1, 2), (std::vector<bool>{false, true}));
 }
 
 TEST(CheaterSimContactEstimator,
      withoutContactDetectionEveryContactPointIsTouching) {
-  EXPECT_EQ(CheaterSimContactEstimator::flagsFromMasks(0u, 0u, 0, 2),
-            (std::vector<bool>{true, true}));
-  EXPECT_TRUE(CheaterSimContactEstimator::flagsFromMasks(0u, 0u, 0, 0).empty());
+  EXPECT_EQ(flagsFromMasks(0u, 0u, 0, 2), (std::vector<bool>{true, true}));
+  EXPECT_TRUE(flagsFromMasks(0u, 0u, 0, 0).empty());
 }
+
+}  // namespace

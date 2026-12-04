@@ -50,7 +50,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
 
-#include "robot_ipc/Delivery.h"
 #include "robot_ipc/KeyExprs.h"
 #include "robot_ipc/NetworkConfig.h"
 #include "robot_ipc/NodeEndpoint.h"
@@ -410,21 +409,6 @@ TEST(NetworkConfigTest, HostKinds) {
   EXPECT_FALSE(isLoopbackHost("127.example.com"));
 }
 
-TEST(DeliveryTest, NamesRoundTripAndUnknownNamesListTheValidOnes) {
-  for (const Delivery delivery : {Delivery::kLatest, Delivery::kAll}) {
-    const absl::StatusOr<Delivery> parsed =
-        parseDelivery(deliveryName(delivery));
-    ASSERT_TRUE(parsed.ok()) << parsed.status();
-    EXPECT_EQ(*parsed, delivery);
-  }
-  const absl::StatusOr<Delivery> unknown = parseDelivery("newest");
-  EXPECT_EQ(unknown.status().code(), absl::StatusCode::kInvalidArgument);
-  EXPECT_TRUE(absl::StrContains(unknown.status().message(), "latest"))
-      << unknown.status();
-  EXPECT_TRUE(absl::StrContains(unknown.status().message(), "all"))
-      << unknown.status();
-}
-
 TEST(QosProfileTest, NamesRoundTripAndEachProfileHasItsCongestionControl) {
   for (const QosProfile profile : kAllQosProfiles) {
     const absl::StatusOr<QosProfile> parsed =
@@ -565,16 +549,6 @@ TEST(KeyExprsTest, TheDomainTagAndProfileKeepTopicsApart) {
             "robot_ipc/3/tag_lab.robot-2/reliable_latest/mpc/policy");
   EXPECT_EQ(dataKeyExpr(network, "unlisted"),
             "robot_ipc/3/tag_lab.robot-2/reliable_events/unlisted");
-  EXPECT_EQ(allTopicsKeyExpr(network), "robot_ipc/3/tag_lab.robot-2/*/**");
-  EXPECT_EQ(
-      parseDataKeyExpr(network, dataKeyExpr(network, "mpc/policy")),
-      (DataKey{.profile = QosProfile::kReliableLatest, .topic = "mpc/policy"}));
-  EXPECT_EQ(parseDataKeyExpr(network, "robot_ipc/3/tag_/latest/a"),
-            std::nullopt)
-      << "another tag";
-  EXPECT_EQ(parseDataKeyExpr(network, "robot_ipc/3/tag_lab.robot-2/fast/a"),
-            std::nullopt)
-      << "no profile";
   network.domainTag.clear();
   EXPECT_EQ(dataKeyExpr(network, "mpc/policy"),
             "robot_ipc/3/tag_/reliable_latest/mpc/policy");

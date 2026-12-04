@@ -76,10 +76,6 @@ inline constexpr int kTimeSharingPriority = 0;
  */
 absl::Status setCurrentThreadRealtime(int priority);
 
-/// Returns the calling thread to the default time-sharing scheduler
-/// (SCHED_OTHER), e.g. once a realtime loop ends.
-absl::Status setCurrentThreadNonRealtime();
-
 /**
  * Locks every page the process has mapped, and every page it maps from now on,
  * into RAM (mlockall with MCL_CURRENT and MCL_FUTURE), so that the realtime

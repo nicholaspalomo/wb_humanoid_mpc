@@ -43,10 +43,10 @@ cc_test(
     deps = [
         "//robot_runtime/robot_core",
         ":robot_model",
-        "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
         "@googletest//:gtest_main",
     ],
 )

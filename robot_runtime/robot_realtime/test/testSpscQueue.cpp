@@ -27,7 +27,6 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
-#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -54,7 +53,6 @@ TEST(SpscQueueTest, startsEmptyWithTheRequestedCapacity) {
   SpscQueue<int> queue(/*capacity=*/4);
   EXPECT_TRUE(queue.empty());
   EXPECT_EQ(queue.capacity(), 4u);
-  EXPECT_EQ(queue.sizeApprox(), 0u);
   EXPECT_EQ(queue.droppedCount(), 0u);
 
   int value = 7;
@@ -67,7 +65,6 @@ TEST(SpscQueueTest, popsInPushOrder) {
   for (int value = 0; value < 4; ++value) {
     ASSERT_TRUE(queue.tryPush(value));
   }
-  EXPECT_EQ(queue.sizeApprox(), 4u);
   for (int expected = 0; expected < 4; ++expected) {
     int value = -1;
     ASSERT_TRUE(queue.tryPop(value));
@@ -84,7 +81,6 @@ TEST(SpscQueueTest, aFullQueueRejectsAndCountsEveryFurtherPush) {
   }
   EXPECT_EQ(accepted, 8);
   EXPECT_EQ(queue.droppedCount(), 12u);
-  EXPECT_EQ(queue.sizeApprox(), 8u);
 
   // The values that fit are intact and in order; the rejected ones never
   // entered.
@@ -299,50 +295,6 @@ TEST(SpscQueueStressTest,
   EXPECT_EQ(queue->droppedCount(), result.producerFailures);
   EXPECT_EQ(result.outOfOrder, 0u);
   EXPECT_EQ(result.torn, 0u);
-}
-
-// A queue that never holds more than one value - the producer pushes the next
-// one only once the consumer has taken the last - watched by a third thread:
-// sizeApprox() must never report a size the queue did not hold. Loading the
-// write index before the read index, as it once did, reported a full queue
-// whenever a push and a pop fell between the loads.
-TEST(SpscQueueStressTest, sizeApproxNeverReportsASizeTheQueueDidNotHold) {
-  constexpr uint64_t kMessages = 100'000;
-  auto queue = std::make_unique<SpscQueue<uint64_t>>(/*capacity=*/64);
-  std::atomic<uint64_t> consumed{0};
-  std::thread producer([&queue, &consumed]() {
-    for (uint64_t value = 0; value < kMessages; ++value) {
-      while (consumed.load(std::memory_order_acquire) != value) {
-        std::this_thread::yield();
-      }
-      queue->tryPush(value);
-    }
-  });
-  std::thread consumer([&queue, &consumed]() {
-    uint64_t value = 0;
-    while (consumed.load(std::memory_order_relaxed) < kMessages) {
-      if (queue->tryPop(value)) {
-        // Only this thread writes the counter.
-        consumed.store(consumed.load(std::memory_order_relaxed) + 1,
-                       std::memory_order_release);
-      } else {
-        std::this_thread::yield();
-      }
-    }
-  });
-
-  size_t largest = 0;
-  uint64_t observations = 0;
-  while (consumed.load(std::memory_order_acquire) < kMessages) {
-    largest = std::max(largest, queue->sizeApprox());
-    ++observations;
-  }
-  producer.join();
-  consumer.join();
-  EXPECT_LE(largest, 1u) << "over " << observations << " observations";
-  EXPECT_GT(observations, 0u);
-  EXPECT_EQ(queue->sizeApprox(), 0u);
-  EXPECT_EQ(queue->droppedCount(), 0u);
 }
 
 }  // namespace

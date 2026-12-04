@@ -137,7 +137,6 @@ TEST(ContactKinematicsTest,
               .posContactRtLinkEwrtLink = vector3_t(0.0, 0.5, 0.0)}},
           {"spin"});
   ASSERT_TRUE(kinematics.ok()) << kinematics.status();
-  EXPECT_EQ((*kinematics)->contactLinkName(0), "tip");
   const scalar_t theta = 0.7;
   const scalar_t rate = -1.3;
   (*kinematics)

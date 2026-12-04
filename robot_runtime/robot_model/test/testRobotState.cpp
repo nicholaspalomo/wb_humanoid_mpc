@@ -133,7 +133,7 @@ TEST_F(RobotStateTest, TheCheckedAndTheUncheckedReadsOfAJointAgree) {
     EXPECT_EQ(state.getJointPosition(joint),
               state.getCheckedJointPosition(joint));
     EXPECT_EQ(state.getJointVelocity(joint),
-              state.getCheckedJointVelocity(joint));
+              -0.2 * static_cast<scalar_t>(joint + 1));
   }
 }
 
@@ -145,7 +145,7 @@ TEST_F(RobotStateTest, CopyingAStateIntoAnotherCopiesEveryJointAndFlag) {
   RobotState target(description_, /*contactSize=*/2);
   target = source;
   EXPECT_EQ(target.getJointPosition(2), 0.75);
-  EXPECT_FALSE(target.getContactFlag(1));
+  EXPECT_EQ(target.getContactFlags(), (std::vector<bool>{true, false}));
   EXPECT_EQ(target.getTime(), 3.5);
 
   RobotState moved(std::move(source));
@@ -210,10 +210,6 @@ TEST_F(RobotStateDeathTest,
   RobotState state(description_, /*contactSize=*/2);
   EXPECT_DEATH(state.getCheckedJointPosition(/*jointId=*/7),
                "RobotState: no joint 7");
-  EXPECT_DEATH(state.getCheckedJointVelocity(/*jointId=*/7),
-               "RobotState: no joint 7");
-  EXPECT_DEATH(state.getContactFlag(/*index=*/2),
-               "RobotState: no contact point 2");
   EXPECT_DEATH(state.setContactFlag(/*index=*/2, /*contactFlag=*/true),
                "RobotState: no contact point 2");
 }

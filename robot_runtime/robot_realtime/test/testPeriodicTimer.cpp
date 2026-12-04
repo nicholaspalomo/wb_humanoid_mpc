@@ -115,8 +115,8 @@ TEST(AdvanceDeadlineTest,
 TEST(PeriodicTimerTest, neverWakesBeforeItsDeadlineAndKeepsDeadlinesOnTheGrid) {
   const nanoseconds period = milliseconds(1);
   PeriodicTimer timer(period, OverrunPolicy::kSkipMissedPeriods);
-  timer.start();
-  const nanoseconds firstDeadline = timer.nextDeadline();
+  const nanoseconds firstDeadline = monotonicNow() + period;
+  timer.startAt(firstDeadline);
 
   nanoseconds expectedDeadline = firstDeadline;
   for (int cycle = 0; cycle < 50; ++cycle) {
@@ -144,8 +144,8 @@ TEST(PeriodicTimerTest,
   constexpr int kCycles = 100;
   PeriodicTimer timer(period, OverrunPolicy::kCatchUp);
   const nanoseconds begin = monotonicNow();
-  timer.start();
-  const nanoseconds firstDeadline = timer.nextDeadline();
+  const nanoseconds firstDeadline = begin + period;
+  timer.startAt(firstDeadline);
 
   TimerWakeup last;
   std::vector<nanoseconds> lateness;
@@ -180,16 +180,13 @@ TEST(PeriodicTimerTest,
   EXPECT_EQ(late.deadline, onTime.deadline + period);
   EXPECT_GE(late.lateness, 2 * period + period / 2);
   EXPECT_GE(late.missedPeriods, 2);
-  EXPECT_EQ(timer.totalMissedPeriods(), late.missedPeriods);
+
   // The next deadline is the first of the grid after the late wake-up, so the
   // loop sleeps again instead of running the missed cycles back to back.
-  EXPECT_EQ(timer.nextDeadline(),
-            late.deadline + (late.missedPeriods + 1) * period);
-  EXPECT_GT(timer.nextDeadline(), wokeAt);
-  EXPECT_LE(timer.nextDeadline() - period, wokeAt);
-
   const TimerWakeup next = timer.waitForNextPeriod();
   EXPECT_EQ(next.deadline, late.deadline + (late.missedPeriods + 1) * period);
+  EXPECT_GT(next.deadline, wokeAt);
+  EXPECT_LE(next.deadline - period, wokeAt);
   EXPECT_GE(next.lateness, nanoseconds(0));
 }
 
@@ -209,7 +206,6 @@ TEST(PeriodicTimerTest, catchingUpAfterAnOverrunRunsTheMissedCyclesBackToBack) {
     EXPECT_GT(wakeup.lateness, nanoseconds(0));
     EXPECT_EQ(wakeup.missedPeriods, 0);
   }
-  EXPECT_EQ(timer.totalMissedPeriods(), 0);
 }
 
 TEST(PeriodicTimerTest, startAtSetsTheFirstDeadline) {
@@ -219,7 +215,8 @@ TEST(PeriodicTimerTest, startAtSetsTheFirstDeadline) {
   const TimerWakeup wakeup = timer.waitForNextPeriod();
   EXPECT_EQ(wakeup.deadline, firstDeadline);
   EXPECT_GE(monotonicNow(), firstDeadline);
-  EXPECT_EQ(timer.nextDeadline(),
+  const TimerWakeup next = timer.waitForNextPeriod();
+  EXPECT_EQ(next.deadline,
             firstDeadline + (wakeup.missedPeriods + 1) * milliseconds(1));
 }
 
@@ -229,18 +226,22 @@ TEST(PeriodicTimerTest, waitingWithoutStartStartsTheSchedule) {
   const nanoseconds before = monotonicNow();
   const TimerWakeup wakeup = timer.waitForNextPeriod();
   EXPECT_GE(wakeup.deadline, before + period);
-  EXPECT_EQ(timer.nextDeadline(), wakeup.deadline + period);
+  const TimerWakeup next = timer.waitForNextPeriod();
+  EXPECT_EQ(next.deadline, wakeup.deadline + period);
 }
 
-TEST(PeriodicTimerTest, restartingClearsTheMissedPeriods) {
+TEST(PeriodicTimerTest, restartingDropsTheOldScheduleAndItsMissedDeadlines) {
   const nanoseconds period = milliseconds(1);
-  PeriodicTimer timer(period, OverrunPolicy::kSkipMissedPeriods);
+  PeriodicTimer timer(period, OverrunPolicy::kCatchUp);
   timer.start();
   std::this_thread::sleep_for(milliseconds(5));
-  timer.waitForNextPeriod();
-  ASSERT_GT(timer.totalMissedPeriods(), 0);
+  // The old schedule has several deadlines in the past; the new one starts one
+  // period after the restart and serves none of them.
+  const nanoseconds restart = monotonicNow();
   timer.start();
-  EXPECT_EQ(timer.totalMissedPeriods(), 0);
+  const TimerWakeup wakeup = timer.waitForNextPeriod();
+  EXPECT_GE(wakeup.deadline, restart + period);
+  EXPECT_EQ(wakeup.missedPeriods, 0);
 }
 
 TEST(PeriodicTimerTest, sleepUntilAPastDeadlineReturnsAtOnce) {

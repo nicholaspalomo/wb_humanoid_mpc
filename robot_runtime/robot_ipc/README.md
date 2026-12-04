@@ -143,8 +143,8 @@ bus->publish("mpc/policy", policy).IgnoreError();  // ResourceExhausted when the
 | `QosProfile.h` | `QosProfile::kLatest`, `kReliableLatest`, `kReliableEvents`, `qosProfileName()`, `parseQosProfile()`, `qosPolicy()` |
 | `NetworkConfig.h` | `NetworkConfig{nodes, domainId, domainTag, topics, defaultQosProfile, transport}`, `TopicQos`, `TransportOptions`, `loadNetworkConfig()`, `parseNetworkConfig()`, `validateNetworkConfig()`, `validateTopicName()`, `formatNetworkConfig()`, `localhostNetworkConfig()` |
 | `SessionConfig.h` | `tcpPortRange()`, `interfaceAddressFor()`, `connectEndpoints()`, `isTcpPortFree()`, `zenohSessionConfig()` |
-| `KeyExprs.h` | `dataKeyExpr()`, `parseDataKeyExpr()`, `endpointTokenKeyExpr()`, `parseEndpointTokenKeyExpr()`, `EndpointToken`, `EndpointRole` |
-| `Delivery.h` | `Delivery::kLatest`, `Delivery::kAll`, `deliveryName()`, `parseDelivery()` |
+| `KeyExprs.h` | `dataKeyExpr()`, `endpointTokenKeyExpr()`, `parseEndpointTokenKeyExpr()`, `EndpointToken`, `EndpointRole` |
+| `Delivery.h` | `Delivery::kLatest`, `Delivery::kAll` |
 | `BusOptions.h` | `BusOptions`: node name, network, poll period, publish queue, drain size, subscription queue depths |
 | `TopicStatistics.h` | `TopicStatistics` (below) |
 | `WireProtocol.h` | `kWireProtocolVersion`, `EnvelopeHeader`, `encodeEnvelope()`, `decodeEnvelope()`, `envelopeProtocolVersion()` |

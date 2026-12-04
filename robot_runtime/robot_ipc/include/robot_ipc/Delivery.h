@@ -29,13 +29,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
-#include "absl/status/statusor.h"
-#include "absl/strings/string_view.h"
-
 namespace robot::ipc {
 
+// LINT.IfChange(delivery_names)
 /** What a subscription is handed of a topic each time the bus's IO thread
- * drains its socket. */
+ * drains its socket. The Python bus has the same deliveries. */
 enum class Delivery {
   /**
    * Only the newest message of the topic; the older ones of the same drain are
@@ -47,13 +45,6 @@ enum class Delivery {
      and for plots. */
   kAll,
 };
-
-/** The name of a delivery, as configurations and the Python bus write it:
- * "latest" or "all". */
-absl::string_view deliveryName(Delivery delivery);
-
-/** The delivery of that name; an unknown name is an InvalidArgument error that
- * lists the valid ones. */
-absl::StatusOr<Delivery> parseDelivery(absl::string_view name);
+// LINT.ThenChange(//robot_runtime/robot_ipc/python/robot_ipc/bus.py:delivery_names)
 
 }  // namespace robot::ipc

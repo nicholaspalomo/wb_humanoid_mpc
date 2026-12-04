@@ -36,11 +36,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/string_view.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
@@ -51,6 +51,12 @@ namespace robot::model {
 namespace {
 
 using ::testing::HasSubstr;
+
+// The line absl::StrCat(RobotDescription) writes for joint `name`, so that a
+// test reads the joint's index and limits through the description's output.
+std::string jointLine(absl::string_view name, const JointDescription& joint) {
+  return absl::StrCat("{", name, ": ", joint, " }");
+}
 
 class RobotDescriptionTest : public ::testing::Test {
  protected:
@@ -198,19 +204,18 @@ TEST_F(RobotDescriptionTest,
   ASSERT_TRUE(robotDesc.ok()) << robotDesc.status();
   ASSERT_EQ(robotDesc->getNumJoints(), 2u);
   EXPECT_EQ(robotDesc->getJointNames().front(), "a_wheel_joint");
-  const JointDescription* absl_nullable wheel =
-      robotDesc->findJointDescription("a_wheel_joint");
-  ASSERT_NE(wheel, nullptr);
-  EXPECT_EQ(wheel->id, 0u);
-  EXPECT_EQ(wheel->min_angle, std::numeric_limits<scalar_t>::lowest());
-  EXPECT_EQ(wheel->max_angle, std::numeric_limits<scalar_t>::max());
-  EXPECT_EQ(wheel->max_joint_velocity, 30.0);
-  EXPECT_EQ(wheel->max_effort, 40.0);
-  const JointDescription* absl_nullable knee =
-      robotDesc->findJointDescription("knee_joint");
-  ASSERT_NE(knee, nullptr);
-  EXPECT_EQ(knee->min_angle, -1.0);
-  EXPECT_EQ(knee->max_angle, 1.0);
+  const std::string output = absl::StrCat(*robotDesc);
+  // The continuous wheel keeps the unbounded default angles.
+  EXPECT_THAT(output,
+              HasSubstr(jointLine(
+                  "a_wheel_joint",
+                  {.id = 0, .max_joint_velocity = 30.0, .max_effort = 40.0})));
+  EXPECT_THAT(output,
+              HasSubstr(jointLine("knee_joint", {.id = 1,
+                                                 .min_angle = -1.0,
+                                                 .max_angle = 1.0,
+                                                 .max_joint_velocity = 15.0,
+                                                 .max_effort = 80.0})));
 }
 
 TEST_F(RobotDescriptionTest, GetURDFName) {
@@ -228,26 +233,21 @@ TEST_F(RobotDescriptionTest, ContainsJoint) {
   EXPECT_FALSE(robotDesc.containsJoint("nonexistent_joint"));
 }
 
-TEST_F(RobotDescriptionTest, FindJointDescription) {
-  const RobotDescription robotDesc = description();
+TEST_F(RobotDescriptionTest, ReadsTheJointLimitsOfTheUrdf) {
+  const std::string output = absl::StrCat(description());
 
-  const JointDescription* absl_nullable shoulderDesc =
-      robotDesc.findJointDescription("shoulder_joint");
-  ASSERT_NE(shoulderDesc, nullptr);
-  EXPECT_EQ(shoulderDesc->min_angle, -1.57);
-  EXPECT_EQ(shoulderDesc->max_angle, 1.57);
-  EXPECT_EQ(shoulderDesc->max_effort, 100.0);
-  EXPECT_EQ(shoulderDesc->max_joint_velocity, 2.0);
-
-  const JointDescription* absl_nullable elbowDesc =
-      robotDesc.findJointDescription("elbow_joint");
-  ASSERT_NE(elbowDesc, nullptr);
-  EXPECT_EQ(elbowDesc->min_angle, -2.0);
-  EXPECT_EQ(elbowDesc->max_angle, 2.0);
-  EXPECT_EQ(elbowDesc->max_effort, 80.0);
-  EXPECT_EQ(elbowDesc->max_joint_velocity, 1.5);
-
-  EXPECT_EQ(robotDesc.findJointDescription("nonexistent_joint"), nullptr);
+  EXPECT_THAT(output,
+              HasSubstr(jointLine("shoulder_joint", {.id = 1,
+                                                     .min_angle = -1.57,
+                                                     .max_angle = 1.57,
+                                                     .max_joint_velocity = 2.0,
+                                                     .max_effort = 100.0})));
+  EXPECT_THAT(output,
+              HasSubstr(jointLine("elbow_joint", {.id = 0,
+                                                  .min_angle = -2.0,
+                                                  .max_angle = 2.0,
+                                                  .max_joint_velocity = 1.5,
+                                                  .max_effort = 80.0})));
 }
 
 TEST_F(RobotDescriptionTest, JointsAreNumberedInTheOrderOfTheirNames) {
@@ -260,12 +260,12 @@ TEST_F(RobotDescriptionTest, JointsAreNumberedInTheOrderOfTheirNames) {
   EXPECT_EQ(robotDesc.getJointNames(),
             (std::vector<std::string>{"elbow_joint", "shoulder_joint",
                                       "wrist_joint"}));
+  const std::string output = absl::StrCat(robotDesc);
   for (joint_index_t index = 0; index < robotDesc.getNumJoints(); ++index) {
     EXPECT_EQ(robotDesc.getJointName(index), robotDesc.getJointNames()[index]);
-    const JointDescription* absl_nullable joint =
-        robotDesc.findJointDescription(robotDesc.getJointName(index));
-    ASSERT_NE(joint, nullptr);
-    EXPECT_EQ(joint->id, index);
+    EXPECT_THAT(output, HasSubstr(absl::StrCat(
+                            "{", robotDesc.getJointName(index),
+                            ": JointDescription { id: ", index, ",")));
   }
 }
 

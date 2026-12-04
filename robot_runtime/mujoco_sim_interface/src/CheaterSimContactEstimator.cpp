@@ -54,17 +54,6 @@ CheaterSimContactEstimator::CheaterSimContactEstimator(
   }
 }
 
-std::vector<bool> CheaterSimContactEstimator::flagsFromMasks(
-    uint32_t groundTruthMask,
-    uint32_t unresolvedMask,
-    size_t numDetectedContacts,
-    size_t numContactPoints) {
-  std::vector<bool> flags;
-  writeFlagsFromMasks(groundTruthMask, unresolvedMask, numDetectedContacts,
-                      numContactPoints, flags);
-  return flags;
-}
-
 void CheaterSimContactEstimator::writeFlagsFromMasks(uint32_t groundTruthMask,
                                                      uint32_t unresolvedMask,
                                                      size_t numDetectedContacts,

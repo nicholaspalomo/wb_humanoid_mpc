@@ -244,17 +244,10 @@ TEST(KalmanBaseEstimatorTest, TheHeightIsObservedThroughTheContactHeight) {
   }
   EXPECT_NEAR(estimator->posBaseRtWorldEwrtWorld().z(),
               walkingSample(1000 * kDt).posBaseRtWorldEwrtWorld.z(), 2.0e-3);
-  const absl::StatusOr<vector3_t> estPosLfootRtWorldEwrtWorld =
-      estimator->posContactRtWorldEwrtWorld(0);
-  ASSERT_TRUE(estPosLfootRtWorldEwrtWorld.ok())
-      << estPosLfootRtWorldEwrtWorld.status();
-  EXPECT_NEAR(estPosLfootRtWorldEwrtWorld->z(),
-              walkingSample(1000 * kDt).posFeetRtWorldEwrtWorld[0].z(), 2.0e-3);
-  // The allocation-free copy is the filter's state.
   ASSERT_EQ(estimator->estPosContactsRtWorldEwrtWorld().size(),
             test_support::kNumFeet);
-  EXPECT_EQ(estimator->estPosContactsRtWorldEwrtWorld()[0],
-            *estPosLfootRtWorldEwrtWorld);
+  EXPECT_NEAR(estimator->estPosContactsRtWorldEwrtWorld()[0].z(),
+              walkingSample(1000 * kDt).posFeetRtWorldEwrtWorld[0].z(), 2.0e-3);
 }
 
 /** What one exact-sensor run over the walk ends with. */

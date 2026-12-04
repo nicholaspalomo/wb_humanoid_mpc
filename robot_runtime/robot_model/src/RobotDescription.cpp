@@ -39,7 +39,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/container/flat_hash_map.h"
 #include "absl/log/absl_check.h"
 #include "absl/status/status.h"
@@ -155,12 +154,6 @@ RobotDescription::RobotDescription(std::string urdfPath,
 
 bool RobotDescription::containsJoint(absl::string_view jointName) const {
   return joint_index_by_name_.contains(jointName);
-}
-
-const JointDescription* absl_nullable RobotDescription::findJointDescription(
-    absl::string_view jointName) const {
-  const std::optional<joint_index_t> index = findJointIndex(jointName);
-  return index.has_value() ? &joints_[*index] : nullptr;
 }
 
 std::optional<joint_index_t> RobotDescription::findJointIndex(

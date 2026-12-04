@@ -231,10 +231,6 @@ class IDMapBase {
   const_iterator end() const {
     return const_iterator(this, map_elements_.size());
   }
-  const_iterator cbegin() const { return const_iterator(this, /*it=*/0); }
-  const_iterator cend() const {
-    return const_iterator(this, map_elements_.size());
-  }
 
  protected:
   /** The fewest and the most ids a map may have (RobotDescription::kMinJoints

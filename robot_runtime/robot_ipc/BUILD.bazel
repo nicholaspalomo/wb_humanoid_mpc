@@ -84,7 +84,6 @@ cc_library(
     srcs = [
         "LocalhostNetworkText.h",
         "src/Bus.cpp",
-        "src/Delivery.cpp",
         "src/KeyExprs.cpp",
         "src/NetworkConfig.cpp",
         "src/QosProfile.cpp",

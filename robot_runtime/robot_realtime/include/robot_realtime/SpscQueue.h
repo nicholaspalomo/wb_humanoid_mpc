@@ -71,7 +71,7 @@ inline constexpr size_t kCacheLineSize = 128;
  *
  * Producer:  tryPush(), tryPushInPlace().
  * Consumer:  tryPop(), tryPopInPlace(), empty().
- * Any thread: capacity(), sizeApprox(), droppedCount().
+ * Any thread: capacity(), droppedCount().
  */
 template <typename T>
 class SpscQueue {
@@ -173,32 +173,6 @@ class SpscQueue {
   /// The number of values the queue holds when full.
   size_t capacity() const { return slots_.size() - 1; }
 
-  /**
-   * The number of values the queue held at one instant during the call,
-   * possibly out of date by the time it returns.
-   *
-   * The two indices are read as a pair the queue actually held: the read index,
-   * then the write index, then the read index again, until it has not moved in
-   * between (on the consumer thread it never does). Reading them one after the
-   * other without that check can produce a size no state of the queue ever had:
-   * an empty queue that the producer and the consumer each step once between
-   * the two loads reads as full. Should the consumer pop between every pair of
-   * loads kSizeSnapshotAttempts times in a row, the last read index loaded
-   * before the write index is used. Never more than capacity(); it does not
-   * block, and it writes nothing either side reads.
-   */
-  size_t sizeApprox() const {
-    size_t readIndex = readIndex_.load(std::memory_order_acquire);
-    for (int attempt = 1;; ++attempt) {
-      const size_t writeIndex = writeIndex_.load(std::memory_order_acquire);
-      const size_t readIndexAfter = readIndex_.load(std::memory_order_acquire);
-      if (readIndexAfter == readIndex || attempt == kSizeSnapshotAttempts) {
-        return distance(readIndex, writeIndex);
-      }
-      readIndex = readIndexAfter;
-    }
-  }
-
   /// The number of pushes that failed because the queue was full, since
   /// construction.
   uint64_t droppedCount() const {
@@ -211,23 +185,12 @@ class SpscQueue {
   static_assert(std::atomic<uint64_t>::is_always_lock_free,
                 "the drop counter must be a lock-free atomic");
 
-  // How often sizeApprox() reads the indices again while the consumer keeps
-  // moving the read index.
-  static constexpr int kSizeSnapshotAttempts = 16;
-
   // One slot more than the capacity, so that a full queue (write index just
   // behind the read index) and an empty one (equal indices) are told apart
   // without a shared counter.
   size_t advance(size_t index) const {
     const size_t next = index + 1;
     return next == slots_.size() ? 0 : next;
-  }
-
-  // The values from `readIndex` up to `writeIndex`, around the ring: at most
-  // capacity().
-  size_t distance(size_t readIndex, size_t writeIndex) const {
-    return writeIndex >= readIndex ? writeIndex - readIndex
-                                   : writeIndex + slots_.size() - readIndex;
   }
 
   // Read-only after construction.
