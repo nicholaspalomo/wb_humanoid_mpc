@@ -522,19 +522,22 @@ TEST_F(TwistConstraintTest, HeightOffsetEntersThroughTheConstantTerm) {
 
 // ==================== Non-flat ground ====================
 
-TEST_F(TwistConstraintTest, GroundPlaneNormalIsRespected) {
+TEST_F(TwistConstraintTest, ThePatchNormalIsRespected) {
   EndEffectorKinematicsTwistConstraint constraint(
       kinematics_, /*numConstraints=*/6, makeFootConfig());
   constraint.setConstrainYawRateAboutNormal(true);
   const vector3_t normalSurfaceEwrtWorld =
       vector3_t(0.2, 0.0, 1.0).normalized();
-  constraint.setNormalTerrainEwrtWorld(normalSurfaceEwrtWorld);
-  EXPECT_TRUE(constraint.getNormalTerrainEwrtWorld().isApprox(
-      normalSurfaceEwrtWorld, kTol));
-
-  // A foot aligned with the slope and at rest satisfies the orientation rows.
+  // The patch of a slope: p_R_w carries its normal onto the patch's z axis.
   const vector3_t axis = vector3_t::UnitZ().cross(normalSurfaceEwrtWorld);
   const scalar_t angle = std::asin(axis.norm());
+  const matrix3_t rotmatWorldRtSurface =
+      rotationFromRotationVector(axis.normalized() * angle).transpose();
+  ASSERT_TRUE(rotmatWorldRtSurface.row(2).transpose().isApprox(
+      normalSurfaceEwrtWorld, kTol));
+  constraint.setRotmatWorldRtSurface(rotmatWorldRtSurface);
+
+  // A foot aligned with the slope and at rest satisfies the orientation rows.
   const vector_t alignedState =
       makeState(vector3_t::Zero(), axis.normalized() * angle);
   const vector_t value = constraint.getValue(

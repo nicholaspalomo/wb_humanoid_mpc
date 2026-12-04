@@ -121,11 +121,6 @@ HlipModel::State HlipModel::applyStepTransition(
   return State(state(0) - errPosFootRtWorldEwrtLocal, state(1));
 }
 
-HlipModel::State HlipModel::applyStepToStep(
-    const State& state, scalar_t errPosFootRtWorldEwrtLocal) const {
-  return stepToStepA_ * state + stepToStepB_ * errPosFootRtWorldEwrtLocal;
-}
-
 HlipModel::State HlipModel::periodOneOrbit(
     scalar_t errPosFootRtWorldEwrtLocal) const {
   // x = A x + B u, which is regular because A has no unit eigenvalue for a

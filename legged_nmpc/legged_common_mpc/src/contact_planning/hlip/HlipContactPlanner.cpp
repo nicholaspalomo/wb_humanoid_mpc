@@ -1026,14 +1026,6 @@ absl::StatusOr<scalar_t> HlipContactPlanner::startUpLateralStep(
   return startUpLateralStepOf(config, model);
 }
 
-absl::StatusOr<std::vector<scalar_t>>
-HlipContactPlanner::computeStartUpNormPosLfootRtRfootEwrtHeadingYTraj(
-    const ContactPlanningConfig& config, int numSteps) {
-  ASSIGN_OR_RETURN(const HlipModel model, makeModel(config));
-  return rollOutStartUpNormPosLfootRtRfootEwrtHeadingYTraj(config, model,
-                                                           numSteps);
-}
-
 absl::StatusOr<std::string> HlipContactPlanner::formulationSummary(
     const ContactPlanningConfig& config) {
   RETURN_IF_ERROR(checkTwoContactCount(/*component=*/"HlipContactPlanner",

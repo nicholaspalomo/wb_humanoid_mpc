@@ -68,6 +68,19 @@ ContactArray<scalar_t> scalesOf(std::initializer_list<scalar_t> values) {
   return scales;
 }
 
+/** The scales of the gate's last update (all ones before the first), one per
+ * contact, as apply() scales a wrench. */
+ContactArray<scalar_t> appliedScales(const ContactWrenchGate& gate) {
+  ContactArray<vector6_t> wrenchContactsEwrtWorld(gate.numContacts(),
+                                                  vector6_t::Ones());
+  gate.apply(wrenchContactsEwrtWorld);
+  ContactArray<scalar_t> scales(gate.numContacts());
+  for (size_t i = 0; i < gate.numContacts(); ++i) {
+    scales[i] = wrenchContactsEwrtWorld[i](0);
+  }
+  return scales;
+}
+
 /** The measured contact of a biped's left and right foot. */
 ContactMask feet(bool left, bool right) {
   ContactMask mask(/*numContacts=*/2);
@@ -82,7 +95,8 @@ ContactMask feet(bool left, bool right) {
 // cycle it is not.
 TEST(ContactWrenchGate, defaultConfigurationIsTheInstantaneousGate) {
   ContactWrenchGate gate(/*numContacts=*/2);
-  EXPECT_EQ(gate.getScales(), scalesOf({1.0, 1.0}));  // before the first update
+  EXPECT_EQ(appliedScales(gate),
+            scalesOf({1.0, 1.0}));  // before the first update
   EXPECT_EQ(gate.update(/*time=*/0.0, feet(/*left=*/true, /*right=*/true)),
             scalesOf({1.0, 1.0}));
   EXPECT_EQ(gate.update(/*time=*/0.002, feet(/*left=*/true, /*right=*/false)),
@@ -122,7 +136,7 @@ TEST(ContactWrenchGate, debounceWithholdsTheWrenchUntilContactPersisted) {
       gate.update(/*time=*/1.044, feet(/*left=*/true, /*right=*/true))[0], 1.0,
       1.0e-12);
   // The other foot, in contact throughout, is unaffected.
-  EXPECT_NEAR(gate.getScales()[1], 1.0, 1.0e-12);
+  EXPECT_NEAR(appliedScales(gate)[1], 1.0, 1.0e-12);
 }
 
 TEST(ContactWrenchGate, rampRisesLinearlyAfterTheDebounce) {
@@ -131,7 +145,7 @@ TEST(ContactWrenchGate, rampRisesLinearlyAfterTheDebounce) {
       ContactWrenchGate::Create({.debounceTime = 0.01, .rampTime = 0.04},
                                 /*numContacts=*/2));
   gate.update(/*time=*/2.00, feet(/*left=*/true, /*right=*/false));
-  EXPECT_NEAR(gate.getScales()[0], 0.0, 1.0e-12);
+  EXPECT_NEAR(appliedScales(gate)[0], 0.0, 1.0e-12);
   EXPECT_NEAR(
       gate.update(/*time=*/2.01, feet(/*left=*/true, /*right=*/false))[0], 0.0,
       1.0e-12);  // debounce over, ramp starts
@@ -166,9 +180,9 @@ TEST(ContactWrenchGate, resetAndTimeRewindRestartTheOnset) {
                                 /*numContacts=*/2));
   gate.update(/*time=*/5.0, feet(/*left=*/true, /*right=*/true));
   gate.update(/*time=*/5.1, feet(/*left=*/true, /*right=*/true));
-  EXPECT_NEAR(gate.getScales()[0], 1.0, 1.0e-12);
+  EXPECT_NEAR(appliedScales(gate)[0], 1.0, 1.0e-12);
   gate.reset();
-  EXPECT_EQ(gate.getScales(), scalesOf({1.0, 1.0}));
+  EXPECT_EQ(appliedScales(gate), scalesOf({1.0, 1.0}));
   EXPECT_NEAR(gate.update(/*time=*/5.2, feet(/*left=*/true, /*right=*/true))[0],
               0.0, 1.0e-12);
   EXPECT_NEAR(
@@ -252,7 +266,7 @@ TEST(ContactWrenchGate, createRefusesAnInvalidConfiguration) {
       ContactWrenchGate::Create(ContactWrenchGate::Config{},
                                 /*numContacts=*/2);
   ASSERT_TRUE(instantaneous.ok()) << instantaneous.status();
-  EXPECT_EQ(instantaneous->getScales(), scalesOf({1.0, 1.0}));
+  EXPECT_EQ(appliedScales(*instantaneous), scalesOf({1.0, 1.0}));
 }
 
 // A gate created from a configuration behaves as the default gate after
@@ -299,7 +313,7 @@ TEST(ContactWrenchGate, gatesEveryContactOfAFourContactSet) {
       ContactWrenchGate::Create({.debounceTime = 0.0, .rampTime = 0.1},
                                 /*numContacts=*/4));
   EXPECT_EQ(gate.numContacts(), 4);
-  EXPECT_EQ(gate.getScales(), scalesOf({1.0, 1.0, 1.0, 1.0}));
+  EXPECT_EQ(appliedScales(gate), scalesOf({1.0, 1.0, 1.0, 1.0}));
   // Contacts 0 and 3 in contact, 1 and 2 in the air (mode 0b1001).
   const ContactMask diagonal =
       ContactMask::fromModeNumber(/*modeNumber=*/0b1001, /*numContacts=*/4);

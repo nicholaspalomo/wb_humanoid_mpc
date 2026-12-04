@@ -243,23 +243,6 @@ const vector_t& RealtimeRigidBodyDynamics::freeBaseJointTorques(
       data_.M.bottomRows(numJoints) * generalizedAcceleration_;
   jointTorques_ += data_.nle.tail(numJoints);
   jointTorques_ -= generalizedContactForce_.tail(numJoints);
-
-  // The base acceleration in the MPC model's coordinates: v_B = R' dp_W, so
-  // ddp_W = R (dv_B + w_B x v_B).
-  const vector3_t linvelBaseRtWorldEwrtBase =
-      generalizedVelocity_.head<kPositionDim>();
-  const vector3_t angvelBaseRtWorldEwrtBase =
-      generalizedVelocity_.segment<kRotationTangentDim>(kPositionDim);
-  // The linear part of the base's spatial acceleration (Pinocchio's FreeFlyer
-  // dv).
-  const vector3_t spatialaccBaseRtWorldEwrtBase =
-      generalizedAcceleration_.head<kPositionDim>();
-  baseGeneralizedAcceleration_.head<kPositionDim>() =
-      rotmatBaseRtWorld() *
-      (spatialaccBaseRtWorldEwrtBase +
-       angvelBaseRtWorldEwrtBase.cross(linvelBaseRtWorldEwrtBase));
-  baseGeneralizedAcceleration_.tail<kRotationTangentDim>() =
-      generalizedAcceleration_.segment<kRotationTangentDim>(kPositionDim);
   return jointTorques_;
 }
 

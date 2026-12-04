@@ -238,7 +238,8 @@ TEST_F(TestPinocchioFrameConversions, backAndForthVector6D) {
   }
 }
 
-TEST_F(TestPinocchioFrameConversions, transformPointBackAndForth) {
+TEST_F(TestPinocchioFrameConversions,
+       transformPointLocalToWorldIsThePlacement) {
   for (int i = 0; i < 25; ++i) {
     const vector_t q = randomConfiguration();
 
@@ -246,15 +247,14 @@ TEST_F(TestPinocchioFrameConversions, transformPointBackAndForth) {
 
     for (const pinocchio::FrameIndex& contactIndex :
          getContactFrameIndices(pinocchioInterface_, mpcRobotModel_)) {
-      vector3_t testPoint = vector3_t::Random();
-      // transformPoint* applies the frame translation as well as its rotation,
-      // so the inverse of transformPointLocalToWorld is
-      // transformPointWorldToLocal, not rotateVectorWorldToLocal (which drops
-      // the translation and so cannot round-trip a point).
-      EXPECT_TRUE(testPoint.isApprox(transformPointLocalToWorld<scalar_t>(
-          transformPointWorldToLocal<scalar_t>(
-              testPoint, pinocchioInterface_.getData(), contactIndex),
-          pinocchioInterface_.getData(), contactIndex)));
+      const vector3_t testPoint = vector3_t::Random();
+      // transformPointLocalToWorld applies the frame translation as well as its
+      // rotation: the frame placement oMf acting on the point.
+      EXPECT_TRUE(
+          transformPointLocalToWorld<scalar_t>(
+              testPoint, pinocchioInterface_.getData(), contactIndex)
+              .isApprox(pinocchioInterface_.getData().oMf[contactIndex].act(
+                  testPoint)));
     }
   }
 }

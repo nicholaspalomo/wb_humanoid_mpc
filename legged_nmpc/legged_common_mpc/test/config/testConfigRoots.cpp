@@ -251,8 +251,14 @@ class CommandLimitsProbe final : public TargetTrajectoriesCalculatorBase {
     return TargetTrajectories();
   }
 
-  scalar_t cmdMaxLinvelBaseRtWorldEwrtHeadingX() const {
-    return cmdMaxLinvelBaseRtWorldEwrtHeadingX_;
+  /** The world base height of a pose command that asks for a height offset of
+   * `cmdErrPosBaseRtSurfaceEwrtWorldZ`, from the heading at the origin. */
+  scalar_t finalPosBaseRtWorldEwrtWorldZ(
+      scalar_t cmdErrPosBaseRtSurfaceEwrtWorldZ) const {
+    const vector4_t poseCommand(0.0, 0.0, cmdErrPosBaseRtSurfaceEwrtWorldZ,
+                                0.0);
+    return getFinalPoseeulerzyxBaseRtWorld(
+        poseCommand, vector6_t::Zero())(kPoseTargetZIndex);
   }
   scalar_t refRateYawBaseRtWorld() const { return refRateYawBaseRtWorld_; }
   const vector_t& targetJointState() const { return targetJointState_; }
@@ -349,8 +355,13 @@ TEST_P(ShippedRobotRootsTest, EveryFileLoadsAndBuildsEveryRoot) {
   ASSERT_TRUE(defaultJointState.ok()) << defaultJointState.status();
   CommandLimitsProbe calculator(*referenceSettings, *defaultJointState,
                                 *(*stack)->model, /*mpcHorizon=*/1.0);
-  EXPECT_EQ(calculator.cmdMaxLinvelBaseRtWorldEwrtHeadingX(),
-            referenceSettings->cmdMaxLinvelBaseRtWorldEwrtHeadingX);
+  // A pose command's height offset is clamped to the file's bound.
+  EXPECT_DOUBLE_EQ(
+      calculator.finalPosBaseRtWorldEwrtWorldZ(
+          referenceSettings->cmdMaxErrPosBaseRtSurfaceEwrtWorldZ + 1.0),
+      settings.posSurfaceRtWorldEwrtWorldZ +
+          referenceSettings->nomPosBaseRtSurfaceEwrtWorldZ +
+          referenceSettings->cmdMaxErrPosBaseRtSurfaceEwrtWorldZ);
   EXPECT_EQ(calculator.computeRefPosBaseRtWorldEwrtWorldZ(
                 /*cmdPosBaseRtSurfaceEwrtWorldZ=*/0.0),
             settings.posSurfaceRtWorldEwrtWorldZ +
@@ -363,6 +374,15 @@ TEST_P(ShippedRobotRootsTest, EveryFileLoadsAndBuildsEveryRoot) {
   calculator.applyCommandLimits(*referenceSettings);
   EXPECT_EQ(calculator.refRateYawBaseRtWorld(),
             referenceSettings->refRateYawBaseRtWorld);
+  ReferenceSettings widerHeightBound = *referenceSettings;
+  widerHeightBound.cmdMaxErrPosBaseRtSurfaceEwrtWorldZ += 0.5;
+  calculator.applyCommandLimits(widerHeightBound);
+  EXPECT_DOUBLE_EQ(
+      calculator.finalPosBaseRtWorldEwrtWorldZ(
+          widerHeightBound.cmdMaxErrPosBaseRtSurfaceEwrtWorldZ + 1.0),
+      settings.posSurfaceRtWorldEwrtWorldZ +
+          widerHeightBound.nomPosBaseRtSurfaceEwrtWorldZ +
+          widerHeightBound.cmdMaxErrPosBaseRtSurfaceEwrtWorldZ);
 
   const absl::StatusOr<std::unique_ptr<ProceduralMpcMotionManager>> manager =
       ProceduralMpcMotionManager::Create(

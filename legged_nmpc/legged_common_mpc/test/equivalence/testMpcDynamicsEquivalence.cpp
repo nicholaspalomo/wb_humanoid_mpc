@@ -139,16 +139,6 @@ constexpr int kRandomStates = 12;
 
 class MpcDynamicsEquivalence : public MpcEquivalenceTest {};
 
-/** Which state a flow is the rate of. */
-enum class FlowCoordinates {
-  /** The Euler state of the oracle (EulerMpcOracle.h): three rows per rotation
-     block. */
-  kEuler,
-  /** The quaternion state of the MPC, ambient: four rows for the base
-     orientation's quaternion. */
-  kQuaternion,
-};
-
 /** One block of rows of a flow, with the relative tolerance of its class.
  * Passive data. */
 struct FlowRowBlock {
@@ -159,22 +149,22 @@ struct FlowRowBlock {
 
 /**
  * The blocks of rows of a flow, one per block of the task file's Euler layout
- * (the momenta, the base position and orientation, the joints, the velocities),
- * so that each block is held to its own scale: on the whole body the joint
- * accelerations reach 64 against 0.6 for the quaternion's rates, which one
- * scale over the full vector would hold to 1e-7 relative. The momentum blocks
+ * (the momenta, the base position and orientation, the joints, the velocities)
+ * in the quaternion state of the MPC, ambient: four rows for the base
+ * orientation's quaternion where the Euler layout has three. Each block is held
+ * to its own scale: on the whole body the joint accelerations reach 64 against
+ * 0.6 for the quaternion's rates, which one scale over the full vector would
+ * hold to 1e-7 relative. The momentum blocks
  * (mnorm_linmom_com_rt_world_ewrt_world, mnorm_angmom_com_rt_world_ewrt_world)
  * take kCmomRateTolerance, the others kFlowMapTolerance.
  */
-std::vector<FlowRowBlock> flowRowBlocks(const MpcEquivalenceFixture& mpc,
-                                        FlowCoordinates coordinates) {
+std::vector<FlowRowBlock> flowRowBlocks(const MpcEquivalenceFixture& mpc) {
   std::vector<FlowRowBlock> blocks;
   Eigen::Index start = 0;
   Eigen::Index cmomRowCount = 0;
   for (const validation::EulerStateSegment& segment :
        mpc.eulerLayout().segments) {
     const bool isUnitQuaternionSegment =
-        coordinates == FlowCoordinates::kQuaternion &&
         segment.kind == validation::EulerStateSegmentKind::kEulerZyxAngles;
     const Eigen::Index size =
         isUnitQuaternionSegment ? 4 : static_cast<Eigen::Index>(segment.dim);
@@ -409,8 +399,7 @@ scalar_t maxAbsJointInput(const MpcEquivalenceFixture& mpc) {
 TEST_P(MpcDynamicsEquivalence, TheFlowMapIsTheOraclesThroughTheChart) {
   MpcEquivalenceFixture& mpc = this->mpc();
   SystemDynamicsBase& dynamics = *mpc.problem().dynamicsPtr;
-  const std::vector<FlowRowBlock> blocks =
-      flowRowBlocks(mpc, FlowCoordinates::kQuaternion);
+  const std::vector<FlowRowBlock> blocks = flowRowBlocks(mpc);
   std::mt19937 generator(/*sd=*/20261009);
   for (int sample = 0; sample < kRandomStates; ++sample) {
     SCOPED_TRACE(sample);
@@ -433,8 +422,7 @@ TEST_P(MpcDynamicsEquivalence,
   MpcEquivalenceFixture& mpc = this->mpc();
   SystemDynamicsBase& dynamics = *mpc.problem().dynamicsPtr;
   const EulerMpcOracle& oracle = mpc.oracle();
-  const std::vector<FlowRowBlock> blocks =
-      flowRowBlocks(mpc, FlowCoordinates::kQuaternion);
+  const std::vector<FlowRowBlock> blocks = flowRowBlocks(mpc);
   std::mt19937 generator(/*sd=*/20261010);
   for (int sample = 0; sample < kRandomStates / 2; ++sample) {
     SCOPED_TRACE(sample);
@@ -562,8 +550,7 @@ TEST_P(MpcDynamicsEquivalence,
        AtGimbalLockTheDynamicsAreTheLevelOraclesUnderATurnedGravity) {
   MpcEquivalenceFixture& mpc = this->mpc();
   SystemDynamicsBase& dynamics = *mpc.problem().dynamicsPtr;
-  const std::vector<FlowRowBlock> blocks =
-      flowRowBlocks(mpc, FlowCoordinates::kQuaternion);
+  const std::vector<FlowRowBlock> blocks = flowRowBlocks(mpc);
   std::mt19937 generator(/*sd=*/20261012);
   // +-90 degrees exactly, and 1e-4 rad short of it, where the Euler
   // coordinates' T_B is within 1e-4 of singular.

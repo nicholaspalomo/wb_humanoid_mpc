@@ -556,15 +556,9 @@ TEST(ModelSettingsFromConfig,
     EXPECT_EQ(converted->constrainYawRateAboutContactNormal,
               expected.constrainYawRateAboutContactNormal)
         << expected.name;
-    EXPECT_EQ(stanceConstraintName(*converted), expected.name);
     names.emplace_back(expected.name);
   }
   EXPECT_EQ(stanceConstraintNames(), names);
-  ModelSettings::FootConstraintConfig yawRateWithoutAttitude;
-  yawRateWithoutAttitude.constrainAttitude = false;
-  yawRateWithoutAttitude.constrainYawRateAboutContactNormal = true;
-  EXPECT_EQ(stanceConstraintName(yawRateWithoutAttitude), "position")
-      << "three rows have no yaw-rate row";
   EXPECT_EQ(
       mpc_config::ModelSettingsConfig::FootConstraintConfig{}.stance_constraint,
       "position_and_tilt")

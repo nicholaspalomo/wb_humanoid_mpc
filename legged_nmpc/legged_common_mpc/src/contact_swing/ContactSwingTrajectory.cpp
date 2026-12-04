@@ -166,7 +166,6 @@ void ContactSwingTrajectory::setControlPoints(
     const ContactSwingEndpoint& liftOff,
     const ContactSwingEndpoint& touchDown,
     scalar_t distControlpointRtContact) {
-  distControlpointRtContact_ = distControlpointRtContact;
   controlPoints_[kLiftOffPoint] = liftOff.posContactRtWorldEwrtWorld;
   controlPoints_[kLiftControlPoint] =
       liftOff.posContactRtWorldEwrtWorld +

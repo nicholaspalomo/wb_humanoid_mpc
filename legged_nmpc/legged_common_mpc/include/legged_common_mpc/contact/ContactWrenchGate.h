@@ -123,10 +123,6 @@ class ContactWrenchGate {
   const ContactArray<scalar_t>& update(scalar_t time,
                                        ContactMask measuredContactFlags);
 
-  /** The scales of the last update (all ones before the first), one per
-   * contact. */
-  const ContactArray<scalar_t>& getScales() const { return scales_; }
-
   /** Scales each of the planned wrenches `plannedWrenchContactsEwrtWorld` (one
    * per contact, in place: the preallocated buffer of the realtime thread) by
    * the last update. An entry past numContacts() is left as it is.

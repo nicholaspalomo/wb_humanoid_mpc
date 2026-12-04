@@ -44,7 +44,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
+#include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/str_split.h"
+#include "absl/strings/string_view.h"
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
 #include "ocs2_core/reference/ModeSchedule.h"
@@ -1323,19 +1326,42 @@ TEST(HlipContactPlanner,
       << "and stay there, rather than alternating";
 }
 
+/** The widths [m] that the start-up line of an H-LIP formulation summary
+ * prints for a clipped first step; empty when it prints none. */
+std::vector<scalar_t> printedStartUpWidths(absl::string_view summary) {
+  constexpr absl::string_view kOpen = "(widths ";
+  constexpr absl::string_view kClose = ", ... m)";
+  std::vector<scalar_t> widths;
+  const size_t open = summary.find(kOpen);
+  if (open == absl::string_view::npos) return widths;
+  const size_t first = open + kOpen.size();
+  const size_t close = summary.find(kClose, first);
+  if (close == absl::string_view::npos) {
+    ADD_FAILURE() << "unterminated widths in " << summary;
+    return widths;
+  }
+  for (const absl::string_view item :
+       absl::StrSplit(summary.substr(first, close - first), ", ")) {
+    scalar_t width = 0.0;
+    EXPECT_TRUE(absl::SimpleAtod(item, &width)) << item;
+    widths.push_back(width);
+  }
+  return widths;
+}
+
 TEST(HlipContactPlanner, theStartUpWidthsOfTheSummaryAreThePlannersOwn) {
   // formulationSummary decides whether a clipped first step recovers or locks
-  // from computeStartUpNormPosLfootRtRfootEwrtHeadingYTraj(), a lateral
-  // roll-out of the reduced model under the planner's step law and clip. That
-  // verdict is only true of the planner if the roll-out is what the planner
-  // itself does, so compare it with the planner closed around its own model, at
-  // a cadence that fits, one that clips and recovers, and one that clips and
-  // locks.
+  // from a lateral roll-out of the reduced model under the planner's step law
+  // and clip, and prints its first widths. That verdict is only true of the
+  // planner if the roll-out is what the planner itself does, so compare the
+  // printed widths with the planner closed around its own model, at a cadence
+  // that fits (which prints none) and two that clip.
   struct Case {
     scalar_t sspDuration;
     scalar_t dspDuration;
     scalar_t maxPosLfootRtRfootEwrtHeadingY;
   };
+  int sawPrintedWidths = 0;
   for (const Case& testCase : {Case{.sspDuration = 0.25,
                                     .dspDuration = 0.05,
                                     .maxPosLfootRtRfootEwrtHeadingY = 0.45},
@@ -1351,17 +1377,24 @@ TEST(HlipContactPlanner, theStartUpWidthsOfTheSummaryAreThePlannersOwn) {
     config.hlip.maxPosLfootRtRfootEwrtHeadingY =
         testCase.maxPosLfootRtRfootEwrtHeadingY;
     const StartUpRollOut planned = rollOutTheStartUp(config, /*numSteps=*/8);
-    LEGGED_ASSERT_OK_AND_ASSIGN(
-        const std::vector<scalar_t> modeled,
-        HlipContactPlanner::computeStartUpNormPosLfootRtRfootEwrtHeadingYTraj(
-            config, /*numSteps=*/8));
-    ASSERT_EQ(planned.widths.size(), modeled.size());
-    for (size_t step = 0; step < modeled.size(); ++step) {
-      EXPECT_NEAR(planned.widths[step], modeled[step], 1.0e-9)
+    LEGGED_ASSERT_OK_AND_ASSIGN(const std::string summary,
+                                HlipContactPlanner::formulationSummary(config));
+    const std::vector<scalar_t> printed = printedStartUpWidths(summary);
+    if (printed.empty()) {
+      EXPECT_TRUE(absl::StrContains(summary, "(fits)")) << summary;
+      continue;
+    }
+    ++sawPrintedWidths;
+    ASSERT_LE(printed.size(), planned.widths.size());
+    for (size_t step = 0; step < printed.size(); ++step) {
+      // The summary prints six significant digits.
+      EXPECT_NEAR(planned.widths[step], printed[step], 1.0e-5)
           << "ssp " << testCase.sspDuration << " dsp " << testCase.dspDuration
           << " step " << step;
     }
   }
+  EXPECT_GT(sawPrintedWidths, 0)
+      << "no case clips, so no case compares the widths";
 }
 
 TEST(HlipContactPlanner,

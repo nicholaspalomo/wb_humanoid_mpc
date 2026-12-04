@@ -112,8 +112,7 @@ struct StanceConstraintEntry {
   bool constrainYawRateAboutContactNormal = false;
 };
 
-// The single place a stance constraint is added; stanceConstraintName() is its
-// inverse.
+// The single place a stance constraint is added.
 constexpr std::array<StanceConstraintEntry, 3> kStanceConstraints = {{
     {.name = kPositionStanceConstraint,
      .constrainAttitude = false,
@@ -833,23 +832,6 @@ std::vector<std::string> stanceConstraintNames() {
     names.emplace_back(entry.name);
   }
   return names;
-}
-
-absl::string_view stanceConstraintName(
-    const ModelSettings::FootConstraintConfig& config) {
-  // Three rows have no yaw-rate row, so the yaw-rate setting counts only beside
-  // the orientation rows.
-  const bool yawRate =
-      config.constrainAttitude && config.constrainYawRateAboutContactNormal;
-  for (const StanceConstraintEntry& entry : kStanceConstraints) {
-    if (entry.constrainAttitude == config.constrainAttitude &&
-        entry.constrainYawRateAboutContactNormal == yawRate) {
-      return entry.name;
-    }
-  }
-  // Unreachable while kStanceConstraints names all three rows; the registry
-  // test walks them.
-  return kPositionAndTiltStanceConstraint;
 }
 
 absl::StatusOr<ModelSettings::FootConstraintConfig> footConstraintFromConfig(

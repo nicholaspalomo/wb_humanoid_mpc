@@ -127,14 +127,8 @@ void TargetTrajectoriesCalculatorBase::applyCommandLimits(
       referenceSettings.nomPosBaseRtSurfaceEwrtWorldZ);
   refRateYawBaseRtWorld_.store(referenceSettings.refRateYawBaseRtWorld);
   refSpeedBaseRtWorld_.store(referenceSettings.refSpeedBaseRtWorld);
-  cmdMaxLinvelBaseRtWorldEwrtHeadingX_.store(
-      referenceSettings.cmdMaxLinvelBaseRtWorldEwrtHeadingX);
-  cmdMaxLinvelBaseRtWorldEwrtHeadingY_.store(
-      referenceSettings.cmdMaxLinvelBaseRtWorldEwrtHeadingY);
   cmdMaxErrPosBaseRtSurfaceEwrtWorldZ_.store(
       referenceSettings.cmdMaxErrPosBaseRtSurfaceEwrtWorldZ);
-  cmdMaxAngvelBaseRtWorldEwrtWorldZ_.store(
-      referenceSettings.cmdMaxAngvelBaseRtWorldEwrtWorldZ);
   // LINT.ThenChange(//legged_nmpc/legged_common_mpc/src/config/reference/ReferenceFromConfig.cpp:hot_reference_file_fields)
 }
 

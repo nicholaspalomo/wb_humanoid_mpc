@@ -109,8 +109,7 @@ class RealtimeRigidBodyDynamics {
    * a_b = M_bb^-1 ((J^T W)_b - nle_b - M_bj qdd_j),    tau_j = M_jb a_b + M_jj
    * qdd_j + nle_j - (J^T W)_j, the joint rows of M qdd + nle = S^T tau + J^T W
    * (computeJointTorques() of DynamicsHelperFunctions.h, which builds the same
-   * on the MPC model with vectors of its own). The base acceleration it solved
-   * is getBaseGeneralizedAcceleration().
+   * on the MPC model with vectors of its own).
    */
   const vector_t& freeBaseJointTorques(
       const Eigen::Ref<const vector_t>& q,
@@ -129,12 +128,6 @@ class RealtimeRigidBodyDynamics {
       const Eigen::Ref<const vector_t>& v,
       const Eigen::Ref<const vector_t>& qddJoints,
       const ContactArray<vector6_t>& wrenchContactsEwrtWorld);
-
-  /** The base acceleration [ddp_W, dw_B] of the MPC model's coordinates that
-   * the last freeBaseJointTorques() solved. */
-  const vector6_t& getBaseGeneralizedAcceleration() const {
-    return baseGeneralizedAcceleration_;
-  }
 
   /**
    * The centroidal momentum h = A(q) v at (q, v): the linear momentum, then the
@@ -181,7 +174,6 @@ class RealtimeRigidBodyDynamics {
                                       ///< of the MPC model
   vector_t jointTorques_;             ///< nv - 6
   vector_t gravityJointTorques_;      ///< nv - 6
-  vector6_t baseGeneralizedAcceleration_ = vector6_t::Zero();
   vector6_t cmomComRtWorldEwrtWorld_ = vector6_t::Zero();
   /// One per contact frame, the identity until the first
   /// computeRotmatContactsRtWorld().

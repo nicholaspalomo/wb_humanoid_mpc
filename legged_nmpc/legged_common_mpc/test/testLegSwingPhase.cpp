@@ -102,16 +102,10 @@ TEST(LegSwingPhase, eachLegOfATrotSweepsItsOwnSwing) {
     EXPECT_EQ(
         legSwingPhaseVariable(schedule, kNumContacts, leg, midSecondSwing), 0.0)
         << "in stance";
-    EXPECT_NEAR(
-        legSwingPhaseVariableRate(schedule, kNumContacts, leg, midFirstSwing),
-        1.0 / swingDuration, kTolerance);
-    EXPECT_NEAR(legSwingPhaseVariableRate(schedule, kNumContacts, leg,
-                                          kFirstLiftOffTime + 0.01),
-                1.0 / swingDuration, kTolerance)
-        << "the rate is constant over the swing";
-    EXPECT_EQ(
-        legSwingPhaseVariableRate(schedule, kNumContacts, leg, midSecondSwing),
-        0.0);
+    EXPECT_NEAR(legSwingPhaseVariable(schedule, kNumContacts, leg,
+                                      kFirstLiftOffTime + 0.01),
+                0.01 / swingDuration, kTolerance)
+        << "the phase grows at a constant rate over the swing";
     const std::optional<LegSwingWindow> window =
         legSwingWindowAtTime(schedule, kNumContacts, leg, midFirstSwing);
     if (!window.has_value()) {
@@ -127,9 +121,6 @@ TEST(LegSwingPhase, eachLegOfATrotSweepsItsOwnSwing) {
     EXPECT_NEAR(
         legSwingPhaseVariable(schedule, kNumContacts, leg, midSecondSwing), 0.5,
         kTolerance);
-    EXPECT_EQ(
-        legSwingPhaseVariableRate(schedule, kNumContacts, leg, midFirstSwing),
-        0.0);
   }
 }
 
@@ -183,9 +174,6 @@ TEST(LegSwingPhase, aDegenerateScheduleHasNoPhase) {
   EXPECT_EQ(legSwingPhaseVariable(startsInSwing, kNumContacts, kLeftFront,
                                   /*time=*/0.2),
             0.0);
-  EXPECT_EQ(legSwingPhaseVariableRate(startsInSwing, kNumContacts, kLeftFront,
-                                      /*time=*/0.2),
-            0.0);
   // No touch-down event.
   const ModeSchedule endsInSwing(/*eventTimesInput=*/{0.5},
                                  /*modeSequenceInput=*/{kAllFour, 0b0111});
@@ -203,9 +191,6 @@ TEST(LegSwingPhase, aDegenerateScheduleHasNoPhase) {
   EXPECT_EQ(
       legSwingPhaseVariable(instant, kNumContacts, kLeftFront, /*time=*/0.5),
       0.0);
-  EXPECT_EQ(legSwingPhaseVariableRate(instant, kNumContacts, kLeftFront,
-                                      /*time=*/0.5),
-            0.0);
   // A leg of no contacts never swings.
   EXPECT_FALSE(legIsInSwingInMode(/*modeNumber=*/0, kNumContacts,
                                   /*legContactIndices=*/{}));

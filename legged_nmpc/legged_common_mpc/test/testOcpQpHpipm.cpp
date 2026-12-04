@@ -29,6 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,6 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
+#include "absl/types/span.h"
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
 
@@ -49,6 +51,46 @@ namespace {
 
 constexpr int kNumStages = 10;
 constexpr scalar_t kDt = 0.1;
+
+/** Maximum violation of the hard box / general constraints and of the dynamics
+ * for the given trajectories. */
+scalar_t evaluateOcpQpMaxHardViolation(const OcpQpProblem& problem,
+                                       absl::Span<const vector_t> x,
+                                       absl::Span<const vector_t> u) {
+  const int N = problem.numStages();
+  scalar_t maxViolation = (x[0] - problem.x0).cwiseAbs().maxCoeff();
+  for (int k = 0; k <= N; ++k) {
+    const OcpQpStage& s = problem.stages[k];
+    const vector_t& xk = x[k];
+    for (size_t i = 0; i < s.idxbx.size(); ++i) {
+      maxViolation = std::max(
+          {maxViolation, s.lbx(i) - xk(s.idxbx[i]), xk(s.idxbx[i]) - s.ubx(i)});
+    }
+    if (k < N) {
+      const vector_t& uk = u[k];
+      for (size_t i = 0; i < s.idxbu.size(); ++i) {
+        maxViolation = std::max({maxViolation, s.lbu(i) - uk(s.idxbu[i]),
+                                 uk(s.idxbu[i]) - s.ubu(i)});
+      }
+      const vector_t residual = s.A * xk + s.B * uk + s.b - x[k + 1];
+      maxViolation = std::max(maxViolation, residual.cwiseAbs().maxCoeff());
+    }
+    if (s.numGeneralConstraints() > 0) {
+      vector_t g = s.C * xk;
+      if (k < N) {
+        g.noalias() += s.D * u[k];
+      }
+      for (int row = 0; row < s.numGeneralConstraints(); ++row) {
+        const bool isSoft = std::binary_search(s.softGeneralIndices.begin(),
+                                               s.softGeneralIndices.end(), row);
+        if (isSoft) continue;
+        maxViolation =
+            std::max({maxViolation, s.lg(row) - g(row), g(row) - s.ug(row)});
+      }
+    }
+  }
+  return maxViolation;
+}
 
 /** Solves `problem`, failing the test when the solver rejects it: every problem
  * below is consistent. */

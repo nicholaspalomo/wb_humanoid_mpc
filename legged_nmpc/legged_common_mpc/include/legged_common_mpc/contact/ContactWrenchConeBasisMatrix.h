@@ -41,7 +41,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/types/span.h"
 #include "ocs2_core/Types.h"
 
-#include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/constraint/ContactWrenchConeConstraint.h"
 #include "legged_common_mpc/contact/ContactRectangle.h"
 
@@ -194,11 +193,6 @@ class ContactWrenchConeBasisMatrix {
   /** The orthogonal projector onto null(B), I - B+ B in R^{numBasis x
    * numBasis}: the lambda that produce no wrench. */
   const matrix_t& getNullSpaceProjector() const { return nullSpaceProjector_; }
-
-  /** Non-negative scalings reproducing a local-frame wrench; see
-   * solveNonNegativeBasisScalings(). */
-  vector_t solveNonNegativeScalings(
-      const vector6_t& wrenchContactEwrtContact) const;
 
  private:
   ContactWrenchConeBasisMatrix(std::string generatorSet, matrix_t basisMatrix);

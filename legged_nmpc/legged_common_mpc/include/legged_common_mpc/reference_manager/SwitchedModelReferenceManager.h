@@ -214,9 +214,6 @@ class SwitchedModelReferenceManager : public ReferenceManager {
   const ArmSwingSettings& getArmSwingSettings() const {
     return armSwingSettings_;
   }
-  const ArmSwingDirections& getArmSwingDirections() const {
-    return armSwingDirections_;
-  }
 
   /**
    * [m] Moves the ground: the height the swing trajectories lift off from and
@@ -291,11 +288,6 @@ class SwitchedModelReferenceManager : public ReferenceManager {
    * swing, and for a leg index the settings do not have. Thread-safe.
    */
   scalar_t getSwingPhaseVariable(size_t legIndex, scalar_t time) const;
-
-  /** Returns d getSwingPhaseVariable(legIndex, time) / dt [1/s]:
-   * 1 / (touchDown - liftOff) in swing, 0 wherever the phase is constant.
-   * Thread-safe. */
-  scalar_t getSwingPhaseVariableRate(size_t legIndex, scalar_t time) const;
 
   /**
    * Derives where each contact stands relative to the base at `nominalState`,

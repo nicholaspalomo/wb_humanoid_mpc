@@ -102,6 +102,9 @@ absl::StatusOr<scalar_t> required(absl::string_view field,
 
 // What the reloaders of a reference file apply (hotReferenceFileFields()).
 // LINT.IfChange(hot_reference_file_fields)
+// ProceduralMpcMotionManager::applyCommandLimits() applies the cmd_ and filter
+// fields, TargetTrajectoriesCalculatorBase::applyCommandLimits() the ref_
+// fields, cmd_max_err_pos_base_rt_surface_ewrt_world_z and the nominal height.
 constexpr absl::string_view kHotReferenceFileFields[] = {
     "ref_speed_base_rt_world",
     "ref_rate_yaw_base_rt_world",

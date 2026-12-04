@@ -130,10 +130,6 @@ class ContactSwingTrajectory {
 
   scalar_t liftOffTime() const { return liftOffTime_; }
   scalar_t touchDownTime() const { return touchDownTime_; }
-  /** [m] The control distance a the arc was built with. */
-  scalar_t getDistControlpointRtContact() const {
-    return distControlpointRtContact_;
-  }
   /** Whether every sampled point keeps the required clearance. */
   bool clearanceSatisfied() const { return clearanceSatisfied_; }
   /** [m] The smallest excess of the sampled points' signed distance over the
@@ -170,7 +166,6 @@ class ContactSwingTrajectory {
   scalar_t liftOffTime_ = 0.0;
   scalar_t touchDownTime_ = 0.0;  // > liftOffTime_
   std::array<vector3_t, kNumControlPoints> controlPoints_;
-  scalar_t distControlpointRtContact_ = 0.0;
   bool clearanceSatisfied_ = false;
   scalar_t clearanceMargin_ = 0.0;
 };

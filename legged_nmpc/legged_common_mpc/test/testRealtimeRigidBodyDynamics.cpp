@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
 #include "ocs2_pinocchio_interface/PinocchioInterface.h"
+#include "pinocchio/algorithm/aba.hpp"
 #include "pinocchio/algorithm/centroidal.hpp"
 #include "pinocchio/algorithm/crba.hpp"
 #include "pinocchio/algorithm/frames.hpp"
@@ -67,9 +68,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  * itself, which shares nothing with the twin but the URDF: the frame
  * placements, the generalized gravity, the centroidal momentum of
  * computeCentroidalMap(), the joint torques of computeJointTorques() and
- * computeBaseHeldJointTorques(), and, independently of both, Pinocchio's RNEA
- * with the contact wrenches as external forces - at the reported base
- * acceleration it needs no base wrench and gives the joint torques. Random
+ * computeBaseHeldJointTorques(), and, independently of both, Pinocchio's ABA
+ * and RNEA with the contact wrenches as external forces - with the base free,
+ * the free-base joint torques give back the joint accelerations, and there
+ * RNEA needs no base wrench and gives the joint torques. Random
  * configurations (attitude included), velocities, joint accelerations and
  * wrenches, on the whole-body and the centroidal G1, the same object reused so
  * that a workspace left over from one call cannot reach the next. And none of
@@ -166,6 +168,40 @@ Sample randomSample(const pinocchio::Model& model,
     if (contact < numPointContacts) wrenchContactEwrtWorld.tail<3>().setZero();
   }
   return sample;
+}
+
+/**
+ * The generalized acceleration of `model` at the state of `sample` under the
+ * joint torques `jointTorques` with the base free and the contact wrenches
+ * `wrenchLinksEwrtLink` acting: Pinocchio's ABA of S^T tau + J^T W, with J^T W
+ * the difference of RNEA without and with the wrenches as external forces.
+ * Needs no kinematics in `data`, which it overwrites.
+ */
+vector_t computeFreeBaseGeneralizedAcceleration(
+    const pinocchio::Model& model,
+    pinocchio::Data& data,
+    const Sample& sample,
+    const ForceVector& wrenchLinksEwrtLink,
+    const vector_t& jointTorques) {
+  const vector_t zeroQdd = vector_t::Zero(model.nv);
+  const vector_t nonlinearEffects =
+      pinocchio::rnea(model, data, sample.q, sample.v, zeroQdd);
+  const vector_t nonlinearEffectsLessContact = pinocchio::rnea(
+      model, data, sample.q, sample.v, zeroQdd, wrenchLinksEwrtLink);
+  vector_t generalizedTorque = nonlinearEffects - nonlinearEffectsLessContact;
+  generalizedTorque.tail(jointTorques.size()) += jointTorques;
+  return pinocchio::aba(model, data, sample.q, sample.v, generalizedTorque);
+}
+
+/** Expects the joint rows of the generalized acceleration `a` to be
+ * `qddJoints`, relative to the larger of 1 and the largest of them. */
+void expectJointAccelerations(const vector_t& a,
+                              const vector_t& qddJoints,
+                              int trial) {
+  EXPECT_LT((a.tail(qddJoints.size()) - qddJoints).cwiseAbs().maxCoeff(),
+            1.0e-6 * (1.0 + qddJoints.cwiseAbs().maxCoeff()))
+      << "trial " << trial
+      << ": the free-base torques do not produce the joint accelerations";
 }
 
 class RealtimeRigidBodyDynamicsTest
@@ -286,13 +322,14 @@ TEST_P(RealtimeRigidBodyDynamicsTest,
     const Sample sample = randomSample(model, generator);
     const vector_t jointTorques = dynamics_->freeBaseJointTorques(
         sample.q, sample.v, sample.qddJoints, sample.wrenchContactsEwrtWorld);
-    vector_t a(model.nv);
-    a << dynamics_->getBaseGeneralizedAcceleration(), sample.qddJoints;
 
     pinocchio::forwardKinematics(model, reference, sample.q);
     pinocchio::updateFramePlacements(model, reference);
     const ForceVector wrenchLinksEwrtLink = computeWrenchLinksEwrtLink(
         model, reference, frames_, sample.wrenchContactsEwrtWorld);
+    const vector_t a = computeFreeBaseGeneralizedAcceleration(
+        model, reference, sample, wrenchLinksEwrtLink, jointTorques);
+    expectJointAccelerations(a, sample.qddJoints, trial);
     const vector_t rnea = pinocchio::rnea(model, reference, sample.q, sample.v,
                                           a, wrenchLinksEwrtLink);
     const scalar_t scale = 1.0 + rnea.cwiseAbs().maxCoeff();
@@ -428,8 +465,9 @@ TEST_P(RealtimeRigidBodyDynamicsTest, CoversEveryContactOfAFourContactSet) {
 
     const vector_t freeBase = dynamics.freeBaseJointTorques(
         sample.q, sample.v, sample.qddJoints, sample.wrenchContactsEwrtWorld);
-    vector_t a(model.nv);
-    a << dynamics.getBaseGeneralizedAcceleration(), sample.qddJoints;
+    const vector_t a = computeFreeBaseGeneralizedAcceleration(
+        model, reference, sample, wrenchLinksEwrtLink, freeBase);
+    expectJointAccelerations(a, sample.qddJoints, trial);
     const vector_t rnea = pinocchio::rnea(model, reference, sample.q, sample.v,
                                           a, wrenchLinksEwrtLink);
     const scalar_t scale = 1.0 + rnea.cwiseAbs().maxCoeff();

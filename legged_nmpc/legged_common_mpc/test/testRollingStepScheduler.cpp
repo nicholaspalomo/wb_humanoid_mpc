@@ -73,6 +73,13 @@ constexpr scalar_t kCommitWindow = 0.25;
 constexpr scalar_t kSolvePeriod = 0.01;
 constexpr scalar_t kHorizon = 1.0;
 constexpr scalar_t kTimeTolerance = 1.0e-9;
+// [m/s] The sideways command of a debt probe, slow enough that every debt
+// below kMaxLateralDebt takes seconds to reach it, and [s] its horizon.
+constexpr scalar_t kProbeSideSpeed = 0.01;
+constexpr scalar_t kProbeHorizon = 20.0;
+// [s] The tolerance of a probed delay: a debt tolerance of kTimeTolerance over
+// kProbeSideSpeed, with the rounding of the solver clock.
+constexpr scalar_t kProbeDelayTolerance = 1.0e-6;
 
 RollingStepSchedulerSettings settingsOf(
     std::vector<std::vector<size_t>> groups) {
@@ -128,6 +135,41 @@ RollingStepScheduler biped() {
                               kBipedStance);
 }
 
+/**
+ * Returns [s] how long after `time` the first swing a copy of `scheduler` plans
+ * lifts off, when that copy is updated at `time` (no earlier than its last
+ * update) under a sideways command of `sideSpeed`, ignoring the committed
+ * swings it keeps. The earliest group steps first, so for a quadruped or biped
+ * wheel the delay is (kMaxLateralDebt - d) / |sideSpeed| for the largest debt d
+ * along the command, when that falls past every committed swing: a debt probe.
+ * Fails the test and returns -1 when the copy plans no new swing.
+ */
+scalar_t firstLiftOffDelay(RollingStepScheduler scheduler,
+                           absl::Span<const RollingContactGeometry> geometry,
+                           scalar_t time,
+                           scalar_t sideSpeed) {
+  scheduler.update(time, time + kProbeHorizon, vector3_t(0.0, sideSpeed, 0.0),
+                   geometry);
+  for (const RollingStepSwing& swing : scheduler.swings()) {
+    if (!swing.committed) return swing.liftOffTime - time;
+  }
+  ADD_FAILURE() << "the probe planned no swing";
+  return -1.0;
+}
+
+/** Expects every lateral debt of `scheduler` to be zero at `time`: a sideways
+ * command either way then steps first after kMaxLateralDebt / kProbeSideSpeed.
+ */
+void expectNoDebt(const RollingStepScheduler& scheduler,
+                  absl::Span<const RollingContactGeometry> geometry,
+                  scalar_t time) {
+  for (const scalar_t sideSpeed : {kProbeSideSpeed, -kProbeSideSpeed}) {
+    EXPECT_NEAR(firstLiftOffDelay(scheduler, geometry, time, sideSpeed),
+                kMaxLateralDebt / kProbeSideSpeed, kProbeDelayTolerance)
+        << "side speed " << sideSpeed;
+  }
+}
+
 /** Every committed swing of updates every kSolvePeriod over [start, end) with
  * the command `cmd`, by lift-off time. */
 absl::btree_map<scalar_t, RollingStepSwing> runCommitted(
@@ -181,7 +223,7 @@ TEST(RollingStepScheduler, AStraightDriveNeverSteps) {
                    /*start=*/0.0, /*end=*/3.0);
   EXPECT_TRUE(committed.empty());
   EXPECT_TRUE(scheduler.swings().empty());
-  for (const scalar_t debt : scheduler.lateralDebts()) EXPECT_EQ(debt, 0.0);
+  expectNoDebt(scheduler, quadrupedGeometry(), /*time=*/3.0);
 }
 
 TEST(RollingStepScheduler, ABipedTurnsInPlaceWithoutStepping) {
@@ -205,7 +247,7 @@ TEST(RollingStepScheduler, ABipedTurnsAboutAnAxleInFrontOfTheBase) {
       runCommitted(scheduler, geometry, vector3_t(0.0, 0.0, 1.0),
                    /*start=*/0.0, /*end=*/3.0);
   EXPECT_TRUE(committed.empty());
-  for (const scalar_t debt : scheduler.lateralDebts()) EXPECT_EQ(debt, 0.0);
+  expectNoDebt(scheduler, geometry, /*time=*/3.0);
 }
 
 TEST(RollingStepScheduler, ASidewaysCommandStepsWhereTheDebtReachesItsBound) {
@@ -300,10 +342,23 @@ TEST(RollingStepScheduler, ALandingClearsTheDebtOfItsGroup) {
                /*start=*/0.0, /*end=*/0.9);
   scheduler.update(/*initTime=*/0.9, 0.9 + kHorizon,
                    vector3_t(0.0, kSideSpeed, 0.0), geometry);
-  // LF + RH have built 0.1 s of debt since they landed, RF + LH 0.9 s.
-  EXPECT_NEAR(scheduler.lateralDebts()[0], kSideSpeed * 0.1, kTimeTolerance);
-  EXPECT_NEAR(scheduler.lateralDebts()[3], kSideSpeed * 0.1, kTimeTolerance);
-  EXPECT_NEAR(scheduler.lateralDebts()[1], kSideSpeed * 0.9, kTimeTolerance);
+  // RF + LH have built 0.9 s of debt, past the bound: they step as soon as the
+  // stance after the LF + RH landing allows.
+  bool rfLhSteps = false;
+  for (const RollingStepSwing& swing : scheduler.swings()) {
+    if (swing.group == 1 && swing.committed &&
+        std::abs(swing.liftOffTime - (0.8 + kMinStanceDuration)) <
+            kTimeTolerance) {
+      rfLhSteps = true;
+    }
+  }
+  EXPECT_TRUE(rfLhSteps);
+  // LF + RH have built only 0.1 s of debt since they landed: a slow sideways
+  // command steps them next once the rest of the bound is reached.
+  EXPECT_NEAR(
+      firstLiftOffDelay(scheduler, geometry, /*time=*/0.9, kProbeSideSpeed),
+      (kMaxLateralDebt - kSideSpeed * 0.1) / kProbeSideSpeed,
+      kProbeDelayTolerance);
 }
 
 TEST(RollingStepScheduler, AClockThatRunsBackwardsStartsAfresh) {
@@ -313,7 +368,7 @@ TEST(RollingStepScheduler, AClockThatRunsBackwardsStartsAfresh) {
                /*end=*/2.0);
   scheduler.update(/*initTime=*/0.0, kHorizon, vector3_t::Zero(), geometry);
   EXPECT_TRUE(scheduler.swings().empty());
-  for (const scalar_t debt : scheduler.lateralDebts()) EXPECT_EQ(debt, 0.0);
+  expectNoDebt(scheduler, geometry, /*time=*/0.0);
 }
 
 TEST(RollingStepScheduler, TheModeScheduleIsTheSwings) {

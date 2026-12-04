@@ -151,12 +151,6 @@ scalar_t evaluateOcpQpObjective(const OcpQpProblem& problem,
                                 absl::Span<const vector_t> x,
                                 absl::Span<const vector_t> u);
 
-/** Maximum violation of the hard box / general constraints and of the dynamics
- * for the given trajectories. */
-scalar_t evaluateOcpQpMaxHardViolation(const OcpQpProblem& problem,
-                                       absl::Span<const vector_t> x,
-                                       absl::Span<const vector_t> u);
-
 /**
  * Thin wrapper around the HPIPM interior point solver for OCP-QPs with box,
  * general and soft inequality constraints.

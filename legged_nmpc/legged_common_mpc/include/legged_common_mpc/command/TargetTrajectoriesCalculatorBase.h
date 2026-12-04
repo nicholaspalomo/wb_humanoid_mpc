@@ -161,10 +161,11 @@ class TargetTrajectoriesCalculatorBase {
   virtual void reset();
 
   /**
-   * Applies the command limits and reference defaults of `referenceSettings`
-   * (the scalars this class is constructed with, not the nominal joint posture,
-   * which the joint targets path owns): on a hot reload of the reference file,
-   * which replaces every one of them.
+   * Applies the scalars of `referenceSettings` that this class reads (the
+   * nominal base height, the bound of a pose command's height offset, the pose
+   * command's speed and yaw rate; not the nominal joint posture, which the
+   * joint targets path owns): on a hot reload of the reference file, which
+   * replaces every one of them.
    *
    * Called by the parameter updater when the reference file changes on disk,
    * i.e. from the solver thread, while the command path reads these values from
@@ -461,16 +462,10 @@ class TargetTrajectoriesCalculatorBase {
   std::atomic<scalar_t> refSpeedBaseRtWorld_;
   std::atomic<scalar_t> refRateYawBaseRtWorld_;
 
-  // For velocity control mode. The values before the constructor's
-  // applyCommandLimits() replaces them.
-  std::atomic<scalar_t> cmdMaxLinvelBaseRtWorldEwrtHeadingX_{
-      kInitCmdMaxLinvelBaseRtWorldEwrtHeadingX};
-  std::atomic<scalar_t> cmdMaxLinvelBaseRtWorldEwrtHeadingY_{
-      kInitCmdMaxLinvelBaseRtWorldEwrtHeadingY};
+  // The bound of a pose command's height offset; the value before the
+  // constructor's applyCommandLimits() replaces it.
   std::atomic<scalar_t> cmdMaxErrPosBaseRtSurfaceEwrtWorldZ_{
       kInitCmdMaxErrPosBaseRtSurfaceEwrtWorldZ};
-  std::atomic<scalar_t> cmdMaxAngvelBaseRtWorldEwrtWorldZ_{
-      kInitCmdMaxAngvelBaseRtWorldEwrtWorldZ};
 
   std::atomic<scalar_t> nomPosBaseRtSurfaceEwrtWorldZ_;
   // The ground under the commanded base height

@@ -76,6 +76,12 @@ scalar_t stepTerrain(const vector3_t& posQueryRtWorldEwrtWorld) {
   return std::min(floor, step);
 }
 
+/** [m] The control distance a `swing` was built with: its arc leaves along
+ * dB/ds(0) = 3 (P1 - P0) = 3 a n_lift. */
+scalar_t distControlpointRtContact(const ContactSwingTrajectory& swing) {
+  return swing.tangentAt(0.0).norm() / 3.0;
+}
+
 /** The swing of a foot from the floor onto the step. */
 ContactSwingTrajectory stepUp(const ContactSwingSettings& settings) {
   return checkedValue(ContactSwingTrajectory::Create(
@@ -162,7 +168,7 @@ TEST(ContactSwingTrajectory, raisesItsArcOverTheRiser) {
   const ContactSwingTrajectory swing = stepUp(settings);
   EXPECT_TRUE(swing.clearanceSatisfied());
   EXPECT_GE(swing.clearanceMargin(), 0.0);
-  EXPECT_GT(swing.getDistControlpointRtContact(),
+  EXPECT_GT(distControlpointRtContact(swing),
             settings.minDistControlpointRtContact)
       << "the first arc grazes the riser";
   // Away from its ends, every checked point keeps the full clearance.
@@ -200,8 +206,9 @@ TEST(ContactSwingTrajectory, saysSoWhenNoArcClearsTheTerrain) {
           }));
   EXPECT_FALSE(swing.clearanceSatisfied());
   EXPECT_LT(swing.clearanceMargin(), 0.0);
-  EXPECT_DOUBLE_EQ(swing.getDistControlpointRtContact(),
-                   ContactSwingTrajectory::kMaxControlDistanceGrowth * 0.1);
+  EXPECT_NEAR(distControlpointRtContact(swing),
+              ContactSwingTrajectory::kMaxControlDistanceGrowth * 0.1,
+              kTolerance);
 }
 
 TEST(ContactSwingTrajectory, refusesWhatIsNotASwing) {

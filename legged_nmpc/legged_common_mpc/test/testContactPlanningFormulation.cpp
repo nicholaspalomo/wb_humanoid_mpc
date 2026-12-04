@@ -796,7 +796,9 @@ TEST(ContactPlanningConfigWarnings, ASynchronousMixedIntegerPlannerIsReported) {
 
   // Without the local search the bound is the branch-and-bound's budget alone,
   // and the message names only its key.
-  config.formulation.setSearchStage(term::kEventShiftLocalSearch, /*on=*/false);
+  ContactPlanningFormulation::setListed(config.formulation.search,
+                                        term::kEventShiftLocalSearch,
+                                        /*on=*/false);
   const std::vector<std::string> withoutLocalSearch = config.warnings();
   ASSERT_EQ(withoutLocalSearch.size(), 1u) << joinWarnings(withoutLocalSearch);
   EXPECT_FALSE(absl::StrContains(withoutLocalSearch.front(),
@@ -822,7 +824,9 @@ TEST(ContactPlanningConfigWarnings,
   EXPECT_TRUE(anyMentions(config.warnings(), "planner.commit_time"))
       << joinWarnings(config.warnings());
   // Without the local search the budget is the branch-and-bound's alone.
-  config.formulation.setSearchStage(term::kEventShiftLocalSearch, /*on=*/false);
+  ContactPlanningFormulation::setListed(config.formulation.search,
+                                        term::kEventShiftLocalSearch,
+                                        /*on=*/false);
   EXPECT_FALSE(anyMentions(config.warnings(), "planner.commit_time"))
       << joinWarnings(config.warnings());
 }

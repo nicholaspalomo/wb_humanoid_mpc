@@ -169,7 +169,7 @@ class HlipContactPlanner final : public ContactPlannerInterface {
    * with the start-up check below: whether the first step out of a standstill
    * fits `hlip.maxPosLfootRtRfootEwrtHeadingY` and, when it does not, whether
    * the reduced model recovers from the clipped step or locks
-   * (computeStartUpNormPosLfootRtRfootEwrtHeadingYTraj). InvalidArgument when
+   * (rollOutStartUpNormPosLfootRtRfootEwrtHeadingYTraj). InvalidArgument when
    * the configuration's H-LIP model cannot be built (HlipModel::Create()) or
    * its contact set is not two feet.
    */
@@ -193,7 +193,7 @@ class HlipContactPlanner final : public ContactPlannerInterface {
    * * sspDuration) every step, and the gait either recovers within a few steps
    * or locks into an alternating wide and narrow limit cycle it can never leave
    * (the feet come together, the robot walks itself sideways and falls).
-   * computeStartUpNormPosLfootRtRfootEwrtHeadingYTraj() rolls the reduced model
+   * rollOutStartUpNormPosLfootRtRfootEwrtHeadingYTraj() rolls the reduced model
    * forward to tell the two apart.
    *
    * Shortening the single support is what shrinks the demand: less time falling
@@ -209,20 +209,6 @@ class HlipContactPlanner final : public ContactPlannerInterface {
    */
   static absl::StatusOr<scalar_t> startUpLateralStep(
       const ContactPlanningConfig& config);
-
-  /**
-   * [m] the lateral distance between the feet after each of the first
-   * `numSteps` steps out of a standstill, in the reduced model under the
-   * planner's own step law and step clip: the start-up startUpLateralStep()
-   * describes the first step of, rolled forward. The width settles at
-   * `hlip.nomPosLfootRtRfootEwrtHeadingY` when the gait recovers, and
-   * alternates between two values when a clipped first step has locked it. Both
-   * return InvalidArgument when the configuration's H-LIP model cannot be built
-   * (HlipModel::Create()).
-   */
-  static absl::StatusOr<std::vector<scalar_t>>
-  computeStartUpNormPosLfootRtRfootEwrtHeadingYTraj(
-      const ContactPlanningConfig& config, int numSteps);
 
   const ContactPlanningConfig& getConfig() const { return config_; }
   const HlipModel& getModel() const { return model_; }
@@ -295,13 +281,21 @@ class HlipContactPlanner final : public ContactPlannerInterface {
   static absl::StatusOr<HlipModel> makeModel(
       const ContactPlanningConfig& config);
 
-  /** formulationSummary(), startUpLateralStep() and
-   * computeStartUpNormPosLfootRtRfootEwrtHeadingYTraj() on `model`, the H-LIP
-   * of `config`. */
+  /** formulationSummary() and startUpLateralStep() on `model`, the H-LIP of
+   * `config`. */
   static std::string summaryOf(const ContactPlanningConfig& config,
                                const HlipModel& model);
   static scalar_t startUpLateralStepOf(const ContactPlanningConfig& config,
                                        const HlipModel& model);
+  /**
+   * [m] the lateral distance between the feet after each of the first
+   * `numSteps` steps out of a standstill, in `model`, the H-LIP of `config`,
+   * under the planner's own step law and step clip: the start-up
+   * startUpLateralStep() describes the first step of, rolled forward. The
+   * width settles at `hlip.nomPosLfootRtRfootEwrtHeadingY` when the gait
+   * recovers, and alternates between two values when a clipped first step has
+   * locked it.
+   */
   static std::vector<scalar_t>
   rollOutStartUpNormPosLfootRtRfootEwrtHeadingYTraj(
       const ContactPlanningConfig& config,

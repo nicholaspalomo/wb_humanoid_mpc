@@ -119,16 +119,6 @@ scalar_t legSwingPhaseVariable(const ModeSchedule& schedule,
       (time - swing->liftOff) / (swing->touchDown - swing->liftOff), 0.0, 1.0);
 }
 
-scalar_t legSwingPhaseVariableRate(const ModeSchedule& schedule,
-                                   size_t numContacts,
-                                   absl::Span<const size_t> legContactIndices,
-                                   scalar_t time) {
-  const std::optional<LegSwingWindow> swing =
-      legSwingWindowAtTime(schedule, numContacts, legContactIndices, time);
-  if (!swing.has_value() || !(swing->touchDown > swing->liftOff)) return 0.0;
-  return 1.0 / (swing->touchDown - swing->liftOff);
-}
-
 scalar_t legUpcomingStanceDuration(const ModeSchedule& schedule,
                                    size_t numContacts,
                                    absl::Span<const size_t> legContactIndices,

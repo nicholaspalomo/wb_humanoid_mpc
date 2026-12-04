@@ -180,33 +180,6 @@ inline MATRIX4_T<SCALAR_T> getTransformationMatrixLocalToWorld(
 }
 
 ///
-/// @brief Returns transformation matrix from world to local frame
-/// Assumes that the frame placements are up to date (e.g. updateFramePlacements
-/// has been called).
-///
-/// @tparam SCALAR_T Scalar type [scalar_t/ad_scalar_t].
-/// @param Pinocchio interface.
-/// @param Local frame index of the local frame.
-///
-/// @return 4x4 matrix corresponding to the transformation from world to local
-/// frame.
-
-template <typename SCALAR_T>
-inline MATRIX4_T<SCALAR_T> getTransformationMatrixWorldToLocal(
-    const pinocchio::DataTpl<SCALAR_T>& data,
-    const pinocchio::FrameIndex localFrameIndex) {
-  MATRIX4_T<SCALAR_T> transformWorldToLocal = MATRIX4_T<SCALAR_T>::Identity();
-  // [R^T, -R^T p; 0, 1]: the rotation block and the translation column of the
-  // homogeneous transform.
-  transformWorldToLocal.block(0, 0, kPositionDim, kPositionDim) =
-      data.oMf[localFrameIndex].rotation().transpose();
-  transformWorldToLocal.block(0, kPositionDim, kPositionDim, 1) =
-      -data.oMf[localFrameIndex].rotation().transpose() *
-      data.oMf[localFrameIndex].translation();
-  return transformWorldToLocal;
-}
-
-///
 /// @brief Transforms a 3D vector from local to world frame
 /// Assumes that the frame placements are up to date (e.g. updateFramePlacements
 /// has been called).
@@ -226,30 +199,6 @@ inline VECTOR3_T<SCALAR_T> transformPointLocalToWorld(
   VECTOR4_T<SCALAR_T> homogeniousPoint;
   homogeniousPoint << posQueryRtLocalEwrtLocal, 1.0;
   return (getTransformationMatrixLocalToWorld(data, localFrameIndex) *
-          homogeniousPoint)
-      .head(kPositionDim);
-}
-
-///
-/// @brief Transforms a 3D vector from world to local frame
-/// Assumes that the frame placements are up to date (e.g. updateFramePlacements
-/// has been called).
-///
-/// @tparam SCALAR_T Scalar type [scalar_t/ad_scalar_t].
-/// @param 3D vector expressed in world frame.
-/// @param Pinocchio interface.
-/// @param Local frame index of the local frame.
-///
-/// @return vector converted into local frame.
-
-template <typename SCALAR_T>
-inline VECTOR3_T<SCALAR_T> transformPointWorldToLocal(
-    const VECTOR3_T<SCALAR_T>& posQueryRtWorldEwrtWorld,
-    const pinocchio::DataTpl<SCALAR_T>& data,
-    const pinocchio::FrameIndex& localFrameIndex) {
-  VECTOR4_T<SCALAR_T> homogeniousPoint;
-  homogeniousPoint << posQueryRtWorldEwrtWorld, 1.0;
-  return (getTransformationMatrixWorldToLocal(data, localFrameIndex) *
           homogeniousPoint)
       .head(kPositionDim);
 }

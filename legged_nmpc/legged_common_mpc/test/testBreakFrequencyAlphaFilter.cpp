@@ -119,7 +119,8 @@ TEST(BreakFrequencyAlphaFilter,
                   1.0 - std::exp(-elapsed / tau), 1.0e-12)
           << "t = " << elapsed;
     }
-    EXPECT_GT(filter.getOutput()(0), 0.99);
+    EXPECT_GT(filter.update(time, constant(1.0))(0), 0.99)
+        << "a second sample at the same time holds the output";
   }
 }
 
@@ -176,18 +177,18 @@ TEST(BreakFrequencyAlphaFilter,
   BreakFrequencyAlphaFilter used =
       filterAt(/*breakFrequency=*/2.0, /*initialOutput=*/0.1);
   used.update(kStart, constant(1.0));
-  used.update(kStart + 0.3, constant(-0.5));
-  ASSERT_NE(used.getOutput()(0), 0.1)
+  ASSERT_NE(used.update(kStart + 0.3, constant(-0.5))(0), 0.1)
       << "positive control: the used filter has moved";
   used.reset();
-  EXPECT_EQ(used.getOutput()(0), 0.1);
   EXPECT_EQ(used.getBreakFrequency(), 2.0);
 
   BreakFrequencyAlphaFilter fresh =
       filterAt(/*breakFrequency=*/2.0, /*initialOutput=*/0.1);
-  // After the reset the clock starts again at the next sample, wherever that
-  // is.
-  for (const scalar_t time : {1.0, 1.02, 1.05, 1.3}) {
+  // After the reset the first sample returns the initial output, and the clock
+  // starts again at it, wherever that is.
+  EXPECT_EQ(used.update(/*time=*/1.0, constant(0.7))(0), 0.1);
+  fresh.update(/*time=*/1.0, constant(0.7));
+  for (const scalar_t time : {1.02, 1.05, 1.3}) {
     EXPECT_EQ(used.update(time, constant(0.7))(0),
               fresh.update(time, constant(0.7))(0))
         << "t = " << time;
@@ -215,8 +216,9 @@ TEST(BreakFrequencyAlphaFilter, switchingTheFilterOnContinuesFromTheLastInput) {
   EXPECT_TRUE(filter.isEnabled());
   EXPECT_EQ(filter.update(/*time=*/1.1, constant(0.8))(0), 0.8)
       << "no jump back to the initial output";
-  EXPECT_LT(filter.update(/*time=*/1.2, constant(0.0))(0), 0.8);
-  EXPECT_GT(filter.getOutput()(0), 0.0);
+  const scalar_t decaying = filter.update(/*time=*/1.2, constant(0.0))(0);
+  EXPECT_LT(decaying, 0.8);
+  EXPECT_GT(decaying, 0.0);
   // And off again: the identity from the next sample.
   ASSERT_TRUE(filter.setBreakFrequency(0.0).ok());
   EXPECT_EQ(filter.update(/*time=*/1.3, constant(-0.2))(0), -0.2);

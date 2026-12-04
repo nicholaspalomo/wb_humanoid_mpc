@@ -308,14 +308,6 @@ class ProceduralMpcMotionManager : public SolverSynchronizedModule {
     return currentGaitCommand_;
   }
 
-  /** The event-driven steps of a gait file whose gait_scheduler is
-   * "rolling_lateral_debt"; null under the gait switching table. Solver
-   * thread. */
-  const RollingStepScheduler* absl_nullable rollingStepScheduler() const {
-    return rollingStepScheduler_.has_value() ? &*rollingStepScheduler_
-                                             : nullptr;
-  }
-
   /** The gait switching table the manager selects gaits from, slowest first
    * (gaitModeStatesFromConfig() of its gait file). Fixed after Create(). */
   absl::Span<const GaitModeStateConfig> gaitModeStates() const {

@@ -370,9 +370,8 @@ TEST(PerLegFootholds, theBipedsGaitPhaseIsUnchanged) {
             0.0);
   EXPECT_NEAR(reference.getSwingPhaseVariable(kContactLeftIndex, /*time=*/0.8),
               0.5, kTolerance);
-  EXPECT_NEAR(
-      reference.getSwingPhaseVariableRate(kContactLeftIndex, /*time=*/0.8),
-      1.0 / (1.0 - 0.6), kTolerance);
+  EXPECT_NEAR(reference.getSwingPhaseVariable(kContactLeftIndex, /*time=*/0.9),
+              (0.9 - 0.6) / (1.0 - 0.6), kTolerance);
 }
 
 TEST(PerLegFootholds, eachLegOfTheTrotHasItsSwingPhase) {
@@ -400,12 +399,11 @@ TEST(PerLegFootholds, eachLegOfTheTrotHasItsSwingPhase) {
     EXPECT_NEAR(
         reference.getSwingPhaseVariable(legIndex, 0.5 * (liftOff + touchDown)),
         0.5, kTolerance);
-    EXPECT_NEAR(reference.getSwingPhaseVariableRate(legIndex, liftOff + 0.01),
-                1.0 / (touchDown - liftOff), kTolerance);
-    EXPECT_NEAR(reference.getSwingPhaseVariableRate(legIndex, touchDown - 0.01),
-                1.0 / (touchDown - liftOff), kTolerance);
+    EXPECT_NEAR(reference.getSwingPhaseVariable(legIndex, liftOff + 0.01),
+                0.01 / (touchDown - liftOff), kTolerance);
+    EXPECT_NEAR(reference.getSwingPhaseVariable(legIndex, touchDown - 0.01),
+                1.0 - 0.01 / (touchDown - liftOff), kTolerance);
     EXPECT_EQ(reference.getSwingPhaseVariable(legIndex, stanceTime), 0.0);
-    EXPECT_EQ(reference.getSwingPhaseVariableRate(legIndex, stanceTime), 0.0);
   }
   EXPECT_EQ(reference.getSwingPhaseVariable(kNumLegs, /*time=*/0.35), 0.0)
       << "a leg the settings do not have";

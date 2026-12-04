@@ -84,9 +84,10 @@ struct ReferenceSettings {
 };
 
 /**
- * The command limits a TargetTrajectoriesCalculatorBase and a
- * ProceduralMpcMotionManager hold until their applyCommandLimits() applies a
- * ReferenceSettings: cmdMaxLinvelBaseRtWorldEwrtHeadingX and
+ * The command limits a ProceduralMpcMotionManager holds until its
+ * applyCommandLimits() applies a ReferenceSettings (a
+ * TargetTrajectoriesCalculatorBase holds only the height bound):
+ * cmdMaxLinvelBaseRtWorldEwrtHeadingX and
  * cmdMaxLinvelBaseRtWorldEwrtHeadingY [m/s],
  * cmdMaxErrPosBaseRtSurfaceEwrtWorldZ [m] and cmdMaxAngvelBaseRtWorldEwrtWorldZ
  * [rad/s].

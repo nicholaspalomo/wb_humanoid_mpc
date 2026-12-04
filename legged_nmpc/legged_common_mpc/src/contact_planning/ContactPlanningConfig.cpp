@@ -250,7 +250,7 @@ void appendHlipWarnings(const ContactPlanningConfig& config,
   // step until the gait locks into a wide/narrow limit cycle that falls (H-LIP
   // README section 3b). Which of the two happens is what the start-up summary
   // rolls out
-  // (HlipContactPlanner::computeStartUpNormPosLfootRtRfootEwrtHeadingYTraj); a
+  // (HlipContactPlanner::rollOutStartUpNormPosLfootRtRfootEwrtHeadingYTraj); a
   // first step without margin is reported either way, because the summary is
   // the only place that said so and nothing checked it.
   const absl::StatusOr<scalar_t> startUpStep =

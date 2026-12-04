@@ -251,44 +251,6 @@ scalar_t evaluateOcpQpObjective(const OcpQpProblem& problem,
   return objective;
 }
 
-scalar_t evaluateOcpQpMaxHardViolation(const OcpQpProblem& problem,
-                                       absl::Span<const vector_t> x,
-                                       absl::Span<const vector_t> u) {
-  const int N = problem.numStages();
-  scalar_t maxViolation = (x[0] - problem.x0).cwiseAbs().maxCoeff();
-  for (int k = 0; k <= N; ++k) {
-    const OcpQpStage& s = problem.stages[k];
-    const vector_t& xk = x[k];
-    for (size_t i = 0; i < s.idxbx.size(); ++i) {
-      maxViolation = std::max(
-          {maxViolation, s.lbx(i) - xk(s.idxbx[i]), xk(s.idxbx[i]) - s.ubx(i)});
-    }
-    if (k < N) {
-      const vector_t& uk = u[k];
-      for (size_t i = 0; i < s.idxbu.size(); ++i) {
-        maxViolation = std::max({maxViolation, s.lbu(i) - uk(s.idxbu[i]),
-                                 uk(s.idxbu[i]) - s.ubu(i)});
-      }
-      const vector_t residual = s.A * xk + s.B * uk + s.b - x[k + 1];
-      maxViolation = std::max(maxViolation, residual.cwiseAbs().maxCoeff());
-    }
-    if (s.numGeneralConstraints() > 0) {
-      vector_t g = s.C * xk;
-      if (k < N) {
-        g.noalias() += s.D * u[k];
-      }
-      for (int row = 0; row < s.numGeneralConstraints(); ++row) {
-        const bool isSoft = std::binary_search(s.softGeneralIndices.begin(),
-                                               s.softGeneralIndices.end(), row);
-        if (isSoft) continue;
-        maxViolation =
-            std::max({maxViolation, s.lg(row) - g(row), g(row) - s.ug(row)});
-      }
-    }
-  }
-  return maxViolation;
-}
-
 namespace {
 
 /** InvalidArgument when the stages of `problem` are inconsistent with each
@@ -540,19 +502,18 @@ class OcpQpHpipmSolver::Impl {
     // declared hard stayed mapped onto a slack pair, and shared that slack pair
     // with the row that had just become soft. HPIPM then relaxed a constraint
     // the caller expected to be enforced, so the wrapper returned either a
-    // point violating a hard row (which evaluateOcpQpMaxHardViolation,
-    // skipping exactly the rows listed in softGeneralIndices, reports as a
-    // violation) or a spurious non-SUCCESS status on data that is perfectly
-    // feasible. Inside MixedIntegerOcpQp, which reuses one OcpQpHpipmSolver
-    // across hundreds of same-dimension relaxations, such a spurious failure
-    // silently prunes a branch-and-bound node and the planner loses the
-    // solution without any diagnostic. Nothing in the documented contract of
-    // this wrapper forbids the caller from changing which rows are soft between
-    // solves: OcpQpStage accepts any sorted, in-range subset and checkStage
-    // validates exactly that. The formulation happens to emit all hard rows
-    // before all soft ones today, which pins the soft set through (ng, nsg)
-    // alone and hides the problem, but that ordering is an incidental choice of
-    // the assembler and must not be relied upon here.
+    // point violating a hard row (one not listed in softGeneralIndices) or a
+    // spurious non-SUCCESS status on data that is perfectly feasible. Inside
+    // MixedIntegerOcpQp, which reuses one OcpQpHpipmSolver across hundreds of
+    // same-dimension relaxations, such a spurious failure silently prunes a
+    // branch-and-bound node and the planner loses the solution without any
+    // diagnostic. Nothing in the documented contract of this wrapper forbids
+    // the caller from changing which rows are soft between solves: OcpQpStage
+    // accepts any sorted, in-range subset and checkStage validates exactly
+    // that. The formulation happens to emit all hard rows before all soft ones
+    // today, which pins the soft set through (ng, nsg) alone and hides the
+    // problem, but that ordering is an incidental choice of the assembler and
+    // must not be relied upon here.
     //
     // d_ocp_qp_set_idxs_rev writes all nb + ng entries of the stage, so stale
     // entries are overwritten instead of being left in place. The buffer is

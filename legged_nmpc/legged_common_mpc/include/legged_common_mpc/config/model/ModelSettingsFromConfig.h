@@ -72,15 +72,6 @@ inline constexpr absl::string_view kPositionAndOrientationStanceConstraint =
 std::vector<std::string> stanceConstraintNames();
 
 /**
- * The stance_constraint name of the rows that `config` selects:
- * footConstraintFromConfig() undone for its two settings constrainAttitude
- * and constrainYawRateAboutContactNormal, of which constrainAttitude false
- * is "position" whatever the other one is (three rows have no yaw-rate row).
- */
-absl::string_view stanceConstraintName(
-    const ModelSettings::FootConstraintConfig& config);
-
-/**
  * model_settings.foot_constraint: the gains of the foot constraints, the
  * weights of their soft forms and the rows of the stance constraint, whose name
  * sets the two settings of ModelSettings::FootConstraintConfig that the

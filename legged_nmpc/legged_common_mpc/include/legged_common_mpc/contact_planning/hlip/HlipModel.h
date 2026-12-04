@@ -119,8 +119,6 @@ class HlipModel {
   /** [1/s] the pendulum's natural frequency w = sqrt(g / z0). */
   scalar_t naturalFrequency() const { return omega_; }
 
-  const Matrix2& stepToStepA() const { return stepToStepA_; }
-  const vector2_t& stepToStepB() const { return stepToStepB_; }
   /** The deadbeat row K, so that u = uNominal + K (x - xNominal). */
   const vector2_t& deadbeatGain() const { return deadbeatGain_; }
 
@@ -133,12 +131,6 @@ class HlipModel {
    * stance foot becomes the stance foot. */
   static State applyStepTransition(const State& state,
                                    scalar_t errPosFootRtWorldEwrtLocal);
-
-  /** The pre-impact state after one whole step of length
-   * `errPosFootRtWorldEwrtLocal`, i.e. A x
-   * + B u. */
-  State applyStepToStep(const State& state,
-                        scalar_t errPosFootRtWorldEwrtLocal) const;
 
   /** The pre-impact fixed point of the period-one orbit walked with a constant
    * step length. */

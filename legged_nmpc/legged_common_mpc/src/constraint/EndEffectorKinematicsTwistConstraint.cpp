@@ -52,7 +52,6 @@ EndEffectorKinematicsTwistConstraint::EndEffectorKinematicsTwistConstraint(
     size_t numConstraints,
     Config config)
     : StateInputConstraint(ConstraintOrder::Linear),
-      normalTerrainEwrtWorld_(0.0, 0.0, 1.0),
       endEffectorKinematicsPtr_(endEffectorKinematics.clone()),
       numConstraints_(numConstraints),
       config_(std::move(config)) {
@@ -64,7 +63,6 @@ EndEffectorKinematicsTwistConstraint::EndEffectorKinematicsTwistConstraint(
 EndEffectorKinematicsTwistConstraint::EndEffectorKinematicsTwistConstraint(
     const EndEffectorKinematicsTwistConstraint& rhs)
     : StateInputConstraint(rhs),
-      normalTerrainEwrtWorld_(rhs.normalTerrainEwrtWorld_),
       rotmatWorldRtSurface_(rhs.rotmatWorldRtSurface_),
       constrainYawRateAboutNormal_(rhs.constrainYawRateAboutNormal_),
       endEffectorKinematicsPtr_(rhs.endEffectorKinematicsPtr_->clone()),
@@ -118,7 +116,7 @@ matrix3_t EndEffectorKinematicsTwistConstraint::getTiltRateMap(
 
 vector3_t EndEffectorKinematicsTwistConstraint::getNormalSurfaceEwrtWorld()
     const {
-  if (!rotmatWorldRtSurface_.has_value()) return normalTerrainEwrtWorld_;
+  if (!rotmatWorldRtSurface_.has_value()) return vector3_t::UnitZ();
   return rotmatWorldRtSurface_->row(kZAxisIndex).transpose();
 }
 

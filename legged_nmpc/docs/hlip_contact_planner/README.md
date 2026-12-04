@@ -162,7 +162,7 @@ not fit `hlip.max_pos_lfoot_rt_rfoot_ewrt_heading_y` whenever the configuration 
 
 Whether a step that does not fit is fatal depends on how much is cut, so the print does not stop at "does not fit": it
 rolls the lateral reduced model forward from the standstill under the planner's own step law and clip
-(`HlipContactPlanner::computeStartUpNormPosLfootRtRfootEwrtHeadingYTraj`) and says whether the gait recovers or locks. At `T_dsp = 0.05 s` and a
+(`HlipContactPlanner::rollOutStartUpNormPosLfootRtRfootEwrtHeadingYTraj`) and says whether the gait recovers or locks. At `T_dsp = 0.05 s` and a
 0.45 m reach, `T_ssp = 0.5 s` locks into an alternating 0.45 / 0.15 m cycle, while `T_ssp = 0.35 s` is clipped from
 0.47 m to 0.45 m and recovers (0.45, 0.253, 0.228, then 0.25 m); the shipped 0.25 s cadence fits a 0.40 m reach and
 recovers against a 0.35 m one (0.35, 0.205, 0.207, then 0.25 m).

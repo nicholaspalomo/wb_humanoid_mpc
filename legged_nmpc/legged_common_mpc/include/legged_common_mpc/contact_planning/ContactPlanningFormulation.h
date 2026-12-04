@@ -232,9 +232,6 @@ struct ContactPlanningFormulation {
   void setLogicRule(absl::string_view name, bool on) {
     setListed(logicRules, name, on);
   }
-  void setSearchStage(absl::string_view name, bool on) {
-    setListed(search, name, on);
-  }
   void setCost(absl::string_view name, bool on) { setListed(costs, name, on); }
 
   /** True when the heading model (the ACoM dynamics block) is part of the

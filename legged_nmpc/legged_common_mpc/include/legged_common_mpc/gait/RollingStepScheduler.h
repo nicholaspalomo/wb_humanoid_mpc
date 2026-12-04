@@ -206,10 +206,6 @@ class RollingStepScheduler {
   /** The swings of the last update(), in increasing lift-off time. */
   absl::Span<const RollingStepSwing> swings() const { return swings_; }
 
-  /** [m] The lateral debt of each contact at the last update's initial time, in
-   * contact order. */
-  absl::Span<const scalar_t> lateralDebts() const { return debts_; }
-
   /**
    * Returns [m/s] the rate of the lateral debt of the contact of `geometry`
    * under the command `cmdTwistBaseRtWorldEwrtHeading` ([v_x, v_y, yaw rate]):

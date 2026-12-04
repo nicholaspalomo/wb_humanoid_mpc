@@ -52,6 +52,19 @@ HlipModel makePaperModel() {
   return *std::move(model);
 }
 
+/** The pre-impact state after one whole step of length
+ * `errPosFootRtWorldEwrtLocal` (A x + B u of the step-to-step map): the impact,
+ * then the double support drift, then the single support flow. */
+HlipModel::State stepToStep(const HlipModel& model,
+                            const HlipModel::State& state,
+                            scalar_t errPosFootRtWorldEwrtLocal) {
+  const HlipModel::State afterImpact =
+      HlipModel::applyStepTransition(state, errPosFootRtWorldEwrtLocal);
+  const HlipModel::State afterDrift =
+      HlipModel::flowDoubleSupport(afterImpact, model.dspDuration());
+  return model.flowSingleSupport(afterDrift, model.sspDuration());
+}
+
 /** A cadence with a non-zero double support, which changes every matrix in the
  * step-to-step map. */
 HlipModel makeDoubleSupportModel() {
@@ -106,33 +119,21 @@ TEST(HlipModel, naturalFrequencyAndStepDuration) {
   EXPECT_NEAR(model.stepDuration(), 0.4, kTol);
 }
 
-TEST(HlipModel, stepToStepMapComposesTheFlows) {
-  const HlipModel model = makeDoubleSupportModel();
-  const HlipModel::State state(0.05, 0.3);
-  const scalar_t errPosFootRtWorldEwrtLocal = 0.2;
-
-  // The map is the impact, then the double support drift, then the single
-  // support flow.
-  const HlipModel::State afterImpact =
-      HlipModel::applyStepTransition(state, errPosFootRtWorldEwrtLocal);
-  const HlipModel::State afterDrift =
-      HlipModel::flowDoubleSupport(afterImpact, model.dspDuration());
-  const HlipModel::State expected =
-      model.flowSingleSupport(afterDrift, model.sspDuration());
-
-  const HlipModel::State actual =
-      model.applyStepToStep(state, errPosFootRtWorldEwrtLocal);
-  EXPECT_NEAR(actual(0), expected(0), kTol);
-  EXPECT_NEAR(actual(1), expected(1), kTol);
-}
-
 TEST(HlipModel, deadbeatGainIsNilpotent) {
   // Core property of the H-LIP step controller: A + B K has both eigenvalues
   // at zero, so the error is gone after two steps without a single tuned gain.
   for (const HlipModel& model : {makePaperModel(), makeDoubleSupportModel()}) {
+    // A and B of the step-to-step map, column by column.
+    HlipModel::Matrix2 stepToStepA;
+    stepToStepA.col(0) = stepToStep(model, HlipModel::State(1.0, 0.0),
+                                    /*errPosFootRtWorldEwrtLocal=*/0.0);
+    stepToStepA.col(1) = stepToStep(model, HlipModel::State(0.0, 1.0),
+                                    /*errPosFootRtWorldEwrtLocal=*/0.0);
+    const HlipModel::State stepToStepB =
+        stepToStep(model, HlipModel::State::Zero(),
+                   /*errPosFootRtWorldEwrtLocal=*/1.0);
     const HlipModel::Matrix2 closedLoop =
-        model.stepToStepA() +
-        model.stepToStepB() * model.deadbeatGain().transpose();
+        stepToStepA + stepToStepB * model.deadbeatGain().transpose();
     EXPECT_NEAR(closedLoop.trace(), 0.0, 1.0e-9);
     EXPECT_NEAR(closedLoop.determinant(), 0.0, 1.0e-9);
     EXPECT_NEAR((closedLoop * closedLoop).norm(), 0.0, 1.0e-9);
@@ -145,7 +146,7 @@ TEST(HlipModel, periodOneOrbitIsAFixedPoint) {
     const HlipModel::State orbit =
         model.periodOneOrbit(errPosFootRtWorldEwrtLocal);
     const HlipModel::State next =
-        model.applyStepToStep(orbit, errPosFootRtWorldEwrtLocal);
+        stepToStep(model, orbit, errPosFootRtWorldEwrtLocal);
     EXPECT_NEAR(next(0), orbit(0), 1.0e-9);
     EXPECT_NEAR(next(1), orbit(1), 1.0e-9);
   }
@@ -191,11 +192,11 @@ TEST(HlipModel, periodTwoOrbitAlternates) {
       model.periodTwoOrbit(leftStep, rightStep);
 
   const HlipModel::State afterLeft =
-      model.applyStepToStep(orbit.beforeFirstStep, leftStep);
+      stepToStep(model, orbit.beforeFirstStep, leftStep);
   EXPECT_NEAR(afterLeft(0), orbit.beforeSecondStep(0), 1.0e-9);
   EXPECT_NEAR(afterLeft(1), orbit.beforeSecondStep(1), 1.0e-9);
   const HlipModel::State afterRight =
-      model.applyStepToStep(orbit.beforeSecondStep, rightStep);
+      stepToStep(model, orbit.beforeSecondStep, rightStep);
   EXPECT_NEAR(afterRight(0), orbit.beforeFirstStep(0), 1.0e-9);
   EXPECT_NEAR(afterRight(1), orbit.beforeFirstStep(1), 1.0e-9);
 
@@ -215,7 +216,7 @@ TEST(HlipModel, deadbeatControllerRecoversInTwoSteps) {
   for (int step = 0; step < 2; ++step) {
     const scalar_t command =
         model.deadbeatStepLength(state, orbit, errPosFootRtWorldEwrtLocal);
-    state = model.applyStepToStep(state, command);
+    state = stepToStep(model, state, command);
   }
   EXPECT_NEAR(state(0), orbit(0), 1.0e-9);
   EXPECT_NEAR(state(1), orbit(1), 1.0e-9);

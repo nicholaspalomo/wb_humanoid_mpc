@@ -129,10 +129,6 @@ class BreakFrequencyAlphaFilter final {
     return output_;
   }
 
-  /** The output of the last update(), or the initial output before the first
-   * one. */
-  const vector_t& getOutput() const { return output_; }
-
   /** Back to the state after construction: the initial output and no clock. The
    * break frequency is kept. */
   void reset() {

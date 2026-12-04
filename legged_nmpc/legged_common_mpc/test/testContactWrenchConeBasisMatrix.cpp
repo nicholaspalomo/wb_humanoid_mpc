@@ -256,18 +256,6 @@ std::vector<vector2_t> frictionPolygonVertices(
   return vertices;
 }
 
-/** Whether a tangential force (at unit normal force) satisfies the friction
- * rows, the first `numFacets` rows. */
-bool satisfiesFrictionRows(const ContactWrenchConeRows& rows,
-                           size_t numFacets,
-                           const vector2_t& tangentialRatio) {
-  const vector3_t forceContactEwrtContact(tangentialRatio.x(),
-                                          tangentialRatio.y(), 1.0);
-  return (rows.A_f.topRows(static_cast<Eigen::Index>(numFacets)) *
-          forceContactEwrtContact)
-             .minCoeff() >= 0.0;
-}
-
 /**
  * Samples wrenches of the cone the rows define: candidates from a box that
  * contains its Fz = 1 slice (a tangential ratio up to mu, a center of pressure
@@ -1086,8 +1074,9 @@ TEST(NonNegativeBasisScalingsTest,
           (B * minimumNorm.cwiseMax(0.0) - wrenchContactEwrtContact).norm(),
           1.0e-3 * wrenchContactEwrtContact.norm())
           << generatorSet;
-      const vector_t lambda =
-          basis.solveNonNegativeScalings(wrenchContactEwrtContact);
+      const vector_t lambda = solveNonNegativeBasisScalings(
+          basis.getBasisMatrix(), basis.getBasisMatrixPseudoInverse(),
+          wrenchContactEwrtContact);
       EXPECT_GE(lambda.minCoeff(), 0.0) << generatorSet;
       EXPECT_LE((B * lambda - wrenchContactEwrtContact).norm(),
                 kRepresentableTolerance * wrenchContactEwrtContact.norm())
@@ -1123,7 +1112,10 @@ TEST(NonNegativeBasisScalingsTest,
         basis.getBasisMatrixPseudoInverse() * wrenchContactEwrtContact;
     ASSERT_GE(minimumNorm.minCoeff(), 0.0) << generatorSet;
     EXPECT_TRUE(
-        (basis.solveNonNegativeScalings(wrenchContactEwrtContact) - minimumNorm)
+        (solveNonNegativeBasisScalings(basis.getBasisMatrix(),
+                                       basis.getBasisMatrixPseudoInverse(),
+                                       wrenchContactEwrtContact) -
+         minimumNorm)
             .isZero(0.0))
         << generatorSet;
   }
@@ -1139,7 +1131,8 @@ TEST(NonNegativeBasisScalingsTest,
     const vector6_t outside = (vector6_t() << 100.0, 0.0, 50.0, 0.0, 0.0, 0.0)
                                   .finished();  // twice the friction limit
     ASSERT_LT(worstConeRow(rows, outside), 0.0);
-    const vector_t lambda = basis.solveNonNegativeScalings(outside);
+    const vector_t lambda = solveNonNegativeBasisScalings(
+        basis.getBasisMatrix(), basis.getBasisMatrixPseudoInverse(), outside);
     EXPECT_GE(lambda.minCoeff(), 0.0) << generatorSet;
     EXPECT_GE(worstConeRow(rows, vector6_t(basis.getBasisMatrix() * lambda)),
               -1.0e-9 * outside.norm())

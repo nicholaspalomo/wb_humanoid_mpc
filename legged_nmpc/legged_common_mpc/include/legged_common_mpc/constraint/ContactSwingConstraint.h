@@ -95,7 +95,6 @@ class ContactSwingConstraint final : public StateInputConstraint {
   size_t getNumConstraints(scalar_t /*time*/) const override {
     return kNumConstraints;
   }
-  scalar_t getPositionGain() const { return positionGain_; }
 
   /** The residual at the pre-computation's swing reference; zero rows, and a
    * zero linearization, when it has none for the contact. */

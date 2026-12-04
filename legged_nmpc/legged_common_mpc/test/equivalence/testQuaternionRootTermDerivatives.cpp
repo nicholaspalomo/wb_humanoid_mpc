@@ -378,8 +378,9 @@ DroppedTerm droppedRateMapTerm(EndEffectorKinematicsTwistConstraint& constraint,
     dropped.errorBound.col(i) = column.errorBound;
     dropped.truncation.col(i) = column.truncation;
   }
-  const vector3_t& normalTerrainEwrtWorld =
-      constraint.getNormalTerrainEwrtWorld();
+  // The constraint carries no patch, so its rows are about the world z axis.
+  EXPECT_FALSE(constraint.getRotmatWorldRtSurface().has_value());
+  const vector3_t normalTerrainEwrtWorld = vector3_t::UnitZ();
   const matrix3_t projection =
       matrix3_t::Identity() -
       normalTerrainEwrtWorld * normalTerrainEwrtWorld.transpose();

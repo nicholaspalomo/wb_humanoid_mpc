@@ -372,12 +372,6 @@ ContactWrenchConeBasisMatrix::ContactWrenchConeBasisMatrix(
       (0.5 * (nullSpaceProjector_ + nullSpaceProjector_.transpose())).eval();
 }
 
-vector_t ContactWrenchConeBasisMatrix::solveNonNegativeScalings(
-    const vector6_t& wrenchContactEwrtContact) const {
-  return solveNonNegativeBasisScalings(B_local_, B_pinv_local_,
-                                       wrenchContactEwrtContact);
-}
-
 vector_t solveNonNegativeLeastSquares(const matrix_t& A, const vector_t& b) {
   const Eigen::Index numColumns = A.cols();
   vector_t x = vector_t::Zero(numColumns);

@@ -287,15 +287,6 @@ scalar_t SwitchedModelReferenceManager::getSwingPhaseVariable(
                                legs[legIndex].contactIndices, time);
 }
 
-scalar_t SwitchedModelReferenceManager::getSwingPhaseVariableRate(
-    size_t legIndex, scalar_t time) const {
-  const std::vector<ModelSettings::Leg>& legs =
-      mpcRobotModelPtr_->modelSettings.legs;
-  if (legIndex >= legs.size()) return 0.0;
-  return legSwingPhaseVariableRate(this->getModeSchedule(), numContacts_,
-                                   legs[legIndex].contactIndices, time);
-}
-
 void SwitchedModelReferenceManager::configureNominalStance(
     const vector_t& nominalState) {
   PinocchioInterface pinocchioInterface = pinocchioInterface_;

@@ -153,17 +153,6 @@ class EndEffectorKinematicsTwistConstraint final : public StateInputConstraint {
     return constrainYawRateAboutNormal_;
   }
 
-  /** Sets the ground contact plane normal (default: {0, 0, 1} for flat ground).
-   */
-  void setNormalTerrainEwrtWorld(const vector3_t& normalTerrainEwrtWorld) {
-    normalTerrainEwrtWorld_ = normalTerrainEwrtWorld.normalized();
-  }
-
-  /** Gets the current ground contact plane normal. */
-  const vector3_t& getNormalTerrainEwrtWorld() const {
-    return normalTerrainEwrtWorld_;
-  }
-
   /**
    * Writes the rows in the frame of a contact patch, p_R_w =
    * `rotmatWorldRtSurface` (ContactPatchFrame.h): the position, the velocity,
@@ -178,8 +167,8 @@ class EndEffectorKinematicsTwistConstraint final : public StateInputConstraint {
     rotmatWorldRtSurface_ = rotmatWorldRtSurface;
   }
 
-  /** Writes the rows in the world frame again, about the ground plane normal:
-   * the default. */
+  /** Writes the rows in the world frame again, about the world z axis as the
+   * plane normal: the default. */
   void clearRotmatWorldRtSurface() { rotmatWorldRtSurface_.reset(); }
 
   const std::optional<matrix3_t>& getRotmatWorldRtSurface() const {
@@ -249,7 +238,6 @@ class EndEffectorKinematicsTwistConstraint final : public StateInputConstraint {
    */
   matrix_t inPatchFrame(const matrix_t& gains) const;
 
-  vector3_t normalTerrainEwrtWorld_;
   // p_R_w of the patch the rows are written in; empty: the world frame.
   std::optional<matrix3_t> rotmatWorldRtSurface_;
   bool constrainYawRateAboutNormal_ = false;

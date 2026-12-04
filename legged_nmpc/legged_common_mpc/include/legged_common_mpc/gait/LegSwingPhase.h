@@ -85,13 +85,6 @@ scalar_t legSwingPhaseVariable(const ModeSchedule& schedule,
                                absl::Span<const size_t> legContactIndices,
                                scalar_t time);
 
-/** Returns d legSwingPhaseVariable() / dt [1/s]: 1 / (touchDown - liftOff) in
- * swing, 0 wherever the phase is constant. */
-scalar_t legSwingPhaseVariableRate(const ModeSchedule& schedule,
-                                   size_t numContacts,
-                                   absl::Span<const size_t> legContactIndices,
-                                   scalar_t time);
-
 /**
  * Returns the duration [s] of the stance the leg begins by touching down at
  * `touchDownTime`: from there to its next lift-off. If the schedule does not
