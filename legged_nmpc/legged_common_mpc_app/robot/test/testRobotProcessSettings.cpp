@@ -50,6 +50,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_state_estimator/KalmanBaseEstimator.h"
 #include "legged_state_estimator/StateEstimatorRegistry.h"
 #include "mujoco_sim_interface/MujocoSimInterface.h"
+#include "mujoco_sim_interface/MujocoUtils.h"
 #include "robot_model/ContactEstimatorRegistry.h"
 
 /*
@@ -166,8 +167,13 @@ TEST(RobotProcessSettings,
       settingsOfText("mpc { time_horizon: 1.0 }\n");
   ASSERT_TRUE(settings.ok()) << settings.status();
   EXPECT_EQ(settings->contactEstimator, "cheater_sim");
-  EXPECT_DOUBLE_EQ(settings->simulator.minForceMjcontactEwrtMjcontactX, 5.0);
-  EXPECT_DOUBLE_EQ(settings->simulator.contactTimelineWindow, 5.0);
+  // The schema's defaults are the simulator's own.
+  EXPECT_DOUBLE_EQ(settings->simulator.minForceMjcontactEwrtMjcontactX,
+                   ::robot::mujoco_sim_interface::MujocoSimConfig::
+                       kNomMinForceMjcontactEwrtMjcontactX);
+  EXPECT_DOUBLE_EQ(
+      settings->simulator.contactTimelineWindow,
+      ::robot::mujoco_sim_interface::ContactTimeline::kDefaultWindowSeconds);
   EXPECT_EQ(settings->simulator.gantryHold, "weld_constraint");
   EXPECT_TRUE(settings->simulator.projectile.empty());
   EXPECT_DOUBLE_EQ(settings->fallRecovery.maxTiltangleBaseRtWorld, 0.0)

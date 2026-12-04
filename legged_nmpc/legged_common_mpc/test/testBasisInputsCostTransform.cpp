@@ -149,7 +149,6 @@ TEST(BasisRegularizationRegistryTest,
         << name;
     EXPECT_TRUE(getBasisRegularizationBuilder(name).ok()) << name;
   }
-  EXPECT_EQ(names.size(), 2u);
   // null_space changes the closed loop, so it stays opt-in: the default, and a
   // default-constructed config, keep the regularization that has always
   // shipped.

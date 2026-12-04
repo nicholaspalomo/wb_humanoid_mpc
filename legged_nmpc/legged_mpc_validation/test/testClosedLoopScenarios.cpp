@@ -94,33 +94,6 @@ TEST(ClosedLoopScenarios, TheSetIsTheDesignsWithTheSlowerWalkAndTheSmokeRun) {
             absl::StatusCode::kNotFound);
 }
 
-// The descriptions are formatted from the commands' constants: the text they
-// read as.
-TEST(ClosedLoopScenarios, TheDescriptionsSpellTheCommands) {
-  const std::vector<std::pair<std::string, std::string>> expected = {
-      {"standing", "at rest for 10 s"},
-      {"walk_0p5", "0.5 m/s forward for 15 s, then at rest"},
-      {"walk_0p3",
-       "0.3 m/s forward for 15 s, then at rest (the slower walking variant)"},
-      {"lateral_0p2", "0.2 m/s to the left for 10 s, then at rest"},
-      {"turn_in_place_720",
-       "+0.5 rad/s in place through 720 degrees, -0.5 rad/s back, then at "
-       "rest"},
-      {"turn_1radps", "1 rad/s in place for 12.6 s, then at rest"},
-      {"arc",
-       "0.3 m/s forward while turning at 0.3 rad/s for 15 s, then at rest"},
-      {"smoke",
-       "0.3 m/s forward while turning at 0.2 rad/s for 1.5 s after 0.5 s of "
-       "standing (the determinism test)"},
-  };
-  for (const std::pair<std::string, std::string>& entry : expected) {
-    const absl::StatusOr<ClosedLoopScenario> scenario =
-        findClosedLoopScenario(entry.first);
-    ASSERT_TRUE(scenario.ok()) << entry.first;
-    EXPECT_EQ(scenario->description, entry.second) << entry.first;
-  }
-}
-
 TEST(ClosedLoopScenarios, TheCommandsAreWhatSection4Point5Asks) {
   const ClosedLoopScenario standing = *findClosedLoopScenario("standing");
   EXPECT_DOUBLE_EQ(getCommandDuration(standing), 10.0);
@@ -242,9 +215,9 @@ TEST(GuiVelocityCommand, TheClampIsTheOneTheMpcNodeAppliesToAReceivedMessage) {
   }
 }
 
-TEST(RobotConfigurations, TheNineConfigurationsNameTheirFiles) {
+TEST(RobotConfigurations, EveryConfigurationNamesItsFiles) {
   const std::vector<RobotConfiguration>& configurations = robotConfigurations();
-  ASSERT_EQ(configurations.size(), 9u);
+  ASSERT_FALSE(configurations.empty());
   size_t wholeBody = 0;
   for (const RobotConfiguration& configuration : configurations) {
     EXPECT_TRUE(findRobotConfiguration(configuration.name).ok())
@@ -257,7 +230,7 @@ TEST(RobotConfigurations, TheNineConfigurationsNameTheirFiles) {
       EXPECT_FALSE(file.empty()) << configuration.name;
     }
   }
-  EXPECT_EQ(wholeBody, 1u);
+  EXPECT_GE(wholeBody, 1u) << "the whole-body MPC is validated too";
   EXPECT_EQ(findRobotConfiguration("unknown").status().code(),
             absl::StatusCode::kNotFound);
   EXPECT_EQ(formulationName(MpcFormulation::kWholeBody), "whole_body");

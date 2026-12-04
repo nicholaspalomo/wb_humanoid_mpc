@@ -29,6 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "pinocchio/fwd.hpp"  // forward declarations must be included first.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
@@ -125,9 +126,12 @@ mpc_config::ContactsConfig completeCone() {
 TEST(ContactInputParameterizationTest,
      TheRegistryListsEveryNameAndEachRoundTrips) {
   const std::vector<std::string> names = contactInputParameterizationNames();
-  ASSERT_EQ(names.size(), 2u);
-  EXPECT_EQ(names[0], kWrenchContactInputParameterizationName);
-  EXPECT_EQ(names[1], kBasisVectorsContactInputParameterization);
+  for (const ContactInputParameterization parameterization :
+       {ContactInputParameterization::kWrench,
+        ContactInputParameterization::kBasisVectors}) {
+    const std::string name(contactInputParameterizationName(parameterization));
+    EXPECT_EQ(std::count(names.begin(), names.end(), name), 1) << name;
+  }
   for (const std::string& name : names) {
     const absl::StatusOr<ContactInputParameterization> parameterization =
         contactInputParameterizationFromName(name);

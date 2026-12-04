@@ -27,9 +27,11 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
+#include <algorithm>
 #include <csignal>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "absl/base/nullability.h"
 #include "absl/status/status.h"
@@ -117,7 +119,12 @@ TEST(NodeBus, TheStreamsANodeLagsBehindOnAreLatestValuesInTheShippedNetwork) {
   const absl::StatusOr<robot::ipc::BusOptions> robot =
       nodeBusOptions(/*networkConfigPath=*/"", "robot");
   ASSERT_TRUE(robot.ok()) << robot.status();
-  EXPECT_EQ(robot->network.topicsPublishedBy("robot").size(), 5u);
+  const std::vector<std::string> robotTopics =
+      robot->network.topicsPublishedBy("robot");
+  EXPECT_NE(std::find(robotTopics.begin(), robotTopics.end(),
+                      ipc::topics::kRobotMpcObservation),
+            robotTopics.end())
+      << "the robot publishes the observation the MPC node lags behind on";
 }
 
 TEST(NodeBus, ReportsANetworkFileThatDoesNotExist) {

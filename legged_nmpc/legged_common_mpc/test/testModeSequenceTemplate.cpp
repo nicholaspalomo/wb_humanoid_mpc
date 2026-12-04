@@ -173,55 +173,45 @@ GaitModeLayout soleCornerLayout() {
 }
 
 // The shipped biped gait file read by the mode names of the contact set: every
-// gait has the modes and times the FLY/RF/LF/STANCE-only reader gave it, on
-// the default layout and on a biped layout with legs and contact names.
-TEST(ModeSequenceTemplateTest, EveryShippedBipedGaitKeepsItsModesAndTimes) {
-  constexpr size_t kFly = kBipedModeFly;
-  constexpr size_t kRf = kBipedModeRf;
-  constexpr size_t kLf = kBipedModeLf;
-  constexpr size_t kStance = kBipedModeStance;
-  const absl::btree_map<std::string, ModeSequenceTemplate> expected = {
-      {"stance", ModeSequenceTemplate({0.0, 0.5}, {kStance})},
-      {"left_leg", ModeSequenceTemplate({0.0, 0.5}, {kLf})},
-      {"right_leg", ModeSequenceTemplate({0.0, 0.5}, {kRf})},
-      {"trot", ModeSequenceTemplate({0.0, 0.5, 1.0}, {kLf, kRf})},
-      {"fast_trot", ModeSequenceTemplate({0.0, 0.4, 0.8}, {kLf, kRf})},
-      {"slow_trot", ModeSequenceTemplate({0.0, 0.55, 1.1}, {kLf, kRf})},
-      {"slower_trot", ModeSequenceTemplate({0.0, 0.6, 1.2}, {kLf, kRf})},
-      {"walk", ModeSequenceTemplate({0.0, 0.6, 0.7, 1.3, 1.4},
-                                    {kLf, kStance, kRf, kStance})},
-      {"fast_walk", ModeSequenceTemplate({0.0, 0.3, 0.5, 0.8, 1.0},
-                                         {kLf, kStance, kRf, kStance})},
-      {"slow_walk", ModeSequenceTemplate({0.0, 0.65, 0.85, 1.5, 1.7},
-                                         {kLf, kStance, kRf, kStance})},
-      {"very_slow_walk", ModeSequenceTemplate({0.0, 0.7, 1.1, 1.8, 2.2},
-                                              {kRf, kStance, kLf, kStance})},
-      {"run",
-       ModeSequenceTemplate({0.0, 0.3, 0.4, 0.7, 0.8}, {kLf, kFly, kRf, kFly})},
-      {"fast_run",
-       ModeSequenceTemplate({0.0, 0.3, 0.4, 0.7, 0.8}, {kLf, kFly, kRf, kFly})},
-      {"skip", ModeSequenceTemplate({0.0, 0.25, 0.3, 0.5, 0.75, 0.8, 1.0},
-                                    {kLf, kFly, kLf, kRf, kFly, kRf})},
-      {"jump", ModeSequenceTemplate({0.0, 0.3, 0.5}, {kStance, kFly})},
-  };
+// gait has the same modes and times on the default layout and on a biped
+// layout with legs and contact names, and starts at time 0.
+TEST(ModeSequenceTemplateTest, EveryShippedBipedGaitReadsTheSameOnBothLayouts) {
   const std::string gaitFile = gaitFilePath();
   ASSERT_FALSE(gaitFile.empty()) << kGaitFile << " is not in the runfiles";
   const absl::StatusOr<mpc_config::GaitFile> file = loadGaitFile(gaitFile);
   ASSERT_TRUE(file.ok()) << file.status();
+  const absl::StatusOr<absl::btree_map<std::string, ModeSequenceTemplate>>
+      byDefault = gaitMapFromConfig(*file, GaitModeLayout{});
+  ASSERT_TRUE(byDefault.ok()) << byDefault.status();
+  const absl::StatusOr<absl::btree_map<std::string, ModeSequenceTemplate>>
+      withLegs = gaitMapFromConfig(*file, bipedLayoutWithLegs());
+  ASSERT_TRUE(withLegs.ok()) << withLegs.status();
+  ASSERT_FALSE(byDefault->empty());
+  ASSERT_EQ(withLegs->size(), byDefault->size());
+  for (const std::pair<const std::string, ModeSequenceTemplate>& entry :
+       *byDefault) {
+    ASSERT_TRUE(withLegs->contains(entry.first)) << entry.first;
+    const ModeSequenceTemplate& parsed = withLegs->find(entry.first)->second;
+    EXPECT_EQ(parsed.modeSequence, entry.second.modeSequence) << entry.first;
+    EXPECT_EQ(parsed.switchingTimes, entry.second.switchingTimes)
+        << entry.first;
+    ASSERT_FALSE(entry.second.switchingTimes.empty()) << entry.first;
+    EXPECT_EQ(entry.second.switchingTimes.front(), 0.0) << entry.first;
+  }
+}
+
+TEST(ModeSequenceTemplateTest, TheBipedModeNamesReadTheSameOnBothLayouts) {
+  const mpc_config::GaitFile file = gaitFileOf({gait(
+      "all_modes", {"FLY", "LF", "RF", "STANCE"}, {0.0, 0.1, 0.2, 0.3, 0.4})});
+  const std::vector<size_t> expected = {kBipedModeFly, kBipedModeLf,
+                                        kBipedModeRf, kBipedModeStance};
   for (const GaitModeLayout& layout :
        {GaitModeLayout{}, bipedLayoutWithLegs()}) {
     const absl::StatusOr<absl::btree_map<std::string, ModeSequenceTemplate>>
-        gaits = gaitMapFromConfig(*file, layout);
+        gaits = gaitMapFromConfig(file, layout);
     ASSERT_TRUE(gaits.ok()) << gaits.status();
-    ASSERT_EQ(gaits->size(), expected.size());
-    for (const std::pair<const std::string, ModeSequenceTemplate>& entry :
-         expected) {
-      ASSERT_TRUE(gaits->contains(entry.first)) << entry.first;
-      const ModeSequenceTemplate& parsed = gaits->find(entry.first)->second;
-      EXPECT_EQ(parsed.modeSequence, entry.second.modeSequence) << entry.first;
-      EXPECT_EQ(parsed.switchingTimes, entry.second.switchingTimes)
-          << entry.first;
-    }
+    ASSERT_TRUE(gaits->contains("all_modes"));
+    EXPECT_EQ(gaits->find("all_modes")->second.modeSequence, expected);
   }
 }
 

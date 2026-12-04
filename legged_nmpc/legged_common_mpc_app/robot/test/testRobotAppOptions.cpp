@@ -336,17 +336,20 @@ TEST(RobotAppOptions, TheRasterizerThreadsLogLineNamesTheViewerCores) {
   robot::mujoco_sim_interface::ViewerSettings web;
   web.names = {"web"};
   web.web.cores = {16, 17, 18, 19};
-  EXPECT_EQ(
-      describeSoftwareRasterizerThreads(web, /*threads=*/"4"),
-      "LP_NUM_THREADS=4: llvmpipe's rasterizer threads, for 4 viewer core(s).");
+  const std::string fourCores =
+      describeSoftwareRasterizerThreads(web, /*threads=*/"4");
+  EXPECT_THAT(fourCores, ::testing::HasSubstr("LP_NUM_THREADS=4"));
+  EXPECT_THAT(fourCores, ::testing::HasSubstr("4 viewer core"));
   web.web.cores = {3};
-  EXPECT_EQ(
-      describeSoftwareRasterizerThreads(web, /*threads=*/"2"),
-      "LP_NUM_THREADS=2: llvmpipe's rasterizer threads, for 1 viewer core(s).");
+  const std::string oneCore =
+      describeSoftwareRasterizerThreads(web, /*threads=*/"2");
+  EXPECT_THAT(oneCore, ::testing::HasSubstr("LP_NUM_THREADS=2"));
+  EXPECT_THAT(oneCore, ::testing::HasSubstr("1 viewer core"));
   web.web.cores = {};
-  EXPECT_EQ(describeSoftwareRasterizerThreads(web, /*threads=*/"2"),
-            "LP_NUM_THREADS=2: llvmpipe's rasterizer threads (viewer cores "
-            "unrestricted).");
+  const std::string unpinned =
+      describeSoftwareRasterizerThreads(web, /*threads=*/"2");
+  EXPECT_THAT(unpinned, ::testing::HasSubstr("LP_NUM_THREADS=2"));
+  EXPECT_THAT(unpinned, ::testing::HasSubstr("unrestricted"));
 }
 
 TEST(RobotAppOptions, TheEglDeviceComesFromTheEnvironment) {

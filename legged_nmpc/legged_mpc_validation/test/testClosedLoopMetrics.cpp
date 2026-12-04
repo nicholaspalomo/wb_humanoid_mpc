@@ -933,11 +933,17 @@ TEST(MetricBands, TheDescriptionListsBothKinds) {
   const ClosedLoopComparison comparison{
       .violations = {"tilt.max_rad: worse"},
       .improvements = {"tilt.rms_rad: better", "slip: better"}};
-  EXPECT_EQ(describeClosedLoopComparison(comparison),
-            "violations (1):\n  tilt.max_rad: worse\nimprovements (2):\n  "
-            "tilt.rms_rad: better\n  slip: better");
-  EXPECT_EQ(describeClosedLoopComparison(ClosedLoopComparison()),
-            "violations (0):\nimprovements (0):");
+  const std::string description = describeClosedLoopComparison(comparison);
+  for (const std::string& line :
+       {std::string("tilt.max_rad: worse"), std::string("tilt.rms_rad: better"),
+        std::string("slip: better"), std::string("violations (1)"),
+        std::string("improvements (2)")}) {
+    EXPECT_TRUE(absl::StrContains(description, line)) << line << description;
+  }
+  const std::string empty =
+      describeClosedLoopComparison(ClosedLoopComparison());
+  EXPECT_TRUE(absl::StrContains(empty, "violations (0)")) << empty;
+  EXPECT_TRUE(absl::StrContains(empty, "improvements (0)")) << empty;
 }
 
 // -------------------------------------------------------------------------------

@@ -340,6 +340,7 @@ cc_test(
         "//legged_nmpc/legged_common_mpc:mrt_control_thread",
         "@abseil-cpp//absl/base:log_severity",
         "@abseil-cpp//absl/base:nullability",
+        "@abseil-cpp//absl/container:flat_hash_set",
         "@abseil-cpp//absl/log:scoped_mock_log",
         "@googletest//:gtest_main",
     ],

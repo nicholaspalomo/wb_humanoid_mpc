@@ -119,6 +119,34 @@ const legged_mpc_msgs::RobotModelInstance* absl_nullable findInstance(
   return nullptr;
 }
 
+/** Expects every marker path of the scene once, and no other path: a marker
+ * group is drawn, possibly empty, whatever the inputs. */
+void expectEveryMarkerPathOnce(
+    const legged_mpc_msgs::VisualizationScene& scene) {
+  absl::flat_hash_map<std::string, int> paths;
+  for (const legged_mpc_msgs::Arrows& arrows : scene.arrows()) {
+    ++paths[arrows.path()];
+  }
+  for (const legged_mpc_msgs::Spheres& spheres : scene.spheres()) {
+    ++paths[spheres.path()];
+  }
+  for (const legged_mpc_msgs::LineStrips& strips : scene.line_strips()) {
+    ++paths[strips.path()];
+  }
+  const std::vector<absl::string_view> expected = {scene::kContactForceMarkers,
+                                                   scene::kCenterOfPressure,
+                                                   scene::kCornerForceMarkers,
+                                                   scene::kPlanEndEffectors,
+                                                   scene::kPlanBase,
+                                                   scene::kPlanCom,
+                                                   scene::kPlanFootholds,
+                                                   scene::kCollisionSpheres};
+  EXPECT_EQ(paths.size(), expected.size());
+  for (const absl::string_view path : expected) {
+    EXPECT_EQ(paths[std::string(path)], 1) << path;
+  }
+}
+
 const legged_mpc_msgs::Arrows& arrowsAt(
     const legged_mpc_msgs::VisualizationScene& scene, absl::string_view path) {
   for (const legged_mpc_msgs::Arrows& arrows : scene.arrows()) {
@@ -276,28 +304,7 @@ class SceneBuilderTest : public ::testing::TestWithParam<test::Formulation> {
 TEST_P(SceneBuilderTest, EveryMarkerPathIsInTheSceneOnceAndTheThreeRobotsAre) {
   const legged_mpc_msgs::VisualizationScene scene = build(allInputs());
   EXPECT_EQ(scene.time(), sample_.time);
-  absl::flat_hash_map<std::string, int> paths;
-  for (const legged_mpc_msgs::Arrows& arrows : scene.arrows()) {
-    ++paths[arrows.path()];
-  }
-  for (const legged_mpc_msgs::Spheres& spheres : scene.spheres()) {
-    ++paths[spheres.path()];
-  }
-  for (const legged_mpc_msgs::LineStrips& strips : scene.line_strips()) {
-    ++paths[strips.path()];
-  }
-  const std::vector<absl::string_view> expected = {scene::kContactForceMarkers,
-                                                   scene::kCenterOfPressure,
-                                                   scene::kCornerForceMarkers,
-                                                   scene::kPlanEndEffectors,
-                                                   scene::kPlanBase,
-                                                   scene::kPlanCom,
-                                                   scene::kPlanFootholds,
-                                                   scene::kCollisionSpheres};
-  EXPECT_EQ(paths.size(), expected.size());
-  for (const absl::string_view path : expected) {
-    EXPECT_EQ(paths[std::string(path)], 1) << path;
-  }
+  expectEveryMarkerPathOnce(scene);
   ASSERT_EQ(scene.robots_size(), 3);
   EXPECT_NE(findInstance(scene, scene::kMeasuredInstance), nullptr);
   EXPECT_NE(findInstance(scene, scene::kTerminalStateInstance), nullptr);
@@ -771,8 +778,7 @@ TEST_P(SceneBuilderTest, ASampleAloneDrawsTheMeasuredRobotAndEmptyMarkers) {
   EXPECT_EQ(scene.time(), sample_.time);
   ASSERT_EQ(scene.robots_size(), 1);
   EXPECT_EQ(scene.robots(0).name(), scene::kMeasuredInstance);
-  EXPECT_EQ(
-      scene.arrows_size() + scene.spheres_size() + scene.line_strips_size(), 8);
+  expectEveryMarkerPathOnce(scene);
   for (const legged_mpc_msgs::Arrows& arrows : scene.arrows()) {
     EXPECT_EQ(arrows.pos_arrowheads_rt_arrow_ewrt_world_size(), 0)
         << arrows.path();

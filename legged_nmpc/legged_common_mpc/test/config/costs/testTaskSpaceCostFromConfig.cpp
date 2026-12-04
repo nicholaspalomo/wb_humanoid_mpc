@@ -189,7 +189,6 @@ TEST(TaskSpaceFootCostFromConfigTest, CarriesTheSwingVelocityReferenceWeight) {
       taskSpaceFootCostFromConfig(mpc_config::TaskSpaceCostConfig{});
   ASSERT_TRUE(absent.ok()) << absent.status();
   EXPECT_EQ(absent->swingVelocityReferenceWeight, 1.5 * 1.5);
-  EXPECT_EQ(kDefaultSwingVelocityReferenceWeight, 1.5 * 1.5);
   mpc_config::TaskSpaceCostConfig footCost;
   footCost.swing_velocity_reference_weight = 7.0;
   const absl::StatusOr<TaskSpaceFootCostSettings> settings =

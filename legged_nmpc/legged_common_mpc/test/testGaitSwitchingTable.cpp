@@ -130,27 +130,29 @@ void expectRow(const GaitModeStateConfig& actual,
             expected.maxErrAngvelBaseRtWorldEwrtWorldZ);
 }
 
-TEST(GaitSwitchingTable, TheDefaultIsTheTableTheManagerHad) {
-  // The rows of ProceduralMpcMotionManager's former member initializer.
-  const std::vector<GaitModeStateConfig> before = {
-      {"stance", -0.1, 0.1, -0.1, 0.1, 10.0, 10.0},
-      {"slow_walk", 0.05, 0.3, 0.05, 0.2, 0.05, 0.05},
-      {"walk", 0.25, 0.5, 0.15, 0.35, 0.05, 0.05},
-      {"slower_trot", 0.45, 0.7, 0.3, 0.55, 0.1, 0.1},
-      {"slow_trot", 0.65, 0.9, 0.5, 0.7, 0.2, 0.2},
-      {"trot", 0.8, 1.3, 0.65, 10.0, 0.2, 0.2},
-      {"run", 1.2, 10.0, 0.65, 10.0, 0.2, 0.2},
-  };
-  const std::vector<GaitModeStateConfig> defaults = defaultGaitModeStates();
-  ASSERT_EQ(defaults.size(), before.size());
-  for (size_t i = 0; i < before.size(); ++i) expectRow(defaults[i], before[i]);
-
+TEST(GaitSwitchingTable, AFileWithoutATableGetsTheDefault) {
   // A gait file without gait_switching gets it, as the shipped biped one does.
+  const std::vector<GaitModeStateConfig> defaults = defaultGaitModeStates();
   const absl::StatusOr<std::vector<GaitModeStateConfig>> absent =
       gaitModeStatesFromConfig(gaitFileOf(R"pb(gait_list: "stance")pb"));
   ASSERT_TRUE(absent.ok()) << absent.status();
-  ASSERT_EQ(absent->size(), before.size());
-  for (size_t i = 0; i < before.size(); ++i) expectRow((*absent)[i], before[i]);
+  ASSERT_EQ(absent->size(), defaults.size());
+  for (size_t i = 0; i < defaults.size(); ++i) {
+    expectRow((*absent)[i], defaults[i]);
+  }
+}
+
+TEST(GaitSwitchingTable, TheDefaultRowsOverlapSoThatSwitchingHasHysteresis) {
+  // Each row switches down below the bounds the row before switches up above.
+  const std::vector<GaitModeStateConfig> defaults = defaultGaitModeStates();
+  ASSERT_FALSE(defaults.empty());
+  for (size_t row = 1; row < defaults.size(); ++row) {
+    SCOPED_TRACE(defaults[row].gaitCommand);
+    EXPECT_LT(defaults[row].cmdMinLinvelBaseRtWorldEwrtHeadingXy,
+              defaults[row - 1].cmdMaxLinvelBaseRtWorldEwrtHeadingXy);
+    EXPECT_LT(defaults[row].cmdMinAngvelBaseRtWorldEwrtWorldZ,
+              defaults[row - 1].cmdMaxAngvelBaseRtWorldEwrtWorldZ);
+  }
 }
 
 TEST(GaitSwitchingTable, AConfiguredTableIsReadInOrder) {

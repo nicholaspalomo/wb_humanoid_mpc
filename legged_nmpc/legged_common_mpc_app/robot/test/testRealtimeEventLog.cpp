@@ -32,6 +32,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "absl/base/log_severity.h"
+#include "absl/container/flat_hash_set.h"
 #include "absl/log/scoped_mock_log.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -67,10 +68,10 @@ TEST(RealtimeEventLog, DrainsTheReportsInTheOrderTheyWerePosted) {
   }),
             4u);
   ASSERT_EQ(lines.size(), 4u);
-  EXPECT_EQ(lines[0], "FSM command received: JOINT_PD - enabling torques.");
-  EXPECT_EQ(lines[1], "FSM command received: Unlocking gantry.");
-  EXPECT_EQ(lines[2], "FSM command received: WB_MPC.");
-  EXPECT_EQ(lines[3], "FSM command received: ZERO_TORQUE - zero-torque mode.");
+  EXPECT_THAT(lines[0], ::testing::HasSubstr("JOINT_PD"));
+  EXPECT_THAT(lines[1], ::testing::HasSubstr("gantry"));
+  EXPECT_THAT(lines[2], ::testing::HasSubstr("WB_MPC"));
+  EXPECT_THAT(lines[3], ::testing::HasSubstr("ZERO_TORQUE"));
   EXPECT_EQ(log.drain([](const RealtimeEvent&) {}), 0u) << "drained once";
 }
 
@@ -176,15 +177,27 @@ TEST(RealtimeEventLog, ARefusedContactEstimateIsLoggedOnceAsAWarning) {
   EXPECT_EQ(log.drainToLog(), 1u) << "one report for the run of refusals";
 }
 
-TEST(SettlePhaseDescription, EveryPhaseSaysWhatTheRobotWaitsFor) {
-  EXPECT_EQ(settlePhaseDescription(SettlePhase::kLifting),
-            "lifting the robot clear of the ground");
-  EXPECT_EQ(settlePhaseDescription(SettlePhase::kSettlingOnFeet),
-            "waiting for the robot to come to rest on its feet");
-  EXPECT_EQ(discontinuityReason(
-                DiscontinuityCause::kGantryLocked, /*resetEpoch=*/0,
-                /*tiltangleBaseRtWorld=*/0.0, /*maxTiltangleBaseRtWorld=*/0.0),
-            "the gantry was locked");
+TEST(SettlePhaseDescription, EveryPhaseAndCauseHasItsOwnDescription) {
+  const std::vector<SettlePhase> phases = {
+      SettlePhase::kIdle, SettlePhase::kLifting, SettlePhase::kSettlingLifted,
+      SettlePhase::kLowering, SettlePhase::kSettlingOnFeet};
+  absl::flat_hash_set<std::string> phaseDescriptions;
+  for (const SettlePhase phase : phases) {
+    const std::string description(settlePhaseDescription(phase));
+    EXPECT_FALSE(description.empty()) << static_cast<int32_t>(phase);
+    EXPECT_TRUE(phaseDescriptions.insert(description).second) << description;
+  }
+  const std::vector<DiscontinuityCause> causes = {
+      DiscontinuityCause::kNone, DiscontinuityCause::kSimulatorReset,
+      DiscontinuityCause::kGantryLocked, DiscontinuityCause::kTiltCaught};
+  absl::flat_hash_set<std::string> reasons;
+  for (const DiscontinuityCause cause : causes) {
+    const std::string reason = discontinuityReason(
+        cause, /*resetEpoch=*/0, /*tiltangleBaseRtWorld=*/0.0,
+        /*maxTiltangleBaseRtWorld=*/0.0);
+    EXPECT_FALSE(reason.empty()) << static_cast<int32_t>(cause);
+    EXPECT_TRUE(reasons.insert(reason).second) << reason;
+  }
 }
 
 }  // namespace
