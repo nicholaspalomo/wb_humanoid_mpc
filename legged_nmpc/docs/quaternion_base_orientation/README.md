@@ -244,8 +244,7 @@ the identity quaternion) and the visualization's root link.
 | size | `nx = 13 + 2nj` | `ndx = 12 + 2nj` | `n_t = ndx` |
 
 - `q = [p_W, ξ̂, q_j]` and `v = state.tail(nv)`, both Pinocchio-native; the input `[W_l, W_r, q̈_j]` is unchanged.
-- `getTuningLayoutBaseRates()` is the tuning-order base velocity `[ṗ_W; P₃ω_B]`; `getAngvelBaseRtWorldEwrtBase()` reads
-  `ω_B` as stored.
+- The tuning order of the base velocity is `[ṗ_W; P₃ω_B]`; `getAngvelBaseRtWorldEwrtBase()` reads `ω_B` as stored.
 
 **The tuning layout** (`TuningLayout`, `common/orientation/EulerBoundary.h`) is built by `tuningLayoutOf()`
 (`common/config/weights/StateInputLayout.h`) from the schema's field names and placed on the state by

@@ -146,6 +146,23 @@ scalar_t mirrorOf(const Plan& ascent) {
   return 2.0 * ascent.knots.back().time + kDwell;
 }
 
+/** The mode of `motion` at plan time `planTime`, from its changes over one
+ * period: at a change's own time, the mode after it. */
+size_t modeAt(const PlannedMotion& motion, scalar_t planTime) {
+  const std::vector<scalar_t>& eventTimes = motion.eventTimes();
+  const std::vector<scalar_t>::const_iterator next = std::upper_bound(
+      eventTimes.begin(), eventTimes.end(), motion.cycleTime(planTime));
+  return motion.modeSequence()[static_cast<size_t>(next - eventTimes.begin())];
+}
+
+/** The swings of contact `foot` of `motion` that touch down in its first
+ * period. */
+std::vector<PlannedSwingWindow> firstPeriodSwingsOf(const PlannedMotion& motion,
+                                                    size_t foot) {
+  return motion.swingWindowsOver(foot, motion.startTime(),
+                                 motion.endTime() - kTolerance);
+}
+
 TEST(PlanPlayback, isSelectedByName) {
   EXPECT_EQ(checkedValue(planPlaybackFromName("once")), PlanPlayback::kOnce);
   EXPECT_EQ(checkedValue(planPlaybackFromName("forward_and_reverse")),
@@ -376,7 +393,7 @@ TEST(PlannedMotion, everyContactInContactRestsOnAPhaseThroughTheCycle) {
   size_t inContact = 0;
   scalar_t maxNormPosContactRtSurfaceEwrtSurfaceZ = 0.0;
   for (scalar_t time = 0.0; time < 2.0 * period; time += kStep) {
-    const size_t mode = motion.modeAt(time);
+    const size_t mode = modeAt(motion, time);
     for (size_t i = 0; i < n; ++i) {
       if (!contactIsActiveInMode(mode, i, n)) continue;
       ++inContact;
@@ -429,9 +446,8 @@ TEST(PlannedMotion, aPeriodicMotionLooksUpEveryPeriodAlike) {
        {0.01, 0.4123, 3.0123, 8.7123, 12.3123, period - 0.01}) {
     for (const int64_t cycles : {-2, -1, 1, 2, 5}) {
       const scalar_t later = time + static_cast<scalar_t>(cycles) * period;
-      EXPECT_EQ(motion.cycleIndex(later), cycles) << time;
       EXPECT_NEAR(motion.cycleTime(later), time, 1.0e-9) << time;
-      EXPECT_EQ(motion.modeAt(later), motion.modeAt(time)) << time;
+      EXPECT_EQ(modeAt(motion, later), modeAt(motion, time)) << time;
       EXPECT_EQ(motion.plannedInputAt(later), motion.plannedInputAt(time))
           << time;
       const std::optional<PlannedContactPhase> phase =
@@ -543,7 +559,7 @@ TEST(PlannedMotion, theReversedHalfRetracesTheAscentWithNegatedMomenta) {
   for (size_t k = 0; k + 1 < source.plan.knots.size(); ++k) {
     const scalar_t time =
         0.5 * (source.plan.knots[k].time + source.plan.knots[k + 1].time);
-    EXPECT_EQ(motion.modeAt(mirror - time), motion.modeAt(time)) << time;
+    EXPECT_EQ(modeAt(motion, mirror - time), modeAt(motion, time)) << time;
     EXPECT_EQ(motion.plannedInputAt(mirror - time), motion.plannedInputAt(time))
         << time;
   }
@@ -585,7 +601,9 @@ TEST(PlannedMotion, theReversedSwingsStepDownTheStairs) {
     const size_t foot = contactIndex(*models, name);
     size_t up = 0;
     size_t down = 0;
-    for (const PlannedSwingWindow& window : motion.swingWindows(foot)) {
+    const std::vector<PlannedSwingWindow> swings =
+        firstPeriodSwingsOf(motion, foot);
+    for (const PlannedSwingWindow& window : swings) {
       EXPECT_FALSE(window.fromStart);
       // The pad it leaves and the one it lands on, as the reference manager
       // finds them.
@@ -614,14 +632,12 @@ TEST(PlannedMotion, theReversedSwingsStepDownTheStairs) {
     // Two periods later: the same swings, shifted.
     const std::vector<PlannedSwingWindow> later =
         motion.swingWindowsOver(foot, 2.0 * period, 3.0 * period - kTolerance);
-    ASSERT_EQ(later.size(), motion.swingWindows(foot).size()) << name;
+    ASSERT_EQ(later.size(), swings.size()) << name;
     for (size_t k = 0; k < later.size(); ++k) {
-      EXPECT_NEAR(later[k].liftOffTime,
-                  motion.swingWindows(foot)[k].liftOffTime + 2.0 * period,
+      EXPECT_NEAR(later[k].liftOffTime, swings[k].liftOffTime + 2.0 * period,
                   1.0e-9);
       EXPECT_NEAR(later[k].touchDownTime,
-                  motion.swingWindows(foot)[k].touchDownTime + 2.0 * period,
-                  1.0e-9);
+                  swings[k].touchDownTime + 2.0 * period, 1.0e-9);
     }
   }
 }
@@ -633,15 +649,18 @@ TEST(PlannedMotion, aMotionThatPlaysOnceIsTheShippedOne) {
       motionOf(*models, source, source.plan, PlanRepetition::kOnce);
   EXPECT_FALSE(motion.period().has_value());
   EXPECT_EQ(motion.cycleTime(42.0), 42.0);
-  EXPECT_EQ(motion.cycleIndex(42.0), 0);
-  EXPECT_EQ(motion.modeAt(42.0), motion.modeSequence().back());
   const ModeSchedule schedule =
       motion.modeScheduleOver(/*from=*/3.0, /*to=*/4.0);
   EXPECT_EQ(schedule.eventTimes, motion.eventTimes());
   EXPECT_EQ(schedule.modeSequence, motion.modeSequence());
+  EXPECT_EQ(schedule.modeAtTime(42.0), motion.modeSequence().back());
+  // Every swing of the plan, whatever the interval asked for.
   const size_t foot = contactIndex(*models, "foot_l_contact");
+  const std::vector<PlannedSwingWindow> swings = motion.swingWindowsOver(
+      foot, /*from=*/motion.startTime(), /*to=*/motion.endTime());
+  EXPECT_FALSE(swings.empty());
   EXPECT_EQ(motion.swingWindowsOver(foot, /*from=*/3.0, /*to=*/4.0).size(),
-            motion.swingWindows(foot).size());
+            swings.size());
   EXPECT_FALSE(motion.nextPhase(foot, /*planTime=*/42.0).has_value());
   // Past its end, its last knot.
   const TargetTrajectories past =
@@ -704,14 +723,14 @@ TEST(PlannedMotionReferenceManager, runsTheClockAndTheScheduleAcrossTheWrap) {
   scalar_t time = 0.0;
   for (; time < period + 0.5 * firstEvent; time += kStep) {
     manager->preSolverRun(time, time + kHorizon, planned(time),
-                          motion.modeAt(time));
+                          modeAt(motion, time));
     everHeld = everHeld || manager->clock().isHolding();
     // Over the horizon, the next period's stances and states follow the
     // wrap.
     if (time > period - 0.5 * kHorizon && time < period) {
       const scalar_t after = period + 0.5 * firstEvent + firstEvent;
       EXPECT_EQ(manager->getModeSchedule().modeAtTime(after),
-                motion.modeAt(after - period))
+                modeAt(motion, after - period))
           << time;
       EXPECT_TRUE(
           model.getDesiredState(manager->getTargetTrajectories(), after)
@@ -722,7 +741,6 @@ TEST(PlannedMotionReferenceManager, runsTheClockAndTheScheduleAcrossTheWrap) {
   }
   EXPECT_FALSE(everHeld);
   EXPECT_NEAR(manager->planTimeAt(time), time, kTolerance);
-  EXPECT_EQ(manager->clock().releasedEvents(), events);
   // The bottom stance after the wrap: the robot stays 20 cm behind it, and
   // the clock holds `lead` before the period's first change, which stays in
   // the horizon.
@@ -732,19 +750,22 @@ TEST(PlannedMotionReferenceManager, runsTheClockAndTheScheduleAcrossTheWrap) {
       behind,
       model.getPosBaseRtWorldEwrtWorld(behind) - vector3_t(0.2, 0.0, 0.0));
   for (const scalar_t late : {period + firstEvent, period + 3.0}) {
-    manager->preSolverRun(late, late + kHorizon, behind, motion.modeAt(0.0));
+    manager->preSolverRun(late, late + kHorizon, behind,
+                          modeAt(motion, /*planTime=*/0.0));
     EXPECT_TRUE(manager->clock().isHolding()) << late;
     EXPECT_NEAR(manager->planTimeAt(late), period + firstEvent - lead,
                 kTolerance);
     EXPECT_EQ(manager->getModeSchedule().modeAtTime(late + lead + 0.01),
               motion.modeSequence()[1]);
   }
-  EXPECT_EQ(manager->clock().releasedEvents(), events);
   // Reached: released.
   manager->preSolverRun(period + 3.05, period + 3.05 + kHorizon,
-                        planned(firstEvent - lead), motion.modeAt(0.0));
+                        planned(firstEvent - lead),
+                        modeAt(motion, /*planTime=*/0.0));
   EXPECT_FALSE(manager->clock().isHolding());
-  EXPECT_EQ(manager->clock().releasedEvents(), events + 1);
+  // Released: the plan runs on from the hold point.
+  EXPECT_NEAR(manager->planTimeAt(period + 3.05),
+              period + firstEvent - lead + kStep, kTolerance);
   // The swings of the next period are rebuilt for it: the first one starts
   // from the bottom.
   const ContactSwingPlanner* absl_nullable planner =

@@ -349,8 +349,24 @@ TEST(PlannedMotionReferenceManager, holdsTheClockUntilTheStanceIsReached) {
   manager->preSolverRun(/*initTime=*/2.02, 2.02 + kHorizon, reached,
                         kBipedModeStance);
   EXPECT_FALSE(manager->clock().isHolding());
-  EXPECT_EQ(manager->clock().releasedEvents(), 1U);
   EXPECT_NEAR(manager->planTimeAt(2.02), 0.5 - lead + 0.02, kTolerance);
+}
+
+/** [m] Where the plan of `motion` has the frame `frame` at plan time `time`. */
+vector3_t computePlannedPosLinkRtWorldEwrtWorld(CentroidalMpcInterface& models,
+                                                const PlannedMotion& motion,
+                                                absl::string_view frame,
+                                                scalar_t time) {
+  const MpcRobotModelBase<scalar_t>& model = models.getMpcRobotModel();
+  PinocchioInterface pinocchio = models.getPinocchioInterface();
+  pinocchio::forwardKinematics(
+      pinocchio.getModel(), pinocchio.getData(),
+      model.getGeneralizedCoordinates(
+          model.getDesiredState(motion.targets(), time)));
+  return pinocchio::updateFramePlacement(
+             pinocchio.getModel(), pinocchio.getData(),
+             pinocchio.getModel().getFrameId(std::string(frame)))
+      .translation();
 }
 
 TEST(PlannedMotionReferenceManager, swingsAContactFromWhereItLiftedOff) {
@@ -368,9 +384,10 @@ TEST(PlannedMotionReferenceManager, swingsAContactFromWhereItLiftedOff) {
     manager->preSolverRun(time, time + kHorizon,
                           model.getDesiredState(motion.targets(), time),
                           kBipedModeStance);
+    // The manager measures the contact frames at the state it is given.
     if (manager->isInContact(time, right)) {
-      liftoffPosRfootRtWorldEwrtWorld =
-          manager->measPosContactsRtWorldEwrtWorld()[right];
+      liftoffPosRfootRtWorldEwrtWorld = computePlannedPosLinkRtWorldEwrtWorld(
+          *models, motion, "foot_r_contact", time);
     }
   }
   EXPECT_FALSE(manager->clock().isHolding());
@@ -401,23 +418,6 @@ TEST(PlannedMotionReferenceManager, swingsAContactFromWhereItLiftedOff) {
   // The swinging foot has a reference; the stance foot has none.
   EXPECT_TRUE(planner->reference(right, /*time=*/0.6).has_value());
   EXPECT_FALSE(planner->reference(left, /*time=*/0.6).has_value());
-}
-
-/** [m] Where the plan of `motion` has the frame `frame` at plan time `time`. */
-vector3_t computePlannedPosLinkRtWorldEwrtWorld(CentroidalMpcInterface& models,
-                                                const PlannedMotion& motion,
-                                                absl::string_view frame,
-                                                scalar_t time) {
-  const MpcRobotModelBase<scalar_t>& model = models.getMpcRobotModel();
-  PinocchioInterface pinocchio = models.getPinocchioInterface();
-  pinocchio::forwardKinematics(
-      pinocchio.getModel(), pinocchio.getData(),
-      model.getGeneralizedCoordinates(
-          model.getDesiredState(motion.targets(), time)));
-  return pinocchio::updateFramePlacement(
-             pinocchio.getModel(), pinocchio.getData(),
-             pinocchio.getModel().getFrameId(std::string(frame)))
-      .translation();
 }
 
 TEST(PlannedMotionReferenceManager, aSwingLongerThanTheArcLimitFollowsThePlan) {

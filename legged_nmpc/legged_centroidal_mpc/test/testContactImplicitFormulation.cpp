@@ -62,6 +62,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_centroidal_mpc/CentroidalMpcInterface.h"
 #include "legged_centroidal_mpc/constraint/NormalVelocityConstraintCppAd.h"
 #include "legged_common_mpc/common/BipedFeet.h"
+#include "legged_common_mpc/common/ContactInputParameterization.h"
 #include "legged_common_mpc/common/MpcFormulationConfig.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/config/model/MpcFormulationFromConfig.h"
@@ -453,7 +454,8 @@ TEST_F(ContactImplicitFormulationTest,
   const absl::StatusOr<std::unique_ptr<CentroidalMpcInterface>> interface =
       create(task);
   ASSERT_TRUE(interface.ok()) << interface.status().message();
-  ASSERT_TRUE((*interface)->usesContactBasisVectorInputs());
+  ASSERT_TRUE((*interface)->contactInputParameterization() ==
+              ContactInputParameterization::kBasisVectors);
   OptimalControlProblem& problem = (*interface)->getOptimalControlProblemRef();
   for (const std::string& footName :
        (*interface)->modelSettings().contactNames) {

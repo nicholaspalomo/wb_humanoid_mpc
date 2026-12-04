@@ -67,7 +67,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "gtest/gtest.h"
 #include "ocs2_core/PreComputation.h"
 #include "ocs2_core/Types.h"
-#include "ocs2_core/automatic_differentiation/Types.h"
 #include "ocs2_core/cost/StateInputCost.h"
 #include "ocs2_pinocchio_interface/PinocchioInterface.h"
 
@@ -78,6 +77,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/BasisInputsCostTransform.h"
 #include "legged_common_mpc/common/BasisInputsModelDecorator.h"
 #include "legged_common_mpc/common/BipedFeet.h"
+#include "legged_common_mpc/common/ContactInputParameterization.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/config/costs/ContactsFromConfig.h"
@@ -348,16 +348,14 @@ TEST_F(BasisInputsFormulationTest, BasisModeDimensions) {
                            << h.error;
   const CentroidalMpcInterface& interface = *h.interface;
 
-  EXPECT_TRUE(interface.usesContactBasisVectorInputs());
+  EXPECT_TRUE(interface.contactInputParameterization() ==
+              ContactInputParameterization::kBasisVectors);
 
   const BasisInputsModelDecorator<scalar_t>* absl_nullable decorator =
       interface.getBasisDecoratorPtr();
   ASSERT_NE(decorator, nullptr);
   EXPECT_NE(dynamic_cast<const BasisInputsModelDecorator<scalar_t>*>(
                 &interface.getEffectiveMpcRobotModel()),
-            nullptr);
-  EXPECT_NE(dynamic_cast<const BasisInputsModelDecorator<ad_scalar_t>*>(
-                &interface.getEffectiveMpcRobotModelAD()),
             nullptr);
 
   // numBasisPerFoot = numBasisVectors (friction pyramid) + 1 normal + 4 CoP
@@ -374,8 +372,6 @@ TEST_F(BasisInputsFormulationTest, BasisModeDimensions) {
   const size_t basisInputDim = kNumFeet * numBasisPerFoot + jointDim;
 
   EXPECT_EQ(interface.getEffectiveMpcRobotModel().getInputDim(), basisInputDim);
-  EXPECT_EQ(interface.getEffectiveMpcRobotModelAD().getInputDim(),
-            basisInputDim);
   EXPECT_EQ(decorator->getWrenchInputDim(), wrenchInputDim);
   // The wrench-space model stays untouched so that consumers of physical
   // wrenches keep working.
@@ -420,7 +416,13 @@ TEST_F(BasisInputsFormulationTest, BasisModeDimensions) {
   CentroidalDynamicsBasisInputsAD* absl_nullable dynamics =
       basisDynamics(interface);
   ASSERT_NE(dynamics, nullptr);
-  EXPECT_EQ(dynamics->getBasisInputDim(), basisInputDim);
+  const PreComputation preComp;
+  EXPECT_EQ(static_cast<size_t>(dynamics
+                                    ->linearApproximation(
+                                        /*t=*/0.0, interface.getInitialState(),
+                                        vector_t::Zero(basisInputDim), preComp)
+                                    .dfdu.cols()),
+            basisInputDim);
   EXPECT_EQ(dynamics->getNumBasisPerFoot(), numBasisPerFoot);
   EXPECT_EQ(wrenchModeDynamics(interface), nullptr);
 
@@ -1083,10 +1085,9 @@ TEST_F(BasisInputsFormulationTest, WrenchModeUnchanged) {
   const size_t jointDim = interface.modelSettings().mpc_joint_dim;
   const size_t wrenchInputDim = kWrenchDimPerContact * kNumFeet + jointDim;
 
-  EXPECT_FALSE(interface.usesContactBasisVectorInputs());
+  EXPECT_EQ(interface.contactInputParameterization(),
+            ContactInputParameterization::kWrench);
   EXPECT_EQ(interface.getEffectiveMpcRobotModel().getInputDim(),
-            wrenchInputDim);
-  EXPECT_EQ(interface.getEffectiveMpcRobotModelAD().getInputDim(),
             wrenchInputDim);
   EXPECT_EQ(interface.getMpcRobotModel().getInputDim(), wrenchInputDim);
   EXPECT_EQ(interface.getWrenchInputDim(), wrenchInputDim);
@@ -1094,9 +1095,6 @@ TEST_F(BasisInputsFormulationTest, WrenchModeUnchanged) {
   EXPECT_EQ(&interface.getEffectiveMpcRobotModel(),
             static_cast<const MpcRobotModelBase<scalar_t>*>(
                 &interface.getMpcRobotModel()));
-  EXPECT_EQ(&interface.getEffectiveMpcRobotModelAD(),
-            static_cast<const MpcRobotModelBase<ad_scalar_t>*>(
-                &interface.getMpcRobotModelAD()));
   EXPECT_EQ(
       interface.getEffectiveMpcRobotModel().getJointVelocitiesStartindex(),
       kWrenchDimPerContact * kNumFeet);
@@ -1106,8 +1104,18 @@ TEST_F(BasisInputsFormulationTest, WrenchModeUnchanged) {
   EXPECT_EQ(interface.getBasisDecoratorPtr(), nullptr);
   EXPECT_EQ(interface.getNumBasisInputs(), 0u);
 
-  EXPECT_NE(wrenchModeDynamics(interface), nullptr);
+  CentroidalDynamicsAD* absl_nullable dynamics = wrenchModeDynamics(interface);
+  ASSERT_NE(dynamics, nullptr);
   EXPECT_EQ(basisDynamics(interface), nullptr);
+  // The OCP's dynamics take the wrench-space input.
+  const PreComputation preComp;
+  EXPECT_EQ(
+      static_cast<size_t>(dynamics
+                              ->linearApproximation(
+                                  /*time=*/0.0, interface.getInitialState(),
+                                  vector_t::Zero(wrenchInputDim), preComp)
+                              .dfdu.cols()),
+      wrenchInputDim);
 
   // The contact block of a wrench-space model is the six wrench components, and
   // the zero-wrench constraint pins exactly that block with an identity

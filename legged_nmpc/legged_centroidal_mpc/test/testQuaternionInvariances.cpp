@@ -71,6 +71,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_centroidal_mpc/CentroidalMpcInterface.h"
 #include "legged_centroidal_mpc/dynamics/DynamicsHelperFunctions.h"
 #include "legged_common_mpc/common/BipedFeet.h"
+#include "legged_common_mpc/common/ContactMask.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/gait/BipedModes.h"
@@ -471,7 +472,7 @@ class QuaternionInvariances
     }
     model().setJointAngles(state, joints);
     vector_t input = weightCompensatingInput(
-        interface_->getCentroidalModelInfo(), BipedFeetArray<bool>{true, true},
+        interface_->getCentroidalModelInfo(), ContactMask::allActive(kNumFeet),
         effectiveModel, state);
     for (Eigen::Index i = 0; i < input.size(); ++i) {
       input(i) *= 1.0 + 0.1 * std::sin(0.7 * static_cast<scalar_t>(i));

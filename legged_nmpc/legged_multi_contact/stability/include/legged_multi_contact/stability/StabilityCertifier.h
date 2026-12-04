@@ -166,9 +166,6 @@ class StabilityCertifier {
   const RobotStanceModel& model() const { return *model_; }
   const TerrainModel& terrain() const { return terrain_; }
   const CertifierOptions& options() const { return options_; }
-  const std::optional<CollisionModel>& collisionModel() const {
-    return collisionModel_;
-  }
 
  private:
   StabilityCertifier(std::unique_ptr<RobotStanceModel> model,

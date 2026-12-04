@@ -550,8 +550,6 @@ TEST(FootCostParameters,
     Cost reloaded = velocityOnlyFootCost(atlas, noTarget, kSwingFoot,
                                          kDefaultSwingVelocityReferenceWeight);
     reloaded.setSwingVelocityReferenceWeight(weight);
-    EXPECT_EQ(reloaded.getSwingVelocityReferenceWeight(),
-              cost.getSwingVelocityReferenceWeight());
     EXPECT_TRUE(reloaded.getParameters(time, target, PreComputation()) ==
                 parameters);
     values.push_back(

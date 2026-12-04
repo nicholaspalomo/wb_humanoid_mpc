@@ -51,6 +51,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Dimensions.h"
 #include "ocs2_core/PreComputation.h"
 #include "ocs2_core/Types.h"
+#include "ocs2_core/automatic_differentiation/Types.h"
 #include "ocs2_pinocchio_interface/PinocchioInterface.h"
 #include "pinocchio/algorithm/frames.hpp"
 #include "pinocchio/algorithm/kinematics.hpp"
@@ -74,6 +75,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_multi_contact/stability/certifier_report.nproto.h"
 #include "legged_multi_contact/terrain/TerrainModel.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
+#include "support/EffectiveMpcRobotModelAD.h"
 #include "support/MultiContactPlanLoop.h"
 #include "support/MultiContactTestFiles.h"
 #include "support/StairStepPlan.h"
@@ -563,17 +565,19 @@ TEST(MultiContactPlanTracking, aNonPenetrationTermIsItsSpheresTerrainDistance) {
       .radius = candidate->geomRadius};
   const scalar_t margin = manager->settings().nonPenetrationMargin;
   const multi_contact::TerrainModel& terrain = manager->scenario().terrain;
+  LEGGED_ASSERT_OK_AND_ASSIGN(
+      const std::unique_ptr<MpcRobotModelBase<ad_scalar_t>> modelAD,
+      test::effectiveMpcRobotModelADOf(*interface));
   const TerrainNonPenetrationConstraint term(
-      *manager, interface->getPinocchioInterface(),
-      interface->getEffectiveMpcRobotModelAD(), terrain, knee, sphere, margin,
+      *manager, interface->getPinocchioInterface(), *modelAD, terrain, knee,
+      sphere, margin,
       absl::StrCat("terrain_non_penetration_knee_l_contact_",
                    multi_contact::terrainSceneHash(
                        manager->scenario().scenario.terrain_scene)),
       settings);
   EXPECT_TRUE(term.isActive(/*time=*/0.5)) << "the knee is not in contact";
   const TerrainNonPenetrationConstraint footTerm(
-      *manager, interface->getPinocchioInterface(),
-      interface->getEffectiveMpcRobotModelAD(), terrain, foot,
+      *manager, interface->getPinocchioInterface(), *modelAD, terrain, foot,
       TerrainNonPenetrationConstraint::Sphere{}, margin,
       absl::StrCat("terrain_non_penetration_foot_l_contact_",
                    multi_contact::terrainSceneHash(
@@ -659,7 +663,9 @@ TEST(MultiContactPlanTracking, walksUpTheStairsAndBackwardDownOverAndOver) {
     maxNormErrPosBaseRtWorldEwrtWorld =
         std::max(maxNormErrPosBaseRtWorldEwrtWorld,
                  (posBaseRtWorldEwrtWorld - refPosBaseRtWorldEwrtWorld).norm());
-    const int64_t cycle = motion.cycleIndex(run.planTimes[k]);
+    // The period the plan time is in, counted from the plan's start.
+    const int64_t cycle = static_cast<int64_t>(
+        std::floor((run.planTimes[k] - motion.startTime()) / period));
     const scalar_t inCycle = motion.cycleTime(run.planTimes[k]);
     if (cycle < 0 || cycle >= kStairsPeriods) continue;
     if (inCycle >= top && inCycle <= top + kStairsDwell &&
@@ -738,16 +744,20 @@ TEST(MultiContactPlanTracking, aLandingAlignmentTermTurnsTheSoleToItsPatch) {
   const size_t foot = static_cast<size_t>(
       std::find(names.begin(), names.end(), "foot_r_contact") - names.begin());
   ASSERT_LT(foot, names.size());
-  ASSERT_FALSE(motion.swingWindows(foot).empty());
-  const PlannedSwingWindow& swing = motion.swingWindows(foot).front();
+  const std::vector<PlannedSwingWindow> swings = motion.swingWindowsOver(
+      foot, /*from=*/motion.startTime(), /*to=*/motion.endTime());
+  ASSERT_FALSE(swings.empty());
+  const PlannedSwingWindow& swing = swings.front();
   ASSERT_GT(swing.touchDownTime - swing.liftOffTime, kWindow);
   // Wall time of a plan time, at the first solve's offset.
   const scalar_t offset = -manager->planTimeAt(/*time=*/0.0);
   const scalar_t touchDown = swing.touchDownTime + offset;
   const scalar_t liftOff = swing.liftOffTime + offset;
+  LEGGED_ASSERT_OK_AND_ASSIGN(
+      const std::unique_ptr<MpcRobotModelBase<ad_scalar_t>> modelAD,
+      test::effectiveMpcRobotModelADOf(*interface));
   const SwingLandingAlignmentConstraint term(
-      *manager, interface->getPinocchioInterface(),
-      interface->getEffectiveMpcRobotModelAD(), foot, kWindow,
+      *manager, interface->getPinocchioInterface(), *modelAD, foot, kWindow,
       "swing_landing_alignment_foot_r_contact", settings);
 
   // Active over the window before the touch-down, not in the stance before

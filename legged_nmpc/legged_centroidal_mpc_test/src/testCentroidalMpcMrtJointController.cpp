@@ -68,6 +68,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/gait/BipedModes.h"
 #include "legged_common_mpc/mrt/ControllerEvent.h"
 #include "legged_common_mpc/mrt/ControllerEventSink.h"
+#include "legged_common_mpc/mrt/SafetyDecay.h"
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 #include "robot_core/Types.h"
 #include "robot_model/ContactEstimator.h"
@@ -160,19 +161,23 @@ class FixedContactEstimator final : public ::robot::model::ContactEstimator {
   std::vector<bool> flags_;
 };
 
-/** A sink that keeps the events of one code, as the robot process's realtime
- * event log would hand them on. */
-class CodeRecordingSink final : public ControllerEventSink {
+/** A sink that keeps every event, as the robot process's realtime event log
+ * would hand them on. Not thread-safe: the tests post from their own thread. */
+class EventRecordingSink final : public ControllerEventSink {
  public:
-  explicit CodeRecordingSink(ControllerEventCode code) : code_(code) {}
   bool post(const ControllerEvent& event) override {
-    if (event.code == code_) events.push_back(event);
+    events_.push_back(event);
     return true;
   }
-  std::vector<ControllerEvent> events;
+  /** Returns the number of events of `code` posted so far. */
+  size_t countOf(ControllerEventCode code) const {
+    return static_cast<size_t>(std::count_if(
+        events_.begin(), events_.end(),
+        [code](const ControllerEvent& event) { return event.code == code; }));
+  }
 
  private:
-  const ControllerEventCode code_;
+  std::vector<ControllerEvent> events_;
 };
 
 class CentroidalMpcMrtJointControllerTest : public ::testing::Test {
@@ -273,6 +278,9 @@ TEST_F(CentroidalMpcMrtJointControllerTest, testPdGainsHotReloading) {
 // the solver at full authority.
 TEST_F(CentroidalMpcMrtJointControllerTest,
        testSafetyModeDecaysADampedPdToZeroTorque) {
+  // Declared first, so that it outlives the controller, which may report until
+  // it is destroyed.
+  EventRecordingSink events;
   absl::StatusOr<::robot::model::RobotDescription> robotDescOrStatus =
       ::robot::model::RobotDescription::Create(testingModelInterface_.urdfFile);
   ASSERT_TRUE(robotDescOrStatus.ok()) << robotDescOrStatus.status();
@@ -289,6 +297,7 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
           /*mpcDesiredFrequency=*/400.0, tempPdGainsFile_.string());
   ASSERT_TRUE(controllerOrStatus.ok()) << controllerOrStatus.status();
   CentroidalMpcMrtJointController& controller = **controllerOrStatus;
+  controller.setEventSink(&events);
   controller.setSafetyDecayTimeConstant(timeConstant);
 
   // The gains SAFETY decays from are the ones JOINT_PD commands, so take that
@@ -354,7 +363,7 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
   ::robot::model::RobotJointAction afterDecay(robotDesc);
   controller.computeJointControlAction(1.0 + 4.0 * timeConstant, robotState,
                                        afterDecay);
-  EXPECT_TRUE(controller.isSafetyDecayComplete());
+  EXPECT_EQ(events.countOf(ControllerEventCode::kSafetyDecayComplete), 1U);
   for (size_t index = 0; index < robotDesc.getNumJoints(); ++index) {
     if (!afterDecay.at(index).has_value()) continue;
     const ::robot::model::JointAction& action = actionOf(afterDecay, index);
@@ -377,7 +386,7 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
        testSafetyKeepsItsDecayAndItsPostureAcrossAClockRewindPastItsEntry) {
   // Declared first, so that it outlives the controller, which may report until
   // it is destroyed.
-  CodeRecordingSink entered(ControllerEventCode::kSafetyEntered);
+  EventRecordingSink events;
   absl::StatusOr<::robot::model::RobotDescription> robotDescOrStatus =
       ::robot::model::RobotDescription::Create(testingModelInterface_.urdfFile);
   ASSERT_TRUE(robotDescOrStatus.ok()) << robotDescOrStatus.status();
@@ -387,7 +396,7 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
       controllerOrStatus = createController(robotDesc);
   ASSERT_TRUE(controllerOrStatus.ok()) << controllerOrStatus.status();
   CentroidalMpcMrtJointController& controller = **controllerOrStatus;
-  controller.setEventSink(&entered);
+  controller.setEventSink(&events);
   const scalar_t timeConstant = 0.5;
   controller.setSafetyDecayTimeConstant(timeConstant);
 
@@ -423,8 +432,7 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
   robotState.setTime(0.0);
   controller.computeJointControlAction(/*time=*/0.0, robotState, action);
 
-  const scalar_t alpha =
-      CentroidalMpcMrtJointController::safetyDecayFactor(decayed, timeConstant);
+  const scalar_t alpha = safety_decay::factor(decayed, timeConstant);
   ASSERT_GT(alpha, 0.0);
   ASSERT_LT(alpha, 1.0);
   size_t checkedJoints = 0;
@@ -444,14 +452,14 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
   }
   ASSERT_GT(checkedJoints, 0u)
       << "the fixture produced no actuated joints, so nothing was verified";
-  EXPECT_EQ(entered.events.size(), 1U)
+  EXPECT_EQ(events.countOf(ControllerEventCode::kSafetyEntered), 1U)
       << "the rewind entered SAFETY a second time";
 
   // The decay goes on from where it was on the new clock, and completes.
   const scalar_t completed = 4.0 * timeConstant;
   robotState.setTime(completed);
   controller.computeJointControlAction(completed, robotState, action);
-  EXPECT_TRUE(controller.isSafetyDecayComplete());
+  EXPECT_EQ(events.countOf(ControllerEventCode::kSafetyDecayComplete), 1U);
   for (size_t index = 0; index < robotDesc.getNumJoints(); ++index) {
     if (!action.at(index).has_value()) continue;
     EXPECT_DOUBLE_EQ(actionOf(action, index).kp, 0.0) << "joint " << index;
@@ -462,12 +470,12 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
 
 // A SAFETY decay that has reached zero torque stays there when the clock runs
 // back past its entry. It used to start over at the full JOINT_PD gains while
-// isSafetyDecayComplete() went on reporting true.
+// the controller went on counting the decay as complete.
 TEST_F(CentroidalMpcMrtJointControllerTest,
        testACompletedSafetyDecayStaysAtZeroTorqueAcrossAClockRewind) {
   // Declared first, so that it outlives the controller, which may report until
   // it is destroyed.
-  CodeRecordingSink entered(ControllerEventCode::kSafetyEntered);
+  EventRecordingSink events;
   absl::StatusOr<::robot::model::RobotDescription> robotDescOrStatus =
       ::robot::model::RobotDescription::Create(testingModelInterface_.urdfFile);
   ASSERT_TRUE(robotDescOrStatus.ok()) << robotDescOrStatus.status();
@@ -477,7 +485,7 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
       controllerOrStatus = createController(robotDesc);
   ASSERT_TRUE(controllerOrStatus.ok()) << controllerOrStatus.status();
   CentroidalMpcMrtJointController& controller = **controllerOrStatus;
-  controller.setEventSink(&entered);
+  controller.setEventSink(&events);
   const scalar_t timeConstant = 0.5;
   controller.setSafetyDecayTimeConstant(timeConstant);
 
@@ -488,11 +496,12 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
     robotState.setTime(time);
     controller.computeJointControlAction(time, robotState, action);
   }
-  ASSERT_TRUE(controller.isSafetyDecayComplete());
+  ASSERT_EQ(events.countOf(ControllerEventCode::kSafetyDecayComplete), 1U);
 
   robotState.setTime(0.0);
   controller.computeJointControlAction(/*time=*/0.0, robotState, action);
-  EXPECT_TRUE(controller.isSafetyDecayComplete());
+  // Still complete: the rewind does not start the decay over.
+  EXPECT_EQ(events.countOf(ControllerEventCode::kSafetyDecayComplete), 1U);
   size_t checkedJoints = 0;
   for (size_t index = 0; index < robotDesc.getNumJoints(); ++index) {
     if (!action.at(index).has_value()) continue;
@@ -504,7 +513,7 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
   }
   ASSERT_GT(checkedJoints, 0u)
       << "the fixture produced no actuated joints, so nothing was verified";
-  EXPECT_EQ(entered.events.size(), 1U)
+  EXPECT_EQ(events.countOf(ControllerEventCode::kSafetyEntered), 1U)
       << "the rewind entered SAFETY a second time";
   controller.setEventSink(nullptr);
 }

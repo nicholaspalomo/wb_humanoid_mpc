@@ -73,8 +73,6 @@ class TrajectoryInitializer final : public Initializer {
                vector_t& input,
                vector_t& nextState) override;
 
-  const GuessTrajectory& guess() const { return guess_; }
-
  private:
   TrajectoryInitializer(const TrajectoryInitializer& other) = default;
 

@@ -51,6 +51,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_centroidal_mpc/dynamics/DynamicsHelperFunctions.h"
 #include "legged_common_mpc/command/BasePlanarMotion.h"
 #include "legged_common_mpc/common/BipedFeet.h"
+#include "legged_common_mpc/common/ContactMask.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/common/StateManifoldFactory.h"
 #include "legged_common_mpc/common/Types.h"
@@ -170,7 +171,8 @@ TEST(UnitNorm, TheRolloutProjectsEveryStateOntoTheUnitSphere) {
   state.segment<4>(orientationStart) =
       1.1 * quaternionFromEulerZyx(vector3_t(0.5, 0.1, -0.1));
   const vector_t input = weightCompensatingInput(
-      interface.getCentroidalModelInfo(), BipedFeetArray<bool>{true, true},
+      interface.getCentroidalModelInfo(),
+      ContactMask::allActive(static_cast<size_t>(kBipedFootCount)),
       effectiveModel, state);
   FeedforwardController controller({0.0, 2.0}, {input, input});
   ModeSchedule schedule(/*eventTimesInput=*/{}, {kBipedModeStance});

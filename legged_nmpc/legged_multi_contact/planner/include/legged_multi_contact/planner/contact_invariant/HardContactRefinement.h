@@ -185,7 +185,6 @@ class HardContactRefinement {
                                           const MpcTrajectory& guess);
 
   const RefinementOptions& options() const { return options_; }
-  RobotStanceModel& stanceModel() { return *stanceModel_; }
 
  private:
   HardContactRefinement(LoadedScenario loaded,

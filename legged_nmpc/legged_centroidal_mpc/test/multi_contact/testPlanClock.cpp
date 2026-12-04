@@ -82,28 +82,28 @@ TEST(PlanClock, holdsBeforeAChangeUntilTheStanceIsReached) {
   reached = true;
   EXPECT_NEAR(clock.advance(/*time=*/3.02, ready), 0.92, kTolerance);
   EXPECT_FALSE(clock.isHolding());
-  EXPECT_EQ(clock.releasedEvents(), 1U);
+  // Past the change: nothing is held any more.
   EXPECT_NEAR(clock.advance(/*time=*/3.5, ready), 1.4, kTolerance);
 }
 
 TEST(PlanClock, neverSkipsAChangeOnALongStep) {
   PlanClock clock({1.0, 1.2, 1.4}, kLead, /*startTime=*/0.0);
-  size_t judged = 0;
+  // The changes judged, in order: each is judged once and then released.
+  std::vector<size_t> judged;
   const absl::AnyInvocable<bool(size_t, scalar_t) const> ready =
-      [&judged](size_t, scalar_t) {
-        ++judged;
+      [&judged](size_t event, scalar_t) {
+        judged.push_back(event);
         return true;
       };
   clock.advance(/*time=*/0.0, ready);
   // A stalled solve of 2 s releases one change and stops at the next hold
   // point.
   EXPECT_NEAR(clock.advance(/*time=*/2.0, ready), 1.1, kTolerance);
-  EXPECT_EQ(clock.releasedEvents(), 1U);
+  EXPECT_EQ(judged, (std::vector<size_t>{0}));
   EXPECT_NEAR(clock.advance(/*time=*/4.0, ready), 1.3, kTolerance);
-  EXPECT_EQ(clock.releasedEvents(), 2U);
+  EXPECT_EQ(judged, (std::vector<size_t>{0, 1}));
   EXPECT_NEAR(clock.advance(/*time=*/6.0, ready), 1.3 + 2.0, kTolerance);
-  EXPECT_EQ(clock.releasedEvents(), 3U);
-  EXPECT_EQ(judged, 3U);
+  EXPECT_EQ(judged, (std::vector<size_t>{0, 1, 2}));
 }
 
 TEST(PlanClock, aChangeWithinTheLeadOfTheStartIsJudgedAtTheStart) {
@@ -121,13 +121,20 @@ TEST(PlanClock, aChangeWithinTheLeadOfTheStartIsJudgedAtTheStart) {
 
 TEST(PlanClock, resetStartsThePlanAnew) {
   PlanClock clock({1.0}, kLead, /*startTime=*/0.0);
+  std::vector<size_t> judged;
   const absl::AnyInvocable<bool(size_t, scalar_t) const> ready =
-      [](size_t, scalar_t) { return true; };
+      [&judged](size_t event, scalar_t) {
+        judged.push_back(event);
+        return true;
+      };
   clock.advance(/*time=*/0.0, ready);
   clock.advance(/*time=*/2.0, ready);
+  ASSERT_EQ(judged, (std::vector<size_t>{0}));
   clock.reset();
   EXPECT_NEAR(clock.advance(/*time=*/10.0, ready), 0.0, kTolerance);
-  EXPECT_EQ(clock.releasedEvents(), 0U);
+  // The plan's change is held and judged again.
+  EXPECT_NEAR(clock.advance(/*time=*/11.0, ready), 1.0, kTolerance);
+  EXPECT_EQ(judged, (std::vector<size_t>{0, 0}));
 }
 
 TEST(PlanClock, aPeriodicPlansChangesRepeatEveryPeriod) {
@@ -135,8 +142,12 @@ TEST(PlanClock, aPeriodicPlansChangesRepeatEveryPeriod) {
   EXPECT_NEAR(clock.eventTime(2), 4.0, kTolerance);
   EXPECT_NEAR(clock.eventTime(5), 8.0, kTolerance);
   EXPECT_NEAR(clock.holdTime(4), 7.0 - kLead, kTolerance);
+  std::vector<size_t> judged;
   const absl::AnyInvocable<bool(size_t, scalar_t) const> ready =
-      [](size_t, scalar_t) { return true; };
+      [&judged](size_t event, scalar_t) {
+        judged.push_back(event);
+        return true;
+      };
   // Every change of three periods released, solve after solve, the clock
   // never held.
   for (int step = 0; step <= 180; ++step) {
@@ -144,7 +155,7 @@ TEST(PlanClock, aPeriodicPlansChangesRepeatEveryPeriod) {
     EXPECT_NEAR(clock.advance(time, ready), time, kTolerance);
     EXPECT_FALSE(clock.isHolding());
   }
-  EXPECT_EQ(clock.releasedEvents(), 6U);
+  EXPECT_EQ(judged, (std::vector<size_t>{0, 1, 2, 3, 4, 5}));
 }
 
 TEST(PlanClock, holdsAcrossTheWrapOfAPeriodicPlan) {
@@ -159,7 +170,7 @@ TEST(PlanClock, holdsAcrossTheWrapOfAPeriodicPlan) {
       };
   clock.advance(/*time=*/0.0, ready);
   clock.advance(/*time=*/1.0, ready);
-  EXPECT_EQ(clock.releasedEvents(), 1U);
+  EXPECT_EQ(judged, (std::vector<size_t>{0}));
   // The second period's change, at plan time 3 s: held at 2.9 s until its
   // stance is reached.
   reached = false;
@@ -172,9 +183,10 @@ TEST(PlanClock, holdsAcrossTheWrapOfAPeriodicPlan) {
   reached = true;
   EXPECT_NEAR(clock.advance(/*time=*/5.02, ready), 2.92, kTolerance);
   EXPECT_FALSE(clock.isHolding());
-  EXPECT_EQ(clock.releasedEvents(), 2U);
-  // And the third period's, at 5 s, a period later.
-  EXPECT_NEAR(clock.holdTime(clock.releasedEvents()), 5.0 - kLead, kTolerance);
+  // And the third period's, at 5 s, a period later: the next one judged.
+  EXPECT_NEAR(clock.holdTime(/*event=*/2), 5.0 - kLead, kTolerance);
+  EXPECT_NEAR(clock.advance(/*time=*/7.1, ready), 5.0, kTolerance);
+  EXPECT_EQ(judged.back(), 2U);
 }
 
 }  // namespace

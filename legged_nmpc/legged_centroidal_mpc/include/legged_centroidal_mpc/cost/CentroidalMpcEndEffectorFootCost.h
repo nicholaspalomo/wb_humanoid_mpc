@@ -171,7 +171,6 @@ class CentroidalMpcEndEffectorFootCost final
   void setActiveInStance(bool activeInStance) {
     activeInStance_ = activeInStance;
   }
-  bool getActiveInStance() const { return activeInStance_; }
 
   /**
    * Sets the task_space_foot_cost weights (EndEffectorKinematicsWeights::
@@ -194,6 +193,10 @@ class CentroidalMpcEndEffectorFootCost final
   void setSwingVelocityReferenceWeight(scalar_t weight) {
     swingVelocityReferenceSqrtWeight_ = std::sqrt(weight);
   }
+  /** Returns the weight setSwingVelocityReferenceWeight() set. Kept for the
+   * parameter updater's tests: the weight reaches getParameters() only in a
+   * swing without a landing target, which an interface's reference manager has
+   * only before its first measured state. */
   scalar_t getSwingVelocityReferenceWeight() const {
     return swingVelocityReferenceSqrtWeight_ *
            swingVelocityReferenceSqrtWeight_;

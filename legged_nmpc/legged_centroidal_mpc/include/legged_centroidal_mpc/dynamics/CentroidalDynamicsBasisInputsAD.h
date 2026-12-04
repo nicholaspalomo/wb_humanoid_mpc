@@ -123,7 +123,6 @@ class CentroidalDynamicsBasisInputsAD final : public SystemDynamicsBaseAD {
   CentroidalDynamicsBasisInputsAD& operator=(
       CentroidalDynamicsBasisInputsAD&&) = delete;
 
-  size_t getBasisInputDim() const { return basisInputDim_; }
   size_t getNumBasisPerFoot() const { return numBasisPerFoot_; }
 
   /**

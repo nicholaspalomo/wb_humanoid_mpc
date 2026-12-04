@@ -214,9 +214,8 @@ TEST(TerrainModelTest, SmoothMinimumAtAnInsideStairCorner) {
   // Far from the riser, the floor alone.
   const Eigen::Vector3d openPosQueryRtWorldEwrtWorld(-1.0, 0.0, 0.2);
   EXPECT_NEAR(model.signedDistance(openPosQueryRtWorldEwrtWorld), 0.2, 1.0e-12);
-  EXPECT_LT((model.computeNearestPosSurfaceRtWorldEwrtWorld(
-                 openPosQueryRtWorldEwrtWorld) -
-             Eigen::Vector3d(-1.0, 0.0, 0.0))
+  EXPECT_LT((model.getNormalTerrainEwrtWorld(openPosQueryRtWorldEwrtWorld) -
+             Eigen::Vector3d::UnitZ())
                 .norm(),
             1.0e-12);
   EXPECT_NEAR(

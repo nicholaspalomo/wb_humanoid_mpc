@@ -96,6 +96,9 @@ using ::testing::IsSupersetOf;
 constexpr size_t kNumWheels = 2;
 constexpr size_t kNumJoints = 8;
 constexpr scalar_t kTolerance = 1.0e-9;
+// The rows of a probe are linear in the slide and the raise only up to the
+// kinematics' rounding.
+constexpr scalar_t kGainTolerance = 1.0e-6;
 // [rad] Wheel angles the joint-limit barrier must not see.
 constexpr scalar_t kWheelTurns = 100.0;
 // The reloaded foot gains and the factor of the reloaded soft weight.
@@ -104,6 +107,8 @@ constexpr scalar_t kReloadedPositionGain = 7.0;
 constexpr scalar_t kReloadedWeightFactor = 2.0;
 // [m/s] A sideways slide of the mass-normalized linear momentum.
 constexpr scalar_t kSlideSpeed = 0.3;
+// [m] How far a probe raises the base off its standing height.
+constexpr scalar_t kRaise = 0.02;
 
 /** The interface, built once for the suite. */
 class RollingContactSetTest : public ::testing::Test {
@@ -191,6 +196,18 @@ TEST_F(RollingContactSetTest, theJointLimitsDoNotSeeAWheelsAngle) {
   }
 }
 
+/** Returns the rows of `rolling` of `problem` at `state` and `input`, at the
+ * stance time. */
+vector_t rollingRowsAt(const RollingContactConstraintCppAd& rolling,
+                       OptimalControlProblem& problem,
+                       const vector_t& state,
+                       const vector_t& input) {
+  problem.preComputationPtr->request(
+      Request::Constraint, rolling_contact_test::kStanceTime, state, input);
+  return rolling.getValue(rolling_contact_test::kStanceTime, state, input,
+                          *problem.preComputationPtr);
+}
+
 /** Returns the soft rolling no-slip term of wheel `contactIndex` of `problem`,
  * whose task file lists zero_velocity as a soft constraint. */
 StateInputSoftConstraint& softRollingTermOf(OptimalControlProblem& problem,
@@ -205,6 +222,9 @@ StateInputSoftConstraint& softRollingTermOf(OptimalControlProblem& problem,
 // constraint, hard (ZeroVelocityGainsApplier) and soft (its gains, and its
 // weight through FootConstraintSoftWeightsApplier), in every worker's problem.
 TEST_F(RollingContactSetTest, aReloadAppliesTheFootGainsToTheRollingRows) {
+  // The schedule and the targets the rows are evaluated on.
+  rolling_contact_test::prepareSolve(mpc(),
+                                     rolling_contact_test::bothWheelsStand());
   SqpSolver solver(mpc().sqpSettings(), mpc().getOptimalControlProblem(),
                    mpc().getInitializer());
   mpc_config::TaskFile task = mpc().config().task;
@@ -220,18 +240,37 @@ TEST_F(RollingContactSetTest, aReloadAppliesTheFootGainsToTheRollingRows) {
   ZeroVelocityGainsApplier applier;
   applier.apply(target);
   ASSERT_FALSE(solver.getOcpDefinitions().empty());
+  // The rows are Av v_contact + Ax e_contact: a slide of the base prices the x
+  // and y rows with the reloaded velocity gain, and a raised base the z row
+  // with the reloaded position gain.
+  const CentroidalMpcRobotModel<scalar_t>& model = mpc().getMpcRobotModel();
+  const vector_t& standing = mpc().getInitialState();
+  vector_t sliding = standing;
+  sliding(kXAxisIndex) = kSlideSpeed;
+  sliding(kYAxisIndex) = kSlideSpeed;
+  vector_t raised = standing;
+  model.setPosBaseRtWorldEwrtWorld(
+      raised,
+      model.getPosBaseRtWorldEwrtWorld(standing) + vector3_t(0.0, 0.0, kRaise));
+  const vector_t input =
+      vector_t::Zero(static_cast<Eigen::Index>(model.getInputDim()));
   for (OptimalControlProblem& problem : solver.getOcpDefinitions()) {
     for (const std::string& name : mpc().modelSettings().contactNames) {
       SCOPED_TRACE(name);
       const RollingContactConstraintCppAd& rolling =
           problem.equalityConstraintPtr->get<RollingContactConstraintCppAd>(
               contact_term::name(name, contact_term::kRollingNoSlipName));
-      EXPECT_EQ(rolling.getVelocityErrorGains()(kXAxisIndex, kXAxisIndex),
-                kReloadedVelocityGain);
-      EXPECT_EQ(rolling.getVelocityErrorGains()(kYAxisIndex, kYAxisIndex),
-                kReloadedVelocityGain);
-      EXPECT_EQ(rolling.getPositionErrorGains()(kZAxisIndex, kZAxisIndex),
-                kReloadedPositionGain);
+      const vector_t atStanding =
+          rollingRowsAt(rolling, problem, standing, input);
+      const vector_t slid =
+          rollingRowsAt(rolling, problem, sliding, input) - atStanding;
+      EXPECT_NEAR(slid(kXAxisIndex), kReloadedVelocityGain * kSlideSpeed,
+                  kGainTolerance);
+      EXPECT_NEAR(slid(kYAxisIndex), kReloadedVelocityGain * kSlideSpeed,
+                  kGainTolerance);
+      EXPECT_NEAR((rollingRowsAt(rolling, problem, raised, input) -
+                   atStanding)(kZAxisIndex),
+                  kReloadedPositionGain * kRaise, kGainTolerance);
     }
   }
 }
@@ -292,9 +331,6 @@ TEST(RollingContactSet, theSoftNoSlipRowsTakeTheReloadedGainsAndWeight) {
   for (OptimalControlProblem& problem : solver.getOcpDefinitions()) {
     StateInputSoftConstraint& soft =
         softRollingTermOf(problem, settings, rolling_contact_test::kLeftWheel);
-    EXPECT_EQ(soft.get<RollingContactConstraintCppAd>().getVelocityErrorGains()(
-                  kYAxisIndex, kYAxisIndex),
-              kReloadedVelocityGain);
     problem.preComputationPtr->request(Request::SoftConstraint,
                                        rolling_contact_test::kStanceTime, state,
                                        input);

@@ -52,12 +52,23 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_centroidal_mpc/dynamics/DynamicsHelperFunctions.h"
 #include "legged_centroidal_mpc_test/CentroidalTestingModelInterface.h"
 #include "legged_common_mpc/common/BipedFeet.h"
+#include "legged_common_mpc/common/ContactMask.h"
 #include "legged_common_mpc/common/ModelSettings.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 #include "legged_common_mpc/pinocchio_model/PinocchioFrameConversions.h"
 
 namespace ocs2::legged {
+namespace {
+
+/** The two-foot contact mask of `flags`, contact i of the mask foot i. */
+ContactMask maskOf(const BipedFeetArray<bool>& flags) {
+  ContactMask mask(flags.size());
+  for (size_t i = 0; i < flags.size(); ++i) mask.set(i, flags[i]);
+  return mask;
+}
+
+}  // namespace
 
 TEST(TestDynamicsHelperFunctions, computePosCopRtWorldEwrtWorld) {
   CentroidalTestingModelInterface testingModelInterface =
@@ -211,6 +222,10 @@ TEST(TestDynamicsHelperFunctions, weightCompensatingInput) {
       testingModelInterface.getPinocchioInterface();
   CentroidalModelInfo centroidalModelInfo =
       testingModelInterface.getCentroidalModelInfo();
+  // The wrench-space model stores world-frame wrenches: the state does not
+  // change the input.
+  const vector_t state =
+      testingModelInterface.getMpcRobotModel().getNeutralState();
 
   const scalar_t robotWeight = centroidalModelInfo.robotMass * 9.81;
 
@@ -223,9 +238,9 @@ TEST(TestDynamicsHelperFunctions, weightCompensatingInput) {
       inputDoubleContact, vector3_t(0, 0, robotWeight / 2),
       /*contactIndex=*/1);
 
-  EXPECT_TRUE(inputDoubleContact.isApprox(
-      weightCompensatingInput(centroidalModelInfo, {true, true},
-                              testingModelInterface.getMpcRobotModel())));
+  EXPECT_TRUE(inputDoubleContact.isApprox(weightCompensatingInput(
+      centroidalModelInfo, maskOf({true, true}),
+      testingModelInterface.getMpcRobotModel(), state)));
   EXPECT_TRUE(inputDoubleContact.isApprox(
       weightCompensatingInput(pinocchioInterface, {true, true},
                               testingModelInterface.getMpcRobotModel())));
@@ -236,9 +251,9 @@ TEST(TestDynamicsHelperFunctions, weightCompensatingInput) {
       inputLeftContact, vector3_t(0, 0, robotWeight),
       /*contactIndex=*/0);
 
-  EXPECT_TRUE(inputLeftContact.isApprox(
-      weightCompensatingInput(centroidalModelInfo, {true, false},
-                              testingModelInterface.getMpcRobotModel())));
+  EXPECT_TRUE(inputLeftContact.isApprox(weightCompensatingInput(
+      centroidalModelInfo, maskOf({true, false}),
+      testingModelInterface.getMpcRobotModel(), state)));
   EXPECT_TRUE(inputLeftContact.isApprox(
       weightCompensatingInput(pinocchioInterface, {true, false},
                               testingModelInterface.getMpcRobotModel())));
@@ -248,9 +263,9 @@ TEST(TestDynamicsHelperFunctions, weightCompensatingInput) {
   testingModelInterface.getMpcRobotModel().setForceContactEwrtParam(
       inputRightContact, vector3_t(0, 0, robotWeight),
       /*contactIndex=*/1);
-  EXPECT_TRUE(inputRightContact.isApprox(
-      weightCompensatingInput(centroidalModelInfo, {false, true},
-                              testingModelInterface.getMpcRobotModel())));
+  EXPECT_TRUE(inputRightContact.isApprox(weightCompensatingInput(
+      centroidalModelInfo, maskOf({false, true}),
+      testingModelInterface.getMpcRobotModel(), state)));
   EXPECT_TRUE(inputRightContact.isApprox(
       weightCompensatingInput(pinocchioInterface, {false, true},
                               testingModelInterface.getMpcRobotModel())));
@@ -297,13 +312,8 @@ TEST(TestDynamicsHelperFunctions,
         << "PinocchioInterface overloads differ for flags {" << flags[0] << ", "
         << flags[1] << "}";
 
-    const vector_t inputOnlyFromInfo =
-        weightCompensatingInput(centroidalModelInfo, flags, model);
-    const vector_t stateAwareFromInfo =
-        weightCompensatingInput(centroidalModelInfo, flags, model, state);
-    EXPECT_TRUE((stateAwareFromInfo - inputOnlyFromInfo).isZero(1.0e-12))
-        << "CentroidalModelInfo overloads differ for flags {" << flags[0]
-        << ", " << flags[1] << "}";
+    const vector_t stateAwareFromInfo = weightCompensatingInput(
+        centroidalModelInfo, maskOf(flags), model, state);
 
     // Both families must agree with each other and produce vertical world-frame
     // forces that sum to the robot weight.
@@ -365,13 +375,12 @@ TEST(TestDynamicsHelperFunctions,
         SCOPED_TRACE(absl::StrCat(robot->taskFile, ", round ", round,
                                   ", contacts {", flags[0], ", ", flags[1],
                                   "}"));
-        const std::array<vector_t, 4> inputs = {
+        const std::array<vector_t, 3> inputs = {
             weightCompensatingInput(robot->getPinocchioInterface(), flags,
                                     model),
             weightCompensatingInput(robot->getPinocchioInterface(), flags,
                                     model, state),
-            weightCompensatingInput(info, flags, model),
-            weightCompensatingInput(info, flags, model, state)};
+            weightCompensatingInput(info, maskOf(flags), model, state)};
         for (const vector_t& input : inputs) {
           vector3_t forceComEwrtWorld = vector3_t::Zero();
           for (size_t i = 0; i < static_cast<size_t>(kBipedFootCount); ++i) {

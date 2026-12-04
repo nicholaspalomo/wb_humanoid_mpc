@@ -139,17 +139,6 @@ class TerrainModel {
     return blend(posQueryRtWorldEwrtWorld).normalSurfaceEwrtWorld;
   }
 
-  /** p - signedDistance(p) * getNormalTerrainEwrtWorld(p) at
-   * p = `posQueryRtWorldEwrtWorld`: exact where one primitive
-   * is nearest by several kSmoothMinimumScale, a blend where several are. */
-  template <typename Scalar>
-  Vector3<Scalar> computeNearestPosSurfaceRtWorldEwrtWorld(
-      const Vector3<Scalar>& posQueryRtWorldEwrtWorld) const {
-    const PrimitiveQuery<Scalar> query = blend(posQueryRtWorldEwrtWorld);
-    return posQueryRtWorldEwrtWorld -
-           query.distance * query.normalSurfaceEwrtWorld;
-  }
-
   /** [m] The signed distance of a sphere to the scene: negative when it
    * penetrates. Exact for one primitive. */
   template <typename Scalar>

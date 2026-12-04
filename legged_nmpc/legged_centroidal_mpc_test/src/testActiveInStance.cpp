@@ -175,7 +175,6 @@ TEST(ActiveInStanceTest, VerifyFootCostIsActiveBehaviorWithAtlasModel) {
       /*contactIndex=*/0, "foot_l_contact_TaskSpaceKinematicsCost",
       modelSettings);
 
-  EXPECT_FALSE(footCostInactive.getActiveInStance());
   EXPECT_FALSE(footCostInactive.isActive(stanceTime))
       << "When activeInStance is false, foot cost MUST be inactive during "
          "stance";
@@ -187,7 +186,6 @@ TEST(ActiveInStanceTest, VerifyFootCostIsActiveBehaviorWithAtlasModel) {
       /*contactIndex=*/0, "foot_l_contact_TaskSpaceKinematicsCost",
       modelSettings);
 
-  EXPECT_TRUE(footCostActive.getActiveInStance());
   EXPECT_TRUE(footCostActive.isActive(stanceTime))
       << "When activeInStance is true, foot cost MUST BE ACTIVE during stance!";
 
@@ -208,7 +206,6 @@ TEST(ActiveInStanceTest, VerifyFootCostIsActiveBehaviorWithAtlasModel) {
   // 5. Test clone preserves activeInStance:
   std::unique_ptr<CentroidalMpcEndEffectorFootCost> clonedCost(
       footCostActive.clone());
-  EXPECT_TRUE(clonedCost->getActiveInStance());
   EXPECT_TRUE(clonedCost->isActive(stanceTime));
 }
 

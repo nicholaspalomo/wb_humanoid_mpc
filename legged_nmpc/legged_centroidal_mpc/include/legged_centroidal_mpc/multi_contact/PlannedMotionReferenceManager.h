@@ -158,12 +158,6 @@ class PlannedMotionReferenceManager final
   std::optional<multi_contact::ContactCandidate> candidateOf(
       size_t contactIndex) const;
 
-  /** [m] The world positions of the MPC's contact frames at the last solve's
-   * state. */
-  const std::vector<vector3_t>& measPosContactsRtWorldEwrtWorld() const {
-    return measPosContactsRtWorldEwrtWorld_;
-  }
-
  protected:
   void modifyReferences(scalar_t initTime,
                         scalar_t finalTime,

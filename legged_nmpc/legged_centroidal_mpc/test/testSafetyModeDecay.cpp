@@ -32,12 +32,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
 
-#include "legged_centroidal_mpc/mrt/CentroidalMpcMrtJointController.h"
+#include "legged_common_mpc/mrt/SafetyDecay.h"
 
 namespace ocs2::legged {
 namespace {
-
-using Controller = CentroidalMpcMrtJointController;
 
 constexpr scalar_t kTimeConstant = 0.5;
 
@@ -45,8 +43,7 @@ constexpr scalar_t kTimeConstant = 0.5;
 /// the torque does not jump on the switch.
 TEST(SafetyModeDecay, startsAtFullAuthority) {
   EXPECT_DOUBLE_EQ(
-      Controller::safetyDecayFactor(/*elapsedSinceEntry=*/0.0, kTimeConstant),
-      1.0);
+      safety_decay::factor(/*elapsedSinceEntry=*/0.0, kTimeConstant), 1.0);
 }
 
 /// The decay is exponential, not linear: the shipped behavior before this was a
@@ -57,22 +54,21 @@ TEST(SafetyModeDecay, isExponentialNotLinear) {
     const scalar_t elapsed = i * kTimeConstant;
     const scalar_t expected = std::exp(-static_cast<scalar_t>(i));
     if (expected < 0.02) continue;
-    EXPECT_NEAR(Controller::safetyDecayFactor(elapsed, kTimeConstant), expected,
+    EXPECT_NEAR(safety_decay::factor(elapsed, kTimeConstant), expected,
                 1.0e-12);
   }
   // One time constant in, an exponential has shed 63% where a linear ramp over
   // the same four-time-constant window would still be holding 75%.
-  EXPECT_LT(Controller::safetyDecayFactor(kTimeConstant, kTimeConstant), 0.5);
+  EXPECT_LT(safety_decay::factor(kTimeConstant, kTimeConstant), 0.5);
 }
 
 /// Monotonically non-increasing: the torque must never climb back up part-way
 /// through a safety stop.
 TEST(SafetyModeDecay, decreasesMonotonically) {
   scalar_t previous =
-      Controller::safetyDecayFactor(/*elapsedSinceEntry=*/0.0, kTimeConstant);
+      safety_decay::factor(/*elapsedSinceEntry=*/0.0, kTimeConstant);
   for (int i = 1; i <= 100; ++i) {
-    const scalar_t alpha =
-        Controller::safetyDecayFactor(0.05 * i, kTimeConstant);
+    const scalar_t alpha = safety_decay::factor(0.05 * i, kTimeConstant);
     EXPECT_LE(alpha, previous);
     EXPECT_GE(alpha, 0.0);
     EXPECT_LE(alpha, 1.0);
@@ -84,13 +80,11 @@ TEST(SafetyModeDecay, decreasesMonotonically) {
 /// below the cutoff. Without this the mode would leave a small residual
 /// stiffness on the joints for ever instead of ending in true zero torque.
 TEST(SafetyModeDecay, reachesExactlyZeroInFiniteTime) {
-  EXPECT_GT(Controller::safetyDecayFactor(3.0 * kTimeConstant, kTimeConstant),
-            0.0);
+  EXPECT_GT(safety_decay::factor(3.0 * kTimeConstant, kTimeConstant), 0.0);
+  EXPECT_DOUBLE_EQ(safety_decay::factor(4.0 * kTimeConstant, kTimeConstant),
+                   0.0);
   EXPECT_DOUBLE_EQ(
-      Controller::safetyDecayFactor(4.0 * kTimeConstant, kTimeConstant), 0.0);
-  EXPECT_DOUBLE_EQ(
-      Controller::safetyDecayFactor(/*elapsedSinceEntry=*/100.0, kTimeConstant),
-      0.0);
+      safety_decay::factor(/*elapsedSinceEntry=*/100.0, kTimeConstant), 0.0);
 }
 
 /// Time is read from the MPC observation, which can step backwards across an
@@ -98,14 +92,13 @@ TEST(SafetyModeDecay, reachesExactlyZeroInFiniteTime) {
 /// would amplify the gains rather than decay them.
 TEST(SafetyModeDecay, clampsNegativeElapsedTime) {
   EXPECT_DOUBLE_EQ(
-      Controller::safetyDecayFactor(/*elapsedSinceEntry=*/-1.0, kTimeConstant),
-      1.0);
+      safety_decay::factor(/*elapsedSinceEntry=*/-1.0, kTimeConstant), 1.0);
 }
 
 /// A task file setting the time constant to zero must not produce a division by
 /// zero.
 TEST(SafetyModeDecay, toleratesAZeroTimeConstant) {
-  const scalar_t alpha = Controller::safetyDecayFactor(0.01, 0.0);
+  const scalar_t alpha = safety_decay::factor(0.01, 0.0);
   EXPECT_TRUE(std::isfinite(alpha));
   EXPECT_DOUBLE_EQ(alpha, 0.0);
 }
@@ -118,8 +111,7 @@ TEST(SafetyModeDecay, dampingOpposesVelocityThroughoutTheDecay) {
   const scalar_t kd = 5.0;
   const scalar_t jointVelocity = 2.0;
   for (int i = 0; i <= 40; ++i) {
-    const scalar_t alpha =
-        Controller::safetyDecayFactor(0.05 * i, kTimeConstant);
+    const scalar_t alpha = safety_decay::factor(0.05 * i, kTimeConstant);
     // At the held posture the position error vanishes and only the damping term
     // survives.
     const scalar_t jointTorque = alpha * (kp * 0.0 - kd * jointVelocity);

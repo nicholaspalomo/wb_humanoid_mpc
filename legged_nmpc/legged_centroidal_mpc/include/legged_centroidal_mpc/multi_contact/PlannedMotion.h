@@ -140,9 +140,6 @@ class PlannedMotion {
    * for a motion that plays once, otherwise startTime() + (planTime -
    * startTime()) mod period(), in [startTime(), endTime()). */
   scalar_t cycleTime(scalar_t planTime) const;
-  /** The number of whole periods from startTime() to `planTime`, rounded
-   * down (negative before the start); 0 for a motion that plays once. */
-  int64_t cycleIndex(scalar_t planTime) const;
 
   /** The knots in plan time, with zero inputs: the states of the MPC's layout
    * (of one period, for a periodic motion: interpolate them at cycleTime()).
@@ -176,8 +173,6 @@ class PlannedMotion {
    * them: modeSequence()[k] before eventTimes()[k]. A periodic motion's first
    * and last are one. */
   const std::vector<size_t>& modeSequence() const { return modeSequence_; }
-  /** The MPC mode at plan time `planTime`. */
-  size_t modeAt(scalar_t planTime) const;
   /** The MPC mode before the `event`-th change of the plan's stance counted
    * from its start (PlanClock's events): modeSequence()[event], or for a
    * periodic motion modeSequence()[event mod eventTimes().size()]. */
@@ -186,11 +181,6 @@ class PlannedMotion {
    * for a periodic one, that of every period that overlaps [from, to]. */
   ModeSchedule modeScheduleOver(scalar_t from, scalar_t to) const;
 
-  /** The phases of MPC contact `mpcIndex`, in time order; empty for a contact
-   * the plan never puts down. */
-  const std::vector<PlannedContactPhase>& phases(size_t mpcIndex) const {
-    return phases_[mpcIndex];
-  }
   /** The phase of MPC contact `mpcIndex` whose interval holds `planTime`. */
   std::optional<PlannedContactPhase> phaseAt(size_t mpcIndex,
                                              scalar_t planTime) const;
@@ -203,15 +193,10 @@ class PlannedMotion {
 
   /** The swings of MPC contact `mpcIndex` by the mode schedule: every
    * interval it is out of contact and that ends in a touch-down, in time
-   * order (of one period, for a periodic motion, where a swing across the
-   * start lifts off at the previous period's last lift-off and none is
-   * fromStart). */
-  const std::vector<PlannedSwingWindow>& swingWindows(size_t mpcIndex) const {
-    return swingWindows_[mpcIndex];
-  }
-  /** swingWindows() for a motion that plays once; for a periodic one, the
-   * swings of every period that touch down at or after `from` and lift off at
-   * or before `to`, in time order. */
+   * order. For a motion that plays once, all of them, whatever `from` and
+   * `to`; for a periodic one, the swings of every period that touch down at or
+   * after `from` and lift off at or before `to` (a swing across the start of a
+   * period lifts off in the period before). */
   std::vector<PlannedSwingWindow> swingWindowsOver(size_t mpcIndex,
                                                    scalar_t from,
                                                    scalar_t to) const;
@@ -231,6 +216,9 @@ class PlannedMotion {
 
   /** The swings of every contact from the mode schedule. */
   void buildSwingWindows();
+  /** The number of whole periods from startTime() to `planTime`, rounded
+   * down (negative before the start); 0 for a motion that plays once. */
+  int64_t cycleIndex(scalar_t planTime) const;
   /** The phase of the cycle of `mpcIndex` holding the cycle time
    * `cycleTime`, unshifted. */
   std::optional<PlannedContactPhase> cyclePhaseAt(size_t mpcIndex,

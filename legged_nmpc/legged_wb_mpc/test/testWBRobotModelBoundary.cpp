@@ -324,8 +324,7 @@ TEST(WBRobotModelBoundary, TheTuningLayoutAgreesWithTheIndexAccessors) {
   EXPECT_EQ(jointVelocities->tuningDim, joints);
 
   // The accessors write where the layout says; a level knot's turn is the body
-  // rate (0, 0, yaw rate), and getTuningLayoutBaseRates() is the base velocity
-  // in tuning order [dp_W, P_3 w_B] (design decision D18).
+  // rate (0, 0, yaw rate).
   vector_t state = model.getNeutralState();
   model.setLinvelBaseRtWorldEwrtWorld(state, vector3_t(1.0, 2.0, 3.0));
   model.setTurnAngvelBaseRtWorldEwrtBase(state,
@@ -336,8 +335,6 @@ TEST(WBRobotModelBoundary, TheTuningLayoutAgreesWithTheIndexAccessors) {
   EXPECT_EQ(vector3_t(state.segment<3>(
                 static_cast<Eigen::Index>(angularVelocitySlots->stateStart))),
             vector3_t(0.0, 0.0, 4.0));
-  EXPECT_EQ(robot->model->getTuningLayoutBaseRates(state),
-            (vector6_t() << 1.0, 2.0, 3.0, 4.0, 0.0, 0.0).finished());
 }
 
 TEST(

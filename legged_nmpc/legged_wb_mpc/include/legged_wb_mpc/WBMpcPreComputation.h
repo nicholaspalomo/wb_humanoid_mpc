@@ -93,8 +93,6 @@ class WBMpcPreComputation : public LeggedPreComputation {
   void setSwingFootGains(const SwingFootGains& gains) {
     swingFootGains_ = gains;
   }
-  /** Returns the swing foot's velocity and acceleration gains in use. */
-  const SwingFootGains& getSwingFootGains() const { return swingFootGains_; }
 
  private:
   WBMpcPreComputation(const WBMpcPreComputation& rhs);

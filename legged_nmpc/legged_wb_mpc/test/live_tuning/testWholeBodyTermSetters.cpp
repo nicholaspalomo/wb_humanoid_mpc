@@ -164,8 +164,8 @@ std::unique_ptr<EndEffectorDynamicsFootCost> footCost(
   absl::StatusOr<std::unique_ptr<EndEffectorDynamicsFootCost>> created =
       EndEffectorDynamicsFootCost::Create(
           *interface.getSwitchedModelReferenceManagerPtr(), weights,
-          interface.getPinocchioInterface(), interface.getMpcRobotModelAD(),
-          foot,
+          interface.getPinocchioInterface(),
+          WBAccelMpcRobotModel<ad_scalar_t>(interface.modelSettings()), foot,
           EndEffectorDynamicsFootCost::libraryModelName(
               interface.modelSettings().contactNames[foot]),
           interface.modelSettings());
@@ -178,10 +178,10 @@ std::unique_ptr<EndEffectorDynamicsFootCost> footCost(
 std::unique_ptr<JointTorqueCostCppAd> jointTorqueCost(WBMpcInterface& interface,
                                                       const vector_t& weights) {
   absl::StatusOr<std::unique_ptr<JointTorqueCostCppAd>> created =
-      JointTorqueCostCppAd::Create(weights, interface.getPinocchioInterface(),
-                                   interface.getMpcRobotModelAD(),
-                                   JointTorqueCostCppAd::kLibraryCostName,
-                                   interface.modelSettings());
+      JointTorqueCostCppAd::Create(
+          weights, interface.getPinocchioInterface(),
+          WBAccelMpcRobotModel<ad_scalar_t>(interface.modelSettings()),
+          JointTorqueCostCppAd::kLibraryCostName, interface.modelSettings());
   EXPECT_TRUE(created.ok()) << created.status();
   return created.ok() ? *std::move(created) : nullptr;
 }
@@ -246,8 +246,8 @@ TEST(WholeBodyTermSetters,
     const absl::StatusOr<std::unique_ptr<EndEffectorDynamicsFootCost>> created =
         EndEffectorDynamicsFootCost::Create(
             *interface->getSwitchedModelReferenceManagerPtr(), refusedWeights,
-            interface->getPinocchioInterface(), interface->getMpcRobotModelAD(),
-            foot,
+            interface->getPinocchioInterface(),
+            WBAccelMpcRobotModel<ad_scalar_t>(interface->modelSettings()), foot,
             EndEffectorDynamicsFootCost::libraryModelName(
                 interface->modelSettings().contactNames[foot]),
             interface->modelSettings());
@@ -309,7 +309,7 @@ TEST(
     const absl::StatusOr<std::unique_ptr<JointTorqueCostCppAd>> created =
         JointTorqueCostCppAd::Create(
             refusedWeights, interface->getPinocchioInterface(),
-            interface->getMpcRobotModelAD(),
+            WBAccelMpcRobotModel<ad_scalar_t>(interface->modelSettings()),
             JointTorqueCostCppAd::kLibraryCostName, interface->modelSettings());
     EXPECT_EQ(created.status().code(), absl::StatusCode::kInvalidArgument);
   }
@@ -486,10 +486,6 @@ TEST(WholeBodyTermSetters,
   WBMpcPreComputation unchanged(interface->getPinocchioInterface(), planner,
                                 interface->getMpcRobotModel());
   const std::unique_ptr<WBMpcPreComputation> workerCopy(retuned.clone());
-  EXPECT_EQ(workerCopy->getSwingFootGains().linearVelocityErrorGainZ,
-            gains.linearVelocityErrorGain_z);
-  EXPECT_EQ(workerCopy->getSwingFootGains().linearAccelerationErrorGainZ,
-            gains.linearAccelerationErrorGain_z);
   EXPECT_EQ(workerCopy->getNormalVelocityPositionErrorGain(),
             gains.positionErrorGain_z);
 

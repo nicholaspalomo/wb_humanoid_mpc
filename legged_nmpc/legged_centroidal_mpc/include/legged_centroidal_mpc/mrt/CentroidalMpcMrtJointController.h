@@ -200,10 +200,6 @@ class CentroidalMpcMrtJointController final
    * `initRobotState`. Call it once, before the control loop. */
   void startMpcThread(const ::robot::model::RobotState& initRobotState);
 
-  /** The link the controller reaches its MPC through. */
-  MpcLink& getMpcLink() { return *mpcLink_; }
-  const MpcLink& getMpcLink() const { return *mpcLink_; }
-
   /**
    * Passes the controller the joint PD gains of a complete gains file (as the
    * tuning GUI publishes it on operator/pd_gains), without writing the file.
@@ -442,26 +438,13 @@ class CentroidalMpcMrtJointController final
   scalar_t getSafetyDecayTimeConstant() const {
     return safetyDecayTimeConstant_;
   }
-  /**
-   * The SAFETY decay factor alpha = exp(-elapsed / tau), snapped to 0 once it
-   * falls below safety_decay::kCutoff so the mode reaches true zero torque in
-   * finite time rather than only approaching it
-   * (legged_common_mpc/mrt/SafetyDecay.h, shared with the whole-body
-   * controller). Pure, and static so that the decay law can be tested without
-   * standing up a controller and its solver thread.
-   */
-  static scalar_t safetyDecayFactor(scalar_t elapsedSinceEntry,
-                                    scalar_t timeConstant) {
-    return safety_decay::factor(elapsedSinceEntry, timeConstant);
-  }
-  /** The latched alpha for the armed decay at the given observation time; 1
-   * when SAFETY has not been entered. */
-  scalar_t currentSafetyDecayFactor(scalar_t time) const;
-  /** True once the SAFETY decay has reached the cutoff and the joints are
-   * commanded zero torque. */
-  bool isSafetyDecayComplete() const { return safetyDecayComplete_.load(); }
 
  private:
+  /** The latched SAFETY decay factor alpha at the observation time `time`
+   * (safety_decay::latchedFactor(), legged_common_mpc/mrt/SafetyDecay.h); 1
+   * when SAFETY has not been entered. */
+  scalar_t currentSafetyDecayFactor(scalar_t time) const;
+
   /** The gains a controller starts on, and the write time of their file when
    * they were read (pollPdGainsFile()). */
   struct InitialPdGains {

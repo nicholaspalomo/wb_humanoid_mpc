@@ -398,6 +398,7 @@ cc_test(
         "//robot_runtime/robot_core:resource_paths",
         ":typed_config_support",
         ":problem_fingerprint",
+        ":effective_model_ad_support",
         "//lib/ocs2:ocs2_core",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/log:scoped_mock_log",
@@ -513,6 +514,7 @@ cc_test(
         "//robot_models/drc_atlas/drc_atlas_description",
     ],
     deps = [
+        ":effective_model_ad_support",
         ":four_point_contact_set_support",
         ":legged_centroidal_mpc",
         ":typed_config_support",
@@ -1100,7 +1102,7 @@ cc_test(
     srcs = ["test/testSafetyModeDecay.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
-        ":legged_centroidal_mpc",
+        "//legged_nmpc/legged_common_mpc",
         "@abseil-cpp//absl/base:nullability",
         "@googletest//:gtest_main",
         "//lib/ocs2:ocs2_core_types",
@@ -1771,6 +1773,24 @@ cc_library(
     ],
 )
 
+# A CppAD robot model equal to the one a CentroidalMpcInterface's problem is taped on, for the tests that build a
+# taped term by hand.
+cc_library(
+    name = "effective_model_ad_support",
+    testonly = True,
+    srcs = ["test/support/EffectiveMpcRobotModelAD.cpp"],
+    hdrs = ["test/support/EffectiveMpcRobotModelAD.h"],
+    copts = FIRST_PARTY_COPTS,
+    includes = ["test"],
+    deps = [
+        ":legged_centroidal_mpc",
+        "//legged_nmpc/legged_common_mpc",
+        "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
+        "//lib/ocs2:ocs2_core",
+        "@abseil-cpp//absl/status:statusor",
+    ],
+)
+
 # The shipped centroidal MPC in a lockstep loop whose plant is the projected rollout of its policy, without a
 # simulator: for the tests of what the solves and the policy do over many periods. Builds the CppAD libraries.
 cc_library(
@@ -2429,6 +2449,7 @@ _MULTI_CONTACT_PLAN_TRACKING_DATA = [
 ]
 
 _MULTI_CONTACT_PLAN_TRACKING_DEPS = [
+    ":effective_model_ad_support",
     ":legged_centroidal_mpc",
     ":multi_contact_plan_loop",
     ":multi_contact_test_files",

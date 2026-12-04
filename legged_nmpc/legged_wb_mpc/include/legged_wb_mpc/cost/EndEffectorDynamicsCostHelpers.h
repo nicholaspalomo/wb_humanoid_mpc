@@ -112,15 +112,8 @@ struct PlanarEndEffectorDynamicsReference {
   explicit PlanarEndEffectorDynamicsReference(
       const VECTOR18_T<SCALAR_T>& vector)
       : costElementVector(vector) {}
-  PlanarEndEffectorDynamicsReference()
-      : costElementVector(VECTOR18_T<SCALAR_T>::Zero()) {}
   VECTOR18_T<SCALAR_T> costElementVector;
 
-  VECTOR18_T<SCALAR_T> getValues() { return costElementVector; }
-
-  VECTOR3_T<SCALAR_T> getRefPosFootRtWorldEwrtWorld() const {
-    return costElementVector.head(kPositionDim);
-  }
   VECTOR3_T<SCALAR_T> getSwingRefNormalSurfaceEwrtWorld() const {
     return costElementVector.segment(kFootReferencePlaneNormalStartIndex,
                                      kPositionDim);
@@ -140,22 +133,6 @@ struct PlanarEndEffectorDynamicsReference {
   VECTOR3_T<SCALAR_T> getRefAngaccFootRtWorldEwrtWorld() const {
     return costElementVector.segment(
         kFootReferenceAngularAccelerationStartIndex, kRotationTangentDim);
-  }
-
-  void setRefPosFootRtWorldEwrtWorld(
-      const VECTOR3_T<SCALAR_T>& refPosFootRtWorldEwrtWorld) {
-    costElementVector.head(kPositionDim) = refPosFootRtWorldEwrtWorld;
-  }
-  void setRefLinvelFootRtWorldEwrtWorld(
-      const VECTOR3_T<SCALAR_T>& refLinvelFootRtWorldEwrtWorld) {
-    costElementVector.segment(kFootReferenceLinearVelocityStartIndex,
-                              kPositionDim) = refLinvelFootRtWorldEwrtWorld;
-  }
-  void setRefAngvelFootRtWorldEwrtWorld(
-      const VECTOR3_T<SCALAR_T>& refAngvelFootRtWorldEwrtWorld) {
-    costElementVector.segment(kFootReferenceAngularVelocityStartIndex,
-                              kRotationTangentDim) =
-        refAngvelFootRtWorldEwrtWorld;
   }
 };
 

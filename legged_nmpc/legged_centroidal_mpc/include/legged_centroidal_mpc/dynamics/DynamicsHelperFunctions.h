@@ -39,72 +39,17 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/PhysicalConstants.h"
 #include "ocs2_core/Types.h"
 
-#include "legged_common_mpc/common/BipedFeet.h"
 #include "legged_common_mpc/common/ContactMask.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/common/Types.h"
-#include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 
 namespace ocs2::legged {
 
-/** Computes an input with zero joint velocity and forces which equally
- * distribute the robot weight between contact feet. */
-
-inline vector_t weightCompensatingInput(
-    const CentroidalModelInfoTpl<scalar_t>& info,
-    const BipedFeetArray<bool>& contactFlags,
-    const MpcRobotModelBase<scalar_t>& mpcRobotModel) {
-  // The mass of THIS model, read per call: a function-static cache kept the
-  // first model's weight for every model in the process.
-  const scalar_t robotWeight = info.robotMass * kGravityMagnitude;
-  const size_t numStanceLegs = numberOfLegsInContacts(contactFlags);
-  vector_t input = vector_t::Zero(mpcRobotModel.getInputDim());
-  if (numStanceLegs > 0) {
-    // Vertical in the parameterization frame, which is the world only for the
-    // wrench-space models; the state-aware overload below writes a world force.
-    const vector3_t forceContactEwrtParam(0.0, 0.0,
-                                          robotWeight / numStanceLegs);
-    for (size_t i = 0; i < contactFlags.size(); ++i) {
-      if (contactFlags[i]) {
-        mpcRobotModel.setForceContactEwrtParam(input, forceContactEwrtParam, i);
-      }
-    }  // end of i loop
-  }
-  return input;
-}
-
-/** State-aware variant: the vertical world-frame force is written through the
- * model's world-frame setter so that it is expressed correctly in the input
- * parameterization (e.g. rotated into the local contact frame for basis-vector
- * inputs). */
-
-inline vector_t weightCompensatingInput(
-    const CentroidalModelInfoTpl<scalar_t>& info,
-    const BipedFeetArray<bool>& contactFlags,
-    const MpcRobotModelBase<scalar_t>& mpcRobotModel,
-    const vector_t& state) {
-  // The mass of THIS model, read per call: a function-static cache kept the
-  // first model's weight for every model in the process.
-  const scalar_t robotWeight = info.robotMass * kGravityMagnitude;
-  const size_t numStanceLegs = numberOfLegsInContacts(contactFlags);
-  vector_t input = vector_t::Zero(mpcRobotModel.getInputDim());
-  if (numStanceLegs > 0) {
-    const vector3_t forceContactEwrtWorld(0.0, 0.0,
-                                          robotWeight / numStanceLegs);
-    for (size_t i = 0; i < contactFlags.size(); ++i) {
-      if (contactFlags[i]) {
-        mpcRobotModel.setForceContactEwrtWorld(state, input,
-                                               forceContactEwrtWorld, i);
-      }
-    }  // end of i loop
-  }
-  return input;
-}
-
-/** The state-aware weightCompensatingInput() of the contacts `contactFlags`
- * says are active, for a contact set of any size: the weight of `info`'s robot
- * shared evenly by them as vertical world-frame forces through the world-frame
- * setter at `state`. Zero when no contact is active. Contact i of the mask is
+/** Computes the input of zero joint velocities whose contact forces carry the
+ * weight of `info`'s robot, shared evenly by the contacts `contactFlags` says
+ * are active, as vertical world-frame forces written through
+ * `mpcRobotModel`'s world-frame setter at `state` (so in the frame of its input
+ * parameterization). Zero when no contact is active. Contact i of the mask is
  * contact i of `mpcRobotModel`'s set. */
 inline vector_t weightCompensatingInput(
     const CentroidalModelInfoTpl<scalar_t>& info,
@@ -115,8 +60,6 @@ inline vector_t weightCompensatingInput(
   const size_t numStanceContacts = contactFlags.numActive();
   vector_t input = vector_t::Zero(mpcRobotModel.getInputDim());
   if (numStanceContacts == 0) return input;
-  // The same arithmetic as the two-foot overload above, so that a biped's
-  // initial guess is bit-identical whichever of the two it is built with.
   const vector3_t forceContactEwrtWorld(
       0.0, 0.0, robotWeight / static_cast<scalar_t>(numStanceContacts));
   for (size_t i = 0; i < contactFlags.size(); ++i) {

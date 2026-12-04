@@ -63,10 +63,6 @@ struct ContactInvariantLayout {
   int activationIndex(int candidate) const {
     return physicalStateDim + candidate;
   }
-  /** The index of u_c_i in the augmented input. */
-  int activationRateIndex(int candidate) const {
-    return physicalInputDim + candidate;
-  }
 };
 
 }  // namespace ocs2::legged::multi_contact

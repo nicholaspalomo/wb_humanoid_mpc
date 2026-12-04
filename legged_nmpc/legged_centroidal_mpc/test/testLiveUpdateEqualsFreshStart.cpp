@@ -1206,9 +1206,8 @@ void dumpTerms(OptimalControlProblem& ocp, Dump& dump) {
                    dynamic_cast<CentroidalMpcEndEffectorFootCost*>(&cost)) {
       vector12_t weights;
       foot->getWeights(weights);
-      dump[key] =
-          absl::StrCat(exact(weights), " | ", foot->getActiveInStance(), " | ",
-                       exact(foot->getSwingVelocityReferenceWeight()));
+      dump[key] = absl::StrCat(exact(weights), " | ",
+                               exact(foot->getSwingVelocityReferenceWeight()));
     } else if (BasisScalingNonNegativityConstraint* absl_nullable barrier =
                    dynamic_cast<BasisScalingNonNegativityConstraint*>(&cost)) {
       dump[key] = absl::StrCat(exact(barrier->getBarrierConfig().mu), " ",

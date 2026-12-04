@@ -45,6 +45,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/time/clock.h"
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
+#include "ocs2_core/ComputationRequest.h"
+#include "ocs2_core/Dimensions.h"
 #include "ocs2_core/PreComputation.h"
 #include "ocs2_core/Types.h"
 #include "ocs2_core/reference/TargetTrajectories.h"
@@ -82,6 +84,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/walking_velocity_command.pb.h"
 #include "legged_nmpc/legged_common_mpc_app/node/test/ScriptedRobot.h"
 #include "legged_wb_mpc/WBMpcPreComputation.h"
+#include "legged_wb_mpc/constraint/EndEffectorDynamicsLinearAccConstraint.h"
 #include "legged_wb_mpc/mrt/WBMpcMrtJointController.h"
 #include "legged_wb_mpc/parameter_update/WholeBodyHotFieldAppliers.h"
 #include "legged_wb_mpc_app/WBMpcNode.h"
@@ -331,12 +334,21 @@ void expectRunningStateWeightsAndShippedFootGains(WBMpcNode& node,
             .getStateWeights();
     EXPECT_TRUE(weights == expected)
         << "the running state weights are not the expected ones";
-    const WBMpcPreComputation& preComputation =
+    WBMpcPreComputation& preComputation =
         cast<WBMpcPreComputation>(*problem.preComputationPtr);
-    EXPECT_EQ(preComputation.getSwingFootGains().linearVelocityErrorGainZ,
-              shipped.linearVelocityErrorGain_z);
-    EXPECT_EQ(preComputation.getSwingFootGains().linearAccelerationErrorGainZ,
-              shipped.linearAccelerationErrorGain_z);
+    // The velocity and acceleration gains are the coefficients of the swing
+    // foot's vertical velocity and acceleration in its constraint.
+    preComputation.request(Request::Constraint, /*t=*/0.0,
+                           interface.getInitialState(),
+                           vector_t::Zero(static_cast<Eigen::Index>(
+                               interface.getMpcRobotModel().getInputDim())));
+    for (const EndEffectorDynamicsLinearAccConstraint::Config& config :
+         preComputation.getEeNormalAccelerationConstraintConfigs()) {
+      EXPECT_EQ(config.Av.coeff(/*row=*/0, kZAxisIndex),
+                shipped.linearVelocityErrorGain_z);
+      EXPECT_EQ(config.Aa.coeff(/*row=*/0, kZAxisIndex),
+                shipped.linearAccelerationErrorGain_z);
+    }
     EXPECT_EQ(preComputation.getNormalVelocityPositionErrorGain(),
               shipped.positionErrorGain_z);
   }

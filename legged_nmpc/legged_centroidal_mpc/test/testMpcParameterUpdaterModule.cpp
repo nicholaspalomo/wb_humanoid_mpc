@@ -79,6 +79,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/LeggedPreComputation.h"
 #include "legged_common_mpc/common/BasisInputsCostTransform.h"
 #include "legged_common_mpc/common/BipedFeet.h"
+#include "legged_common_mpc/common/ContactInputParameterization.h"
 #include "legged_common_mpc/common/ContactTermNames.h"
 #include "legged_common_mpc/common/CostTermNames.h"
 #include "legged_common_mpc/common/ModelSettings.h"
@@ -958,15 +959,38 @@ TEST_F(MpcParameterUpdaterModuleTest, TheTaskSpaceAndTorqueCostsFollowAReload) {
   reload(*updater, atlas_, task);
   const std::string linkCost = absl::StrCat(task.task_space_costs.front().name,
                                             "_TaskSpaceKinematicsCost");
+  // A schedule of the gait from a standing start.
+  SwitchedModelReferenceManager& referenceManager =
+      *atlas_.interface->getSwitchedModelReferenceManagerPtr();
+  const vector_t& state = atlas_.interface->getInitialState();
+  referenceManager.setTargetTrajectories(TargetTrajectories(
+      /*desiredTimeTrajectory=*/{0.0}, {state},
+      {vector_t::Zero(
+          atlas_.interface->getEffectiveMpcRobotModel().getInputDim())}));
+  const scalar_t horizon = atlas_.interface->mpcSettings().timeHorizon_;
+  referenceManager.preSolverRun(/*initTime=*/0.0, /*finalTime=*/horizon, state,
+                                kBipedModeStance);
   for (OptimalControlProblem& ocp : atlas_.solver().getOcpDefinitions()) {
-    for (const std::string& footName : atlas_.contactNames()) {
+    for (size_t foot = 0; foot < atlas_.contactNames().size(); ++foot) {
+      const std::string& footName = atlas_.contactNames()[foot];
       const CentroidalMpcEndEffectorFootCost& footCost =
           ocp.costPtr->get<CentroidalMpcEndEffectorFootCost>(
               absl::StrCat(footName, "_TaskSpaceKinematicsCost"));
       vector12_t weights;
       footCost.getWeights(weights);
       EXPECT_NEAR(weights(0), 11.0, 1.0e-9) << footName;
-      EXPECT_EQ(footCost.getActiveInStance(), !shippedActiveInStance)
+      // In a stance of the schedule, the cost is active only under
+      // swing_and_stance.
+      std::optional<scalar_t> stanceTime;
+      for (int step = 0; step < 100 && !stanceTime.has_value(); ++step) {
+        const scalar_t time = 0.01 * horizon * static_cast<scalar_t>(step);
+        if (referenceManager.isInContact(time, foot)) stanceTime = time;
+      }
+      if (!stanceTime.has_value()) {
+        ADD_FAILURE() << footName << " never stands in the schedule";
+        continue;
+      }
+      EXPECT_EQ(footCost.isActive(*stanceTime), !shippedActiveInStance)
           << footName;
       EXPECT_NEAR(footCost.getSwingVelocityReferenceWeight(), 13.0, 1.0e-9)
           << footName;
@@ -1148,7 +1172,8 @@ TEST_F(MpcParameterUpdaterModuleTest,
 
 TEST_F(MpcParameterUpdaterModuleTest,
        AnUnchangedReloadReproducesTheFactorysBasisSpaceInputCost) {
-  ASSERT_TRUE(atlas_.interface->usesContactBasisVectorInputs())
+  ASSERT_TRUE(atlas_.interface->contactInputParameterization() ==
+              ContactInputParameterization::kBasisVectors)
       << "the shipped Atlas selects basis-vector contact inputs";
   const std::optional<BasisInputsCostTransformConfig> transform =
       atlas_.interface->getBasisInputsCostTransformConfig();
@@ -1171,7 +1196,8 @@ TEST_F(MpcParameterUpdaterModuleTest,
 
 TEST_F(MpcParameterUpdaterModuleTest,
        TheRegularizationOfTheBasisSpaceInputCostIsReloadedByName) {
-  ASSERT_TRUE(atlas_.interface->usesContactBasisVectorInputs());
+  ASSERT_TRUE(atlas_.interface->contactInputParameterization() ==
+              ContactInputParameterization::kBasisVectors);
   const std::optional<BasisInputsCostTransformConfig> transform =
       atlas_.interface->getBasisInputsCostTransformConfig();
   if (!transform.has_value()) {
@@ -1219,7 +1245,8 @@ TEST_F(MpcParameterUpdaterModuleTest,
 
 TEST_F(MpcParameterUpdaterModuleTest,
        ABasisSpaceInputCostTheQpCannotSolveWithIsRefusedAndTheRunningOneKept) {
-  ASSERT_TRUE(atlas_.interface->usesContactBasisVectorInputs());
+  ASSERT_TRUE(atlas_.interface->contactInputParameterization() ==
+              ContactInputParameterization::kBasisVectors);
   const OptimalControlProblem& ocp = atlas_.firstProblem();
   const std::string rTerm = inputCostTerm(ocp);
   const std::string qTerm = stateCostTerm(ocp);
@@ -1286,7 +1313,8 @@ TEST_F(MpcParameterUpdaterModuleTest,
   // Under basis-vector contact inputs, stateInputQuadraticCost carries Q of
   // state_weights (QuadraticCostWeightsApplier) and R of input_weights in the
   // basis space (BasisInputsCostApplier): each keeps the other's part.
-  ASSERT_TRUE(atlas_.interface->usesContactBasisVectorInputs());
+  ASSERT_TRUE(atlas_.interface->contactInputParameterization() ==
+              ContactInputParameterization::kBasisVectors);
   CentroidalMpcConfig config = shipped_;
   config.task.costs =
       without(without(config.task.costs, "state_quadratic_cost"),

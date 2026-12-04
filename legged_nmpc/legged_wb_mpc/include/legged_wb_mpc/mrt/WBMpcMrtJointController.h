@@ -187,10 +187,6 @@ class WBMpcMrtJointController final : public ::robot::model::ControlBase {
    * `initRobotState`. Call it once, before the control loop. */
   void startMpcThread(const ::robot::model::RobotState& initRobotState);
 
-  /** The link the controller reaches its MPC through. */
-  MpcLink& getMpcLink() { return *mpcLink_; }
-  const MpcLink& getMpcLink() const { return *mpcLink_; }
-
   /**
    * Passes the controller the joint PD gains of a full gains file (as the
    * tuning GUI publishes it on operator/pd_gains), without writing the file.

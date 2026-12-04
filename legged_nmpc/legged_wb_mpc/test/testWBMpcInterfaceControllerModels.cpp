@@ -69,7 +69,8 @@ TEST(WBMpcInterfaceControllerModels, BuildsTheControllersModelsAndNoProblem) {
       WBMpcInterface::CreateControllerModels(kTask, kUrdf, kReference);
   ASSERT_TRUE(created.ok()) << created.status();
   const WBMpcInterface& interface = **created;
-  EXPECT_FALSE(interface.hasOptimalControlProblem());
+  EXPECT_DEATH(interface.getOptimalControlProblem(),
+               "there is no optimal control problem");
   const WBAccelMpcRobotModel<scalar_t>& model = interface.getMpcRobotModel();
   EXPECT_EQ(interface.getInitialState().size(),
             static_cast<Eigen::Index>(model.getStateDim()));

@@ -182,22 +182,6 @@ class WBAccelMpcRobotModel : public MpcRobotModelBase<SCALAR_T> {
     abortWithoutLinvelComRtWorldEwrtWorld("getLinvelComRtWorldEwrtWorld");
   }
 
-  /**
-   * The base velocity in the tuning order of the task file's
-   * linvel_base_rt_world_ewrt_world and angvel_base_rt_world_ewrt_base blocks:
-   * [dp_W (x, y, z), P_3 w_B = the body angular velocity (z, y, x)] (design
-   * decision D18), not the twist (getTwistBaseRtWorldEwrtWorld()).
-   */
-  VECTOR6_T<SCALAR_T> getTuningLayoutBaseRates(
-      const VECTOR_T<SCALAR_T>& state) const {
-    VECTOR6_T<SCALAR_T> tuningOrderBaseRates;
-    tuningOrderBaseRates << state.segment(baseLinearVelocityStartIndex(),
-                                          kPositionDim),
-        state.segment(baseAngularVelocityStartIndex(), kRotationTangentDim)
-            .reverse();
-    return tuningOrderBaseRates;
-  }
-
   void setLinvelComRtWorldEwrtWorld(
       VECTOR_T<SCALAR_T>& /*state*/,
       const VECTOR3_T<SCALAR_T>& /*linvelComRtWorldEwrtWorld*/) const override {

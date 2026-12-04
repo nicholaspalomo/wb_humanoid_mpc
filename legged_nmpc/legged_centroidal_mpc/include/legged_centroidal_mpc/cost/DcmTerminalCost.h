@@ -223,8 +223,6 @@ class DcmTerminalCost final : public StateCost {
   scalar_t getModelNomPosComRtFeetmeanEwrtWorldZ() const {
     return modelNomPosComRtFeetmeanEwrtWorldZ_;
   }
-  /** [m/s^2] the model's gravity, which every configuration resolves to. */
-  scalar_t getModelGravityMagnitude() const { return modelGravityMagnitude_; }
 
   /**
    * Parameter vector [w_left, w_right, omega, v_ref_x, v_ref_y, offsetFactor,

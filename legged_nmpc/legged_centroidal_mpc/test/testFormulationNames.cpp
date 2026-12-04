@@ -50,6 +50,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/types/span.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
+#include "ocs2_core/automatic_differentiation/Types.h"
 #include "ocs2_core/cost/StateCostCollection.h"
 
 #include "legged_centroidal_mpc/CentroidalMpcConfig.h"
@@ -57,8 +58,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_centroidal_mpc/config/costs/DcmTerminalCostFromConfig.h"
 #include "legged_centroidal_mpc/cost/DcmTerminalCost.h"
 #include "legged_common_mpc/common/MpcFormulationConfig.h"
+#include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_mpc_config/task_file.nproto.h"
 #include "robot_core/ResourcePaths.h"
+#include "support/EffectiveMpcRobotModelAD.h"
 #include "support/ProblemFingerprint.h"
 #include "support/TypedConfigFiles.h"
 
@@ -226,6 +229,9 @@ TEST_P(FormulationNamesTest,
   // terminal_cost was ignored, and so was the terminal CoM + ACoM instance that
   // is built only beside it.
   CentroidalMpcInterface& interface = **oldList;
+  absl::StatusOr<std::unique_ptr<MpcRobotModelBase<ad_scalar_t>>> modelAD =
+      test::effectiveMpcRobotModelADOf(interface);
+  ASSERT_TRUE(modelAD.ok()) << modelAD.status();
   ASSERT_EQ(
       interface.getOptimalControlProblem().finalCostPtr->getTermNameMap().count(
           "terminalCost"),
@@ -237,9 +243,8 @@ TEST_P(FormulationNamesTest,
       DcmTerminalCost::Create(
           *interface.getSwitchedModelReferenceManagerPtr(), *config,
           interface.getNomPosComRtFeetmeanEwrtWorldZ(),
-          interface.getPinocchioInterface(),
-          interface.getEffectiveMpcRobotModelAD(), DcmTerminalCost::kTermName,
-          interface.modelSettings());
+          interface.getPinocchioInterface(), **modelAD,
+          DcmTerminalCost::kTermName, interface.modelSettings());
   ASSERT_TRUE(dcmTerminalCost.ok()) << dcmTerminalCost.status();
   OptimalControlProblem& problem = interface.getOptimalControlProblemRef();
   problem.finalCostPtr = std::make_unique<StateCostCollection>();

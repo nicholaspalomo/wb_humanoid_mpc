@@ -63,6 +63,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/BasisInputsModelDecorator.h"
 #include "legged_common_mpc/common/BipedFeet.h"
 #include "legged_common_mpc/common/ContactArray.h"
+#include "legged_common_mpc/common/ContactMask.h"
 #include "legged_common_mpc/common/ModelSettings.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/common/Types.h"
@@ -1062,7 +1063,8 @@ TEST_F(BasisInputsModelDecoratorTest,
 
   // The CentroidalModelInfo variant must produce the identical input.
   const vector_t inputFromInfo = weightCompensatingInput(
-      *centroidalModelInfo_, {true, true}, *decorator_, state);
+      *centroidalModelInfo_, ContactMask::allActive(kNumFeet), *decorator_,
+      state);
   EXPECT_TRUE(inputFromInfo.isApprox(inputDoubleContact, kTol));
 
   // Single support puts the full weight on the stance foot and leaves the swing

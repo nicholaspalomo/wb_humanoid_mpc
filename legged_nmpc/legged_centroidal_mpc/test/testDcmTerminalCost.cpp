@@ -419,19 +419,22 @@ TEST_F(DcmTerminalCostTest,
 }
 
 TEST_F(DcmTerminalCostTest, ThePendulumRunsOnTheGravityOfTheModel) {
-  // The shipped model's gravity is the one the centroidal dynamics use.
-  EXPECT_EQ(cost_->getModelGravityMagnitude(), kGravityMagnitude);
-  EXPECT_EQ(cost_->getConfig().gravityMagnitude, kGravityMagnitude);
-
-  // A model under another gravity: omega follows the model, whatever gravity
-  // the configuration carries, at creation and on every setConfig().
-  constexpr scalar_t kMarsGravity = 3.71;  // [m/s^2]
   if (!config_.nomPosComRtFeetmeanEwrtWorldZ.has_value()) {
     FAIL() << "the fixture's configuration sets "
               "nom_pos_com_rt_feetmean_ewrt_world_z";
   }
   const scalar_t nomPosComRtFeetmeanEwrtWorldZ =
       *config_.nomPosComRtFeetmeanEwrtWorldZ;
+  // The shipped model's gravity is the one the centroidal dynamics use: omega
+  // = sqrt(g / z0) with it.
+  EXPECT_NEAR(cost_->getParameters(/*time=*/0.5, TargetTrajectories())(2),
+              std::sqrt(kGravityMagnitude / nomPosComRtFeetmeanEwrtWorldZ),
+              1.0e-12);
+  EXPECT_EQ(cost_->getConfig().gravityMagnitude, kGravityMagnitude);
+
+  // A model under another gravity: omega follows the model, whatever gravity
+  // the configuration carries, at creation and on every setConfig().
+  constexpr scalar_t kMarsGravity = 3.71;  // [m/s^2]
   pinocchio::ModelTpl<scalar_t> marsModel = pinocchioInterface_->getModel();
   marsModel.gravity.linear(vector3_t(0.0, 0.0, -kMarsGravity));
   const PinocchioInterface mars(marsModel);

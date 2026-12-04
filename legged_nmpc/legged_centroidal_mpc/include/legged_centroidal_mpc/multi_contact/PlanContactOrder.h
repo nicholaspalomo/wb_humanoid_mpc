@@ -88,10 +88,6 @@ class PlanContactOrder {
   /** The candidate named `name`, or std::nullopt when the plan's contact set
    * has none. */
   std::optional<size_t> planIndexOfName(absl::string_view name) const;
-  /** The name of candidate `planIndex` (< numPlanContacts()). */
-  const std::string& planContactName(size_t planIndex) const {
-    return planContactNames_[planIndex];
-  }
   /** The name of MPC contact `mpcIndex` (< numMpcContacts()). */
   const std::string& mpcContactName(size_t mpcIndex) const {
     return mpcContactNames_[mpcIndex];

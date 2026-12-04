@@ -83,10 +83,6 @@ class SwingPath {
    * which the touch-down starts. */
   double liftEnd() const { return liftEnd_; }
   double approachStart() const { return approachStart_; }
-  const std::vector<Eigen::Vector3d>& getDesPosPadRtWorldEwrtWorldSamples()
-      const {
-    return desPosPadRtWorldEwrtWorldSamples_;
-  }
 
  private:
   SwingPath() = default;

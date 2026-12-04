@@ -192,13 +192,6 @@ TEST(
                vector3_t(0.0, 0.0, cmdRateYawBaseRtWorld))
                   .norm(),
               kTolerance);
-    // The base velocity in the tuning order of state_weights (x, y, z; then
-    // about z, y, x).
-    const vector6_t tuningOrderBaseRates = model.getTuningLayoutBaseRates(knot);
-    EXPECT_LT(std::abs(tuningOrderBaseRates(3) - cmdRateYawBaseRtWorld),
-              kTolerance);
-    EXPECT_EQ(tuningOrderBaseRates(4), 0.0);
-    EXPECT_EQ(tuningOrderBaseRates(5), 0.0);
     expectJointsStillAt(model, knot, g1.defaultJointState());
   }
 

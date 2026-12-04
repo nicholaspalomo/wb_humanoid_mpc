@@ -67,9 +67,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  * the base velocity (v, w_B) where the centroidal model stores the normalized
  * momentum. The commanded and the measured yaw rate are read through the
  * layout-agnostic getRefPlanarMotion(). They used to be read from entry
- * kTwistYawRateIndex of the old getBaseComVelocity() (now
- * getTuningLayoutBaseRates() on the whole body and
- * getMnormCmomComRtWorldEwrtWorld() on the centroidal model), which is L_z / m
+ * kTwistYawRateIndex of the old getBaseComVelocity() (the normalized
+ * momentum on the centroidal model, the tuning-order base rates on the whole
+ * body), which is L_z / m
  * on the centroidal layout but the body roll rate w_x on the whole body, so a
  * commanded turn of a level whole-body knot read as zero.
  */

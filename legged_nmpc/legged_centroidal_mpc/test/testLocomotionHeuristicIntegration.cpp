@@ -61,6 +61,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_centroidal_mpc/CentroidalMpcInterface.h"
 #include "legged_centroidal_mpc/common/CentroidalMpcRobotModel.h"
 #include "legged_common_mpc/common/BipedFeet.h"
+#include "legged_common_mpc/common/ContactInputParameterization.h"
 #include "legged_common_mpc/common/ContactMask.h"
 #include "legged_common_mpc/common/MpcFormulationConfig.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
@@ -1719,7 +1720,8 @@ TEST_F(LocomotionHeuristicIntegrationTest,
       0.3;  // 0.3 W in total: far above the ~0.06 W asked for here
   ASSERT_TRUE(layer->reconfigure(config).ok());
   ASSERT_TRUE(layer->wrenchHeuristicsNeedWorldFrame());
-  ASSERT_TRUE(stanceAnchored_->usesContactBasisVectorInputs())
+  ASSERT_TRUE(stanceAnchored_->contactInputParameterization() ==
+              ContactInputParameterization::kBasisVectors)
       << "the world-frame path is only a rotation on the basis-vector model";
 
   const std::shared_ptr<SwitchedModelReferenceManager> referenceManager =

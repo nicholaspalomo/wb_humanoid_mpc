@@ -182,6 +182,7 @@ cc_test(
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//legged_nmpc/legged_mpc_ipc",
         "//legged_nmpc/legged_mpc_msgs:messages_cc_proto",
+        "//lib/ocs2:ocs2_dimensions",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_mpc",
         "//lib/ocs2:ocs2_mpc_test_support",

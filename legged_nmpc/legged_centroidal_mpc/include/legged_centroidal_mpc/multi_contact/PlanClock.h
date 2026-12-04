@@ -87,8 +87,6 @@ class PlanClock {
   scalar_t offset() const { return offset_; }
   /** Whether the last advance() held the clock. */
   bool isHolding() const { return holding_; }
-  /** The number of changes released so far: the index of the next one. */
-  size_t releasedEvents() const { return nextEvent_; }
   /** [s] The plan time of the hold point of change `event`. */
   scalar_t holdTime(size_t event) const;
   /** [s] The plan time of change `event`, counted from the start over every

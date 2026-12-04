@@ -127,7 +127,7 @@ class WBMpcInterface final : public RobotInterface {
    * manager built on them and the initial state. No optimal control problem:
    * nothing is taped, generated or loaded with CppAD.
    * getOptimalControlProblem(), getInitializer() and getRollout() must not be
-   * used on it (hasOptimalControlProblem() is false). Fails like Create(),
+   * used on it: they check-fail. Fails like Create(),
    * except that the formulation is not read.
    */
   static absl::StatusOr<std::unique_ptr<WBMpcInterface>> CreateControllerModels(
@@ -145,9 +145,6 @@ class WBMpcInterface final : public RobotInterface {
   ~WBMpcInterface() override = default;
   WBMpcInterface(const WBMpcInterface&) = delete;
   WBMpcInterface& operator=(const WBMpcInterface&) = delete;
-
-  /** False for an interface of CreateControllerModels(). */
-  bool hasOptimalControlProblem() const { return problemPtr_ != nullptr; }
 
   const OptimalControlProblem& getOptimalControlProblem() const override {
     CHECK(problemPtr_ != nullptr)
@@ -203,9 +200,6 @@ class WBMpcInterface final : public RobotInterface {
 
   const WBAccelMpcRobotModel<scalar_t>& getMpcRobotModel() const {
     return *mpcRobotModelPtr_;
-  }
-  const WBAccelMpcRobotModel<ad_scalar_t>& getMpcRobotModelAD() const {
-    return *mpcRobotModelADPtr_;
   }
 
  private:

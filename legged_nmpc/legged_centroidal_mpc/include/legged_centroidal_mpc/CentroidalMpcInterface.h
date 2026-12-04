@@ -159,7 +159,7 @@ class CentroidalMpcInterface final : public RobotInterface {
    * problem: nothing is taped, generated or loaded with CppAD.
    * getOptimalControlProblem(), getInitializer(), getRollout() and the
    * reference manager, contact planner and locomotion-heuristic getters must
-   * not be used on it (hasOptimalControlProblem() is false); every other getter
+   * not be used on it (those that check, check-fail); every other getter
    * is the same as on an interface of Create(). The overloads, and their
    * errors, are Create()'s.
    */
@@ -176,9 +176,6 @@ class CentroidalMpcInterface final : public RobotInterface {
   CentroidalMpcInterface& operator=(const CentroidalMpcInterface&) = delete;
   CentroidalMpcInterface(CentroidalMpcInterface&&) = delete;
   CentroidalMpcInterface& operator=(CentroidalMpcInterface&&) = delete;
-
-  /** False for an interface of CreateControllerModels(). */
-  bool hasOptimalControlProblem() const { return problemPtr_ != nullptr; }
 
   const OptimalControlProblem& getOptimalControlProblem() const override {
     CHECK(problemPtr_ != nullptr)
@@ -268,27 +265,17 @@ class CentroidalMpcInterface final : public RobotInterface {
   const CentroidalMpcRobotModel<scalar_t>& getMpcRobotModel() const {
     return *mpcRobotModelPtr_;
   }
-  const CentroidalMpcRobotModel<ad_scalar_t>& getMpcRobotModelAD() const {
-    return *mpcRobotModelADPtr_;
-  }
 
   /** Returns the effective model used by the OCP - either the concrete model or
    * the basis-vector decorator. */
   const MpcRobotModelBase<scalar_t>& getEffectiveMpcRobotModel() const {
     return *effectiveMpcRobotModelPtr_;
   }
-  const MpcRobotModelBase<ad_scalar_t>& getEffectiveMpcRobotModelAD() const {
-    return *effectiveMpcRobotModelADPtr_;
-  }
 
   /** The contact input parameterization the task file selects
    * (contact_input_parameterization). */
   ContactInputParameterization contactInputParameterization() const {
     return contactInputParameterization_;
-  }
-  bool usesContactBasisVectorInputs() const {
-    return contactInputParameterization_ ==
-           ContactInputParameterization::kBasisVectors;
   }
 
   /** The locomotion-heuristic layer, for the parameter updater's hot reload.
@@ -321,8 +308,8 @@ class CentroidalMpcInterface final : public RobotInterface {
   }
 
   /**
-   * Basis-vector formulation parameters (only meaningful when
-   * usesContactBasisVectorInputs() is true). The map M = blkdiag(B_0, B_1,
+   * Basis-vector formulation parameters (only meaningful under
+   * ContactInputParameterization::kBasisVectors). The map M = blkdiag(B_0, B_1,
    * I_joints) converts the basis-vector input into the wrench-space input with
    * every contact wrench expressed in its local contact frame (see
    * BasisInputsModelDecorator::getLocalBasisGeneratorMap).
@@ -383,6 +370,12 @@ class CentroidalMpcInterface final : public RobotInterface {
   /** What a factory builds: the models of CreateControllerModels(), or the
    * whole MPC of Create(). */
   enum class Scope { kControllerModels, kMpc };
+
+  /** Whether the task file selects basis-vector contact inputs. */
+  bool usesContactBasisVectorInputs() const {
+    return contactInputParameterization_ ==
+           ContactInputParameterization::kBasisVectors;
+  }
 
   /**
    * The interface of `config` and the URDF at `urdfFile` with its models

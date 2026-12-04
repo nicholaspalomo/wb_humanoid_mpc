@@ -558,12 +558,6 @@ TargetTrajectories PlannedMotion::targetsOver(scalar_t from,
   return targets;
 }
 
-size_t PlannedMotion::modeAt(scalar_t planTime) const {
-  const std::vector<scalar_t>::const_iterator next = std::upper_bound(
-      eventTimes_.begin(), eventTimes_.end(), cycleTime(planTime));
-  return modeSequence_[static_cast<size_t>(next - eventTimes_.begin())];
-}
-
 size_t PlannedMotion::modeBeforeEvent(size_t event) const {
   if (!period_.has_value()) return modeSequence_[event];
   if (eventTimes_.empty()) return modeSequence_.front();

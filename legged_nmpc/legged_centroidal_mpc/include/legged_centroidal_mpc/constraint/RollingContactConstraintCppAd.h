@@ -118,14 +118,6 @@ class RollingContactConstraintCppAd final : public StateInputConstraint {
    */
   void setGains(const EndEffectorKinematicsTwistConstraint::Config& gains);
 
-  /** Returns the gains of the contact point's position error. */
-  const matrix3_t& getPositionErrorGains() const { return posErrorGains_; }
-  /** Returns the gains of the contact point's material velocity. */
-  const matrix3_t& getVelocityErrorGains() const { return linvelErrorGains_; }
-
-  /** Returns the wheel radius [m]. */
-  scalar_t getWheelRadius() const { return wheelRadius_; }
-
   /** Returns whether the constraint applies at `time`: it is set active and
    * the contact is in contact then. */
   bool isActive(scalar_t time) const override;

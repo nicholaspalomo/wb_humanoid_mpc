@@ -39,6 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "legged_centroidal_mpc/CentroidalMpcInterface.h"
 #include "legged_centroidal_mpc/common/CentroidalMpcRobotModel.h"
+#include "legged_common_mpc/common/ContactInputParameterization.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 
 /*
@@ -74,7 +75,8 @@ TEST(CentroidalMpcInterfaceControllerModels,
                                                      kAtlas.reference);
   ASSERT_TRUE(created.ok()) << created.status();
   const CentroidalMpcInterface& interface = **created;
-  EXPECT_FALSE(interface.hasOptimalControlProblem());
+  EXPECT_DEATH(interface.getOptimalControlProblem(),
+               "there is no optimal control problem");
   EXPECT_EQ(interface.getReferenceManagerPtr(), nullptr)
       << "the reference manager is the MPC's";
   EXPECT_EQ(interface.getContactPlannerModulePtr(), nullptr);
@@ -90,7 +92,8 @@ TEST(CentroidalMpcInterfaceControllerModels,
   // The input layout of the problem the MPC node builds from the same file:
   // [lambda, joint velocities] under basis vectors, [six-dimensional wrenches,
   // joint velocities] otherwise.
-  if (interface.usesContactBasisVectorInputs()) {
+  if (interface.contactInputParameterization() ==
+      ContactInputParameterization::kBasisVectors) {
     EXPECT_EQ(effective.getInputDim(),
               interface.getNumBasisInputs() + model.getJointDim());
     EXPECT_NE(interface.getBasisDecoratorPtr(), nullptr);

@@ -69,7 +69,7 @@ the CoM over the static equilibrium polygon and the margins; it takes the Rerun 
 
 ## Architecture notes
 
-- On a CppAD tape, **`TerrainModel`** records `signedDistance`, `getNormalTerrainEwrtWorld`, `computeNearestPosSurfaceRtWorldEwrtWorld` and `sphereDistance` with the tape's
+- On a CppAD tape, **`TerrainModel`** records `signedDistance`, `getNormalTerrainEwrtWorld` and `sphereDistance` with the tape's
   scalar (`ad_scalar_t`): every branch is a conditional expression, so one tape is valid everywhere, and the scene
   enters it as constants. A tape belongs to the scene it was recorded with. A scene of one primitive gives that
   primitive's exact distance (the flat-ground parity of design section 9).

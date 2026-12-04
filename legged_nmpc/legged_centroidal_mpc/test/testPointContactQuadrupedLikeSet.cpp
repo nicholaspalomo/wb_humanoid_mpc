@@ -47,6 +47,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Dimensions.h"
 #include "ocs2_core/PhysicalConstants.h"
 #include "ocs2_core/Types.h"
+#include "ocs2_core/automatic_differentiation/Types.h"
 #include "ocs2_core/model_data/ModelData.h"
 #include "ocs2_core/reference/ModeSchedule.h"
 #include "ocs2_core/reference/TargetTrajectories.h"
@@ -61,6 +62,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_centroidal_mpc/initialization/CentroidalWeightCompInitializer.h"
 #include "legged_common_mpc/common/ContactMask.h"
 #include "legged_common_mpc/common/ModelSettings.h"
+#include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/gait/BipedModes.h"
 #include "legged_common_mpc/gait/GaitSchedule.h"
@@ -69,6 +71,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/reference_manager/SwitchedModelReferenceManager.h"
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
+#include "support/EffectiveMpcRobotModelAD.h"
 #include "support/FourPointContactSet.h"
 #include "support/TypedConfigFiles.h"
 
@@ -386,12 +389,14 @@ TEST_F(PointContactSetTest, aReloadedProceduralArmSwingIsRefused) {
 TEST_F(PointContactSetTest, theDcmTerminalCostRefusesTheSet) {
   CentroidalMpcInterface& mpc = interface();
   constexpr scalar_t kNomPosComRtFeetmeanEwrtWorldZ = 0.9;
+  LEGGED_ASSERT_OK_AND_ASSIGN(
+      const std::unique_ptr<MpcRobotModelBase<ad_scalar_t>> modelAD,
+      test::effectiveMpcRobotModelADOf(mpc));
   const absl::StatusOr<std::unique_ptr<DcmTerminalCost>> cost =
       DcmTerminalCost::Create(
           *mpc.getSwitchedModelReferenceManagerPtr(), DcmTerminalCost::Config{},
-          kNomPosComRtFeetmeanEwrtWorldZ, mpc.getPinocchioInterface(),
-          mpc.getEffectiveMpcRobotModelAD(), DcmTerminalCost::kLibraryName,
-          mpc.modelSettings());
+          kNomPosComRtFeetmeanEwrtWorldZ, mpc.getPinocchioInterface(), *modelAD,
+          DcmTerminalCost::kLibraryName, mpc.modelSettings());
   ASSERT_FALSE(cost.ok());
   EXPECT_EQ(cost.status().code(), absl::StatusCode::kInvalidArgument);
   EXPECT_TRUE(absl::StrContains(cost.status().message(), "dcm_terminal_cost"))
