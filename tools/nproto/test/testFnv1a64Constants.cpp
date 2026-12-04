@@ -30,6 +30,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 // The FNV-1a 64-bit constants of nproto/Fnv1a64Constants.h give the hashes of
 // the reference test vectors of the algorithm.
 
+#include <climits>
 #include <cstdint>
 
 #include "absl/strings/string_view.h"
@@ -55,9 +56,16 @@ TEST(Fnv1a64Constants, HashTheReferenceVectors) {
   EXPECT_EQ(fnv1a64("foobar"), 0x85944171f73967e8ULL);
 }
 
-TEST(Fnv1a64Constants, FoldAWordOctetByOctet) {
-  EXPECT_EQ(kFnvWordOctets, 8);
-  EXPECT_EQ(kFnvOctetMask, 0xffU);
+// Folding a word in with kFnvWordOctets and kFnvOctetMask, as the config
+// hashes do, hashes its little-endian bytes.
+TEST(Fnv1a64Constants, FoldAWordAsItsLittleEndianBytes) {
+  const uint64_t word = 0x0123456789abcdefULL;
+  uint64_t folded = kFnvOffsetBasis;
+  for (int octet = 0; octet < kFnvWordOctets; ++octet) {
+    folded ^= (word >> (CHAR_BIT * octet)) & kFnvOctetMask;
+    folded *= kFnvPrime;
+  }
+  EXPECT_EQ(folded, fnv1a64("\xef\xcd\xab\x89\x67\x45\x23\x01"));
 }
 
 }  // namespace

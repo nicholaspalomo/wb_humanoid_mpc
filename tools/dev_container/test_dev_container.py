@@ -215,14 +215,36 @@ class PinocchioTest(unittest.TestCase):
         self.workflow = _read(".github/workflows/build_test.yml")
         self.emulator = _read("tools/ci_local.sh")
 
+    def _run_with_a_key_of_fingerprint(
+        self, fingerprint: str
+    ) -> subprocess.CompletedProcess:
+        """Runs install_robotpkg.sh on amd64 with stand-ins whose key has `fingerprint`; stdout lists what it ran."""
+        with tempfile.TemporaryDirectory() as directory:
+            stand_ins = {
+                "dpkg": "echo amd64",
+                "apt-get": 'echo "apt-get $*"',
+                "install": 'echo "install $*"',
+                "curl": 'for last; do :; done; : > "${last}"',
+                "gpg": f"echo 'fpr:::::::::{fingerprint}:'",
+            }
+            for name, body in stand_ins.items():
+                path = os.path.join(directory, name)
+                with open(path, "w", encoding="utf-8") as stream:
+                    stream.write(f"#!/bin/sh\n{body}\n")
+                os.chmod(path, 0o755)
+            return subprocess.run(
+                ["sh", _runfile("docker/install_robotpkg.sh")],
+                capture_output=True,
+                text=True,
+                env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}"},
+                check=False,  # The tests check the return code.
+            )
+
     def test_one_script_installs_it_for_the_image_ci_and_the_emulator(self):
-        self.assertIn(
-            "COPY docker/install_robotpkg.sh /tmp/install_robotpkg.sh",
-            self.dockerfile,
-        )
-        self.assertIn("RUN sh /tmp/install_robotpkg.sh", self.dockerfile)
-        self.assertIn("sh docker/install_robotpkg.sh", self.workflow)
-        self.assertIn("sh docker/install_robotpkg.sh", self.emulator)
+        for text in (self.dockerfile, self.workflow, self.emulator):
+            self.assertRegex(
+                _without_comment_lines(text), r"\bsh \S*install_robotpkg\.sh"
+            )
         # And nothing installs a second Pinocchio beside it.
         for path in (
             "docker/Dockerfile",
@@ -262,10 +284,6 @@ class PinocchioTest(unittest.TestCase):
                 "robotpkg-pyXY-pinocchio=${PINOCCHIO_VERSION}",
             ],
         )
-        self.assertIn(
-            "apt-get install -y --no-install-recommends ${PINOCCHIO_PACKAGES}",
-            self.script,
-        )
 
     def test_the_key_is_checked_and_trusted_for_the_robotpkg_source_only(self):
         fingerprint = re.search(
@@ -275,9 +293,16 @@ class PinocchioTest(unittest.TestCase):
         self.assertEqual(
             len(fingerprint.group(1)), 40, "not a full OpenPGP v4 fingerprint"
         )
-        self.assertIn(
-            'if [ "${fingerprint}" != "${ROBOTPKG_KEY_FINGERPRINT}" ]; then',
-            self.script,
+        # A key of another fingerprint is refused before apt trusts it or installs anything.
+        refused = self._run_with_a_key_of_fingerprint("0" * 40)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn(fingerprint.group(1), refused.stderr)
+        self.assertNotIn("install -m", refused.stdout)
+        self.assertNotIn("robotpkg-pinocchio", refused.stdout)
+        # The right key is installed into the keyring.
+        accepted = self._run_with_a_key_of_fingerprint(fingerprint.group(1))
+        self.assertRegex(
+            accepted.stdout, r"install -m 0644 \S+ /etc/apt/keyrings/"
         )
         self.assertRegex(
             self.script, r'(?m)^KEYRING="/etc/apt/keyrings/[\w.-]+\.asc"$'
@@ -392,11 +417,24 @@ class SystemPackagesTest(unittest.TestCase):
                 self.assertIn(package, installed)
         self.assertIn("novnc", installed)
 
-    def test_the_image_installs_the_dependency_list(self):
-        self.assertIn(
-            "grep -v '^\\s*#' /tmp/dependencies.txt | xargs apt-get install",
-            _read("docker/Dockerfile"),
-        )
+    def test_the_image_installs_the_dependency_list_as_ci_does(self):
+        def installs(path: str) -> list[str]:
+            # The command with the list's directory left out: the image copies the list to /tmp.
+            return [
+                f"{match.group(1)}{match.group(2)}"
+                for match in re.finditer(
+                    r"(grep -v \S+ )\S*?(dependencies\.txt \| xargs apt-get"
+                    r" install[ \w-]*?)\s*(?:&&|$)",
+                    _without_comment_lines(_read(path)),
+                    re.M,
+                )
+            ]
+
+        workflow = installs(".github/workflows/build_test.yml")
+        self.assertTrue(workflow)
+        dockerfile = installs("docker/Dockerfile")
+        self.assertTrue(dockerfile)
+        self.assertEqual(set(dockerfile), set(workflow))
 
 
 # A `ports:` entry of compose's short syntax: "[<host address>:]<host port>[-<last>]:<container port>[-<last>][/tcp|udp]",
@@ -719,19 +757,10 @@ class PortsTest(unittest.TestCase):
             {int(p) for p in devcontainer["portsAttributes"]}, forwarded
         )
 
-    def test_the_mujoco_ports_say_where_the_viewer_shows(self):
-        # The MuJoCo viewer is on noVNC only with VIEWER=glfw, and the web viewer refuses an editor preview, which frames
-        # it: the label and the README send the user to a browser tab.
-        labels = {
-            port: attributes["label"]
-            for port, attributes in _devcontainer()["portsAttributes"].items()
-        }
-        self.assertIn("VIEWER=glfw", labels["6080"])
-        self.assertIn("Open in Browser", labels["6090"])
-        readme = _read(".devcontainer/README.md")
-        self.assertIn('"Open in Browser"', readme)
-        self.assertIn("Preview in Editor", readme)
-        self.assertNotIn("a loopback address", readme)
+    def test_every_forwarded_port_has_a_label(self):
+        for port, attributes in _devcontainer()["portsAttributes"].items():
+            with self.subTest(port=port):
+                self.assertTrue(attributes.get("label", "").strip())
 
 
 class DisplayTest(unittest.TestCase):

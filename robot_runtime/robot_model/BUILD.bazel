@@ -106,6 +106,7 @@ cc_test(
         ":robot_model",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
         "@googletest//:gtest_main",
     ],
 )

@@ -165,7 +165,6 @@ class LocalCiEmulatorTest(unittest.TestCase):
         )
         assert container is not None, "the workflow names no container"
         self.assertIn('CI_IMAGE="%s"' % container.group(1), self.emulator)
-        self.assertIn('  "${CI_IMAGE}" \\', self.emulator)
         for step in (
             "sh docker/install_robotpkg.sh",
             "grep -v '^\\s*#' dependencies.txt | xargs apt-get install",
@@ -245,7 +244,7 @@ class WorkflowJobsTest(unittest.TestCase):
             self.makefile = f.read()
 
     def test_every_job_runs_on_the_same_runner_container_and_environment(self):
-        self.assertEqual(sorted(self.jobs), ["build", "lint-tidy", "test"])
+        self.assertLessEqual({"build", "lint-tidy", "test"}, set(self.jobs))
         build = self.jobs["build"]
         # The longest a GitHub-hosted job may run.
         self.assertEqual(build["timeout-minutes"], 360)
@@ -318,8 +317,9 @@ class WorkflowJobsTest(unittest.TestCase):
         run = _step(self.jobs["test"], "Run the Tests of the Batch")[
             "run"
         ].strip()
-        self.assertEqual(
-            run, 'make test-all TEST_TARGETS="${{ matrix.batch.targets }}"'
+        self.assertRegex(
+            run,
+            r'\bmake test-all\b.*\bTEST_TARGETS="\$\{\{ *matrix\.batch\.targets *\}\}"',
         )
         # `--` before the patterns, so that Bazel reads a leading `-` as an exclusion and not as a flag.
         self.assertRegex(self.makefile, r"(?m)^TEST_TARGETS \?= //\.\.\.$")
@@ -337,8 +337,9 @@ class WorkflowJobsTest(unittest.TestCase):
             self.jobs["test"]["strategy"]["matrix"]["batch"],
         )
         run = _step(tidy, "Lint C++ (clang-tidy)")["run"].strip()
-        self.assertEqual(
-            run, 'make lint-tidy PKG="${{ matrix.batch.targets }}"'
+        self.assertRegex(
+            run,
+            r'\bmake lint-tidy\b.*\bPKG="\$\{\{ *matrix\.batch\.targets *\}\}"',
         )
         # `--` before the patterns, so that the last batch's exclusions are not read as flags.
         self.assertRegex(

@@ -447,9 +447,9 @@ class LaunchFilesTest(unittest.TestCase):
             )
         self.assertEqual(len(set(values.values())), 1, values)
 
-    def test_the_plot_configuration_starts_the_web_viewer(self) -> None:
+    def test_the_plot_configuration_names_registered_viewers(self) -> None:
         # make launch-<robot>-sim's MuJoCo viewer, without VIEWER=: the mujoco_viewer of the robot side's plot
-        # configuration, registry names, the web viewer by default.
+        # configuration, a preference list of registry names.
         for _, package, _ in ROBOT_CONFIGURATIONS:
             launch = load(os.path.join(package, "launch", "robot.textproto"))
             with self.subTest(package=package):
@@ -460,8 +460,12 @@ class LaunchFilesTest(unittest.TestCase):
                         stream.read(),
                         re.MULTILINE,
                     )
-                self.assertEqual(names, ["web"])
-                self.assertLessEqual(set(names), set(VIEWER_NAMES))
+                self.assertLessEqual(len(names), 1)
+                for value in names:
+                    self.assertLessEqual(
+                        {name.strip() for name in value.split(",")},
+                        set(VIEWER_NAMES),
+                    )
 
     def test_the_distributed_readme_lists_the_flags_each_binary_defines(
         self,

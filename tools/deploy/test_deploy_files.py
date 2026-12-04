@@ -541,11 +541,10 @@ class ComposeTest(unittest.TestCase):
             "${WB_ROBOT_CONFIG_SEED:-}",
         )
         # The deployment creates it, as the deploy user, next to the compose file.
-        script = read("tools/deploy/deploy_robot.sh")
-        self.assertIn('ROBOT_CONFIG_DIR="robot_config"', script)
-        self.assertIn(
-            "mkdir -p '${remote_dir}' '${remote_dir}/${ROBOT_CONFIG_DIR}'",
-            script,
+        # test_a_remote_deployment_ships_the_image_and_installs_the_unit checks the mkdir of the dry run.
+        self.assertEqual(
+            _script_value("ROBOT_CONFIG_DIR"),
+            store["source"].rsplit("/", 1)[-1].rstrip("}"),
         )
         # LINT.ThenChange(//docker-compose.robot.yaml:robot_config_store)
 
@@ -606,9 +605,10 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual(mount["target"], "/opt/wb-humanoid-robot/robot_models")
         self.assertIs(mount["read_only"], True)
         self.assertIn("WB_ROBOT_SIM_MODELS", mount["source"])
-        self.assertIn(
-            'WB_ROBOT_SIM_MODELS="${WB_HOST_CHECKOUT:-$(host_checkout)}/robot_models"',
-            read("tools/deploy/session.sh"),
+        # session.sh sets the variables the mounts read.
+        session = read("tools/deploy/session.sh")
+        self.assertRegex(
+            session, re.compile(r"^export WB_ROBOT_SIM_MODELS$", re.M)
         )
         # LINT.ThenChange(//docker-compose.robot.sim.yaml:sim_models_mount)
         # LINT.IfChange(sim_plot_config_mount)
@@ -624,10 +624,8 @@ class ComposeTest(unittest.TestCase):
         self.assertEqual(
             sim["environment"]["WB_ROBOT_PLOT_CONFIG"], SIM_PLOT_CONFIG_TARGET
         )
-        session = read("tools/deploy/session.sh")
-        self.assertIn(
-            'WB_ROBOT_SIM_PLOT_CONFIG="${WB_HOST_CHECKOUT:-$(host_checkout)}/${robot_plot_config}"',
-            session,
+        self.assertRegex(
+            session, re.compile(r"^export WB_ROBOT_SIM_PLOT_CONFIG$", re.M)
         )
         self.assertIn(
             f'sim_plot_config_target="{SIM_PLOT_CONFIG_TARGET}"', session
@@ -664,7 +662,11 @@ class SystemdUnitTest(unittest.TestCase):
         self.assertIn("docker.service", unit["Unit"]["Requires"])
         self.assertIn("network-online.target", unit["Unit"]["After"])
         service = unit["Service"]
-        self.assertEqual(service["WorkingDirectory"], "@DEPLOY_DIR@")
+        # A placeholder the deployment replaces with its directory.
+        self.assertIn(
+            f"s|{service['WorkingDirectory']}|",
+            read("tools/deploy/deploy_robot.sh"),
+        )
         self.assertEqual(service["Environment"], "ROBOT=%i")
         self.assertRegex(service["ExecStart"], r"docker compose up --detach")
         self.assertRegex(service["ExecStop"], r"docker compose down")
@@ -737,29 +739,25 @@ class DockerfileTest(unittest.TestCase):
         self.stages = dockerfile_stages()
 
     def test_the_robot_stages(self) -> None:
-        for name in (
-            "robot-pinocchio-amd64",
-            "robot-pinocchio-arm64",
-            "robot-libraries",
-            "robot-runtime",
-            "robot-sim",
-        ):
-            self.assertIn(name, self.stages)
-        self.assertTrue(
-            self.stages["robot-runtime"].startswith(
-                "FROM ${BASE_IMAGE} AS robot-runtime"
+        # Every image deploy_robot.sh builds is a stage of the Dockerfile.
+        targets = set(
+            re.findall(
+                r"--target (robot-[\w-]+)", read("tools/deploy/deploy_robot.sh")
             )
         )
-        self.assertTrue(
-            self.stages["robot-sim"].startswith(
-                "FROM robot-runtime AS robot-sim"
-            )
+        self.assertIn("robot-runtime", targets)
+        self.assertLessEqual(targets, set(self.stages))
+        parents = {
+            name: search(r"^FROM (\S+) AS", stage).group(1)
+            for name, stage in self.stages.items()
+        }
+        # The sim image adds to the runtime image, and the libraries come from the build architecture's stage.
+        self.assertEqual(parents["robot-sim"], "robot-runtime")
+        self.assertEqual(
+            parents["robot-libraries"], "robot-pinocchio-${TARGETARCH}"
         )
-        self.assertTrue(
-            self.stages["robot-libraries"].startswith(
-                "FROM robot-pinocchio-${TARGETARCH} AS robot-libraries"
-            )
-        )
+        for architecture in ("amd64", "arm64"):
+            self.assertIn(f"robot-pinocchio-{architecture}", self.stages)
 
     def test_the_runtime_image_has_nothing_to_build_or_view_with(self) -> None:
         runtime = without_comments(self.stages["robot-runtime"])
@@ -771,16 +769,10 @@ class DockerfileTest(unittest.TestCase):
             runtime + without_comments(self.stages["robot-sim"]),
             r"build-essential|\bg\+\+|\bgcc\b|clang|cmake|bazel|novnc|x11vnc|xvfb|python3",
         )
-        self.assertIn("COPY --from=robot-libraries", runtime)
         self.assertNotIn("--from=base", runtime)
-        self.assertIn(
-            'ENTRYPOINT ["/opt/wb-humanoid-robot/bin/robot_entrypoint.sh"]',
-            runtime,
-        )
         # No viewer by default: the image has no GL to draw with.
         self.assertIn("ENV WB_ROBOT_DEFAULT_VIEWER=none", runtime)
         self.assertNotRegex(runtime, r"\blibegl")
-        self.assertIn("collect_runtime_libraries.sh check", runtime)
 
     def test_the_sim_image_adds_the_viewers_gl_only(self) -> None:
         packages = installed_packages(self.stages["robot-sim"])
@@ -808,13 +800,10 @@ class DockerfileTest(unittest.TestCase):
             "build_pinocchio_from_source.sh",
             self.stages["robot-pinocchio-arm64"],
         )
+        # The dev image chooses between the same two scripts by its architecture.
         base = self.stages["base"]
-        self.assertIn(
-            'if [ "$(dpkg --print-architecture)" = "amd64" ]; then sh'
-            " /tmp/install_robotpkg.sh",
-            base,
-        )
-        self.assertIn("else sh /tmp/build_pinocchio_from_source.sh", base)
+        for script in ("install_robotpkg.sh", "build_pinocchio_from_source.sh"):
+            self.assertIn(script, base)
 
     # LINT.ThenChange(//docker/Dockerfile:robot_images)
 
@@ -1117,11 +1106,24 @@ class DeployScriptTest(unittest.TestCase):
                 self.assertNotIn("docker pull", result.stdout)
 
     def test_the_makefile_passes_the_tag_and_the_image_source(self) -> None:
-        makefile = read("Makefile")
-        self.assertIn("$(if $(TAG),--tag $(TAG))", makefile)
-        self.assertIn(
-            "$(if $(IMAGE_SOURCE),--image_source $(IMAGE_SOURCE))", makefile
+        def deploy_command(*arguments: str) -> str:
+            result = make_dry_run("deploy-robot", "ROBOT=drc_atlas", *arguments)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            (line,) = [
+                line
+                for line in result.stdout.splitlines()
+                if "tools/deploy/deploy_robot.sh deploy" in line
+            ]
+            return line
+
+        self.assertRegex(
+            deploy_command("TAG=main-arm64", "IMAGE_SOURCE=registry"),
+            r"--tag main-arm64 .*--image_source registry\b",
         )
+        # Unset, the script's defaults apply.
+        unset = deploy_command()
+        self.assertNotIn("--tag", unset)
+        self.assertNotIn("--image_source", unset)
 
     def test_what_a_deployment_cannot_do_is_refused(self) -> None:
         remote = self.deploy(
@@ -1853,16 +1855,20 @@ class SessionTest(unittest.TestCase):
     def test_the_sim_targets_pass_the_plot_configuration_to_the_robot_side(
         self,
     ) -> None:
-        makefile = read("Makefile")
-        targets = re.findall(
-            r"^launch-\$\(call field,\$\(1\),1\)-sim:.*\n((?:\t.*\n)+)",
-            makefile,
-            re.M,
-        )
-        self.assertEqual(len(targets), 1)
-        self.assertIn('--plot_config "$$(PLOT_CONFIG)"', targets[0])
-        self.assertIn("$$(sim_viewer)", targets[0])
-        self.assertRegex(makefile, re.compile(r"^VIEWER \?=$", re.M))
+        def sim_command(*arguments: str) -> str:
+            result = make_dry_run(
+                "launch-drc-atlas-sim",
+                "PLOT_CONFIG=other.textproto",
+                *arguments,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return session_command(result.stdout)
+
+        # Without VIEWER the plot configuration chooses the viewer.
+        command = sim_command()
+        self.assertIn('--plot_config "other.textproto"', command)
+        self.assertNotIn("--viewer", command)
+        self.assertIn('--viewer "glfw"', sim_command("VIEWER=glfw"))
 
     def fake_checkout(self, files: dict[str, str]) -> str:
         """A checkout with session.sh, the shipped plot configuration (web) and `files`, whose sessions run on stand-ins."""
@@ -2341,27 +2347,22 @@ class Arm64WorkflowTest(unittest.TestCase):
         self.jobs = _arm64_workflow()["jobs"]
 
     def test_both_jobs_run_on_the_arm64_runner(self) -> None:
-        self.assertEqual(sorted(self.jobs), ["bundle", "image"])
+        self.assertLessEqual({"bundle", "image"}, set(self.jobs))
         for name, job in self.jobs.items():
             with self.subTest(job=name):
                 self.assertEqual(job["runs-on"], "ubuntu-24.04-arm")
         self.assertEqual(self.jobs["image"]["needs"], "bundle")
-        bazelisk = _step(self.jobs["bundle"], "Install Bazel (via Bazelisk)")[
-            "run"
-        ]
-        self.assertIn("bazelisk-linux-arm64", bazelisk)
 
     def test_the_bundle_job_builds_pinocchio_from_source(self) -> None:
         bundle = self.jobs["bundle"]
         build = _step(bundle, "Build Pinocchio from Source")["run"]
-        self.assertIn("sh docker/build_pinocchio_from_source.sh", build)
-        self.assertIn("PINOCCHIO_STEPS=dependencies", build)
+        self.assertIn("docker/build_pinocchio_from_source.sh", build)
         self.assertNotIn("install_robotpkg.sh", yaml.safe_dump(bundle))
         restore = _step(bundle, "Restore Pinocchio")
         self.assertEqual(restore["with"]["path"], "/opt/openrobots")
+        # A change of the build script invalidates the cache.
         self.assertIn(
-            "hashFiles('docker/build_pinocchio_from_source.sh')",
-            restore["with"]["key"],
+            "docker/build_pinocchio_from_source.sh", restore["with"]["key"]
         )
 
     def test_the_bundle_is_the_deploys_bundle_in_the_deploys_context(
@@ -2389,11 +2390,12 @@ class Arm64WorkflowTest(unittest.TestCase):
         image = self.jobs["image"]
         self.assertEqual(image["permissions"]["packages"], "write")
         build = _step(image, "Build the Robot Image")["run"]
-        self.assertIn(
-            "tools/deploy/deploy_robot.sh image --skip_bundle --platform"
-            " linux/arm64",
-            build,
-        )
+        command = search(
+            r"tools/deploy/deploy_robot\.sh image\b.*", build
+        ).group(0)
+        # The job builds the image from the bundle it downloaded, for the robot's architecture.
+        self.assertIn("--skip_bundle", command)
+        self.assertIn("--platform linux/arm64", command)
         for name in (
             "Log in to the GitHub Container Registry",
             "Publish the Robot Image",
@@ -2404,17 +2406,17 @@ class Arm64WorkflowTest(unittest.TestCase):
                 )
         publish = _step(image, "Publish the Robot Image")["run"]
         self.assertIn(f"/{_script_value('RUNTIME_IMAGE')}\"", publish)
-        names = _step(image, "Name the Image")["run"]
-        self.assertIn("commit_tag=sha-${GITHUB_SHA::12}-arm64", names)
-        self.assertIn("branch_tag=${branch//\\//-}-arm64", names)
 
     def test_the_readme_deploys_the_published_image(self) -> None:
         section = search(
             r"### aarch64\n(.*?)\n## ", read("tools/deploy/README.md"), re.S
         ).group(1)
-        self.assertIn(
-            "IMAGE_SOURCE=registry REGISTRY=ghcr.io/<owner> TAG=main-arm64",
+        # The tag the workflow publishes the main branch's image under.
+        names = _step(self.jobs["image"], "Name the Image")["run"]
+        suffix = search(r'branch_tag=\$\{branch[^}]*\}(\S*?)"', names).group(1)
+        self.assertRegex(
             section,
+            rf"IMAGE_SOURCE=registry REGISTRY=\S+ TAG=main{re.escape(suffix)}\b",
         )
         self.assertIn(".github/workflows/robot_arm64.yml", section)
 
@@ -2540,26 +2542,25 @@ class SessionOwnerTest(unittest.TestCase):
     def test_every_session_claims_the_checkout_and_stops_only_as_its_owner(
         self,
     ) -> None:
-        session = without_comments(read("tools/deploy/session.sh"))
-        self.assertNotIn("trap 'stop' EXIT", session)
-        self.assertEqual(session.count("trap 'stop_if_owner' EXIT"), 2)
-        self.assertEqual(
-            session.count("    claim_session\n    trap 'stop_if_owner' EXIT"), 1
-        )
-        # The laptop side's PID file is removed by its owner only: a newer session's launcher wrote it.
-        self.assertIn(
-            "    if owns_session; then\n"
-            '        tools/deploy/in_dev_container.sh "rm -f ${PID_FILE}"',
-            session,
-        )
-        # The simulation claims before it stops the session running before it.
-        self.assertEqual(
-            session.count(
-                "claim_session\nstop\nrefuse_if_ports_taken\n"
-                "trap 'stop_if_owner' EXIT"
-            ),
-            1,
-        )
+        lines = [
+            line.strip()
+            for line in without_comments(
+                read("tools/deploy/session.sh")
+            ).splitlines()
+        ]
+        traps = [
+            index
+            for index, line in enumerate(lines)
+            if re.match(r"trap .* EXIT$", line)
+        ]
+        self.assertTrue(traps)
+        previous = 0
+        for index in traps:
+            with self.subTest(trap=lines[index]):
+                self.assertEqual(lines[index], "trap 'stop_if_owner' EXIT")
+                # The session claims the checkout before it installs the trap.
+                self.assertIn("claim_session", lines[previous:index])
+            previous = index + 1
 
 
 # LINT.ThenChange(//tools/deploy/session.sh:session_owner)

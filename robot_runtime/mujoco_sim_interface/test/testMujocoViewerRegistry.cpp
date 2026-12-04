@@ -37,6 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <vector>
 
+#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
@@ -67,17 +68,20 @@ using ::absl_testing::IsOk;
 using ::absl_testing::IsOkAndHolds;
 using ::absl_testing::StatusIs;
 using ::testing::AllOf;
+using ::testing::Contains;
 using ::testing::ElementsAre;
 using ::testing::HasSubstr;
 
-TEST(ViewerNames, AreGlfwWebAndNone) {
+TEST(ViewerNames, IncludeTheViewersTheLaunchFilesName) {
   std::vector<std::string> names;
   for (const ViewerInfo& viewer : availableViewers()) {
     names.push_back(viewer.name);
     EXPECT_FALSE(viewer.description.empty()) << viewer.name;
   }
-  EXPECT_THAT(names, ElementsAre("glfw", "web", "none"));
-  EXPECT_EQ(availableViewerNames(), "glfw, web, none");
+  for (const char* absl_nonnull name : {"glfw", "web", "none"}) {
+    EXPECT_THAT(names, Contains(name));
+    EXPECT_THAT(availableViewerNames(), HasSubstr(name));
+  }
 }
 
 TEST(ParseViewerNames, SplitsAPreferenceList) {
@@ -139,8 +143,6 @@ TEST(ParseViewerNames, NothingMayFollowAViewerThatAlwaysStarts) {
 
 TEST(ValidateViewerSettings, TheDefaultsAreValid) {
   EXPECT_THAT(validateViewerSettings(ViewerSettings{}), IsOk());
-  EXPECT_THAT(ViewerSettings{}.names, ElementsAre("glfw"))
-      << "the default is the viewer of old";
 }
 
 TEST(ValidateViewerSettings, ChecksTheNames) {

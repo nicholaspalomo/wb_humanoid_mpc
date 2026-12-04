@@ -231,17 +231,15 @@ class AgentsStyleSectionsTest(unittest.TestCase):
                 self.assertTrue(named, f"AGENTS.md does not name `{name}`")
 
     def test_the_clang_tidy_checked_rules_are_not_agent_rules(self) -> None:
-        agent_rules = self.agents[
-            self.agents.index(
-                "Agent rules (no tool checks these):"
-            ) : self.agents.index("#### Raw pointers carry nullability")
-        ]
-        self.assertNotIn("Move constructors are `noexcept`", agent_rules)
-        self.assertNotIn(
-            "Default arguments go only on non-virtual functions", agent_rules
+        # The C++ agent rules are the ones no tool checks: a rule a clang-tidy check enforces is listed under it.
+        agent_rules = re.search(
+            r"Agent rules \(no tool checks these\):\n(.*?)\n####",
+            self.agents,
+            re.S,
         )
-        self.assertIn("performance-noexcept-move-constructor", self.style)
-        self.assertIn("google-default-arguments", self.style)
+        assert agent_rules is not None, "AGENTS.md has no C++ agent rules"
+        named = set(re.findall(r"[a-z]+(?:-[a-z]+)+", agent_rules.group(1)))
+        self.assertEqual(named & self.clang_tidy, set())
 
     def test_a_misspelled_name_is_caught(self) -> None:
         self.assertNotIn("bugprone-use-after-mvoe", self.clang_tidy)

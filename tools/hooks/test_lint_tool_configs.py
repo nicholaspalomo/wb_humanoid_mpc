@@ -239,7 +239,15 @@ class MypyTest(FixtureDirectoryTest):
         parser.read(
             check_test_support.repository_file("mypy.ini"), encoding="utf-8"
         )
-        self.assertEqual(parser.get("mypy", "python_version"), "3.11")
+        # mypy checks against the Python of Bazel's default toolchain, which runs the code.
+        toolchain = re.search(
+            r'python\.toolchain\(\s*python_version = "([\d.]+)",\s*is_default = True,',
+            check_test_support.read_repository_file("MODULE.bazel"),
+        )
+        assert toolchain is not None, "MODULE.bazel has no default Python"
+        self.assertEqual(
+            parser.get("mypy", "python_version"), toolchain.group(1)
+        )
         self.assertTrue(parser.getboolean("mypy", "disallow_untyped_defs"))
         self.assertTrue(parser.getboolean("mypy", "disallow_incomplete_defs"))
         self.assertEqual(

@@ -95,13 +95,11 @@ class EntryPointsTest(unittest.TestCase):
                 )
 
     def test_the_callers_use_the_module_form(self):
+        # test_lint_enforcement.py's test_the_callers_do_not_narrow_the_run checks the module form of each caller.
         makefile = check_test_support.read_repository_file("Makefile")
-        self.assertIn("python3 -m tools.hooks.format_code", makefile)
-        self.assertIn("python3 -m tools.hooks.lint_code", makefile)
         workflow = check_test_support.read_repository_file(
             ".github/workflows/format_test.yml"
         )
-        self.assertIn("python3 -m tools.hooks.lint_code", workflow)
         for text in (
             makefile,
             workflow,

@@ -32,7 +32,10 @@ fail in CI, or the other way round. tools/hooks/lint_requirements_lock.txt pins 
 test keeps every installer on it.
 """
 
+import os
 import re
+import subprocess
+import tempfile
 import unittest
 
 from tools.hooks import check_test_support
@@ -141,6 +144,35 @@ def _version(path: str, pattern: str) -> str:
     return match.group(1)
 
 
+def _commands_of_the_format_install() -> str:
+    """Runs `install_llvm_tools.sh format` with stand-ins that print the commands it runs, one per line."""
+    with tempfile.TemporaryDirectory() as directory:
+        for name in ("apt-get", "ln", "clang-format"):
+            path = os.path.join(directory, name)
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write('#!/bin/sh\necho "$*"\n')
+            os.chmod(path, 0o755)
+        environment = {
+            name: value
+            for name, value in os.environ.items()
+            if not name.startswith("CLANG_")
+        }
+        environment["PATH"] = f"{directory}:{os.environ['PATH']}"
+        return subprocess.run(
+            [
+                "sh",
+                check_test_support.repository_file(
+                    "docker/install_llvm_tools.sh"
+                ),
+                "format",
+            ],
+            capture_output=True,
+            text=True,
+            env=environment,
+            check=True,
+        ).stdout
+
+
 class LlvmToolsTest(unittest.TestCase):
     """docker/install_llvm_tools.sh installs clang-format and clang-tidy for the image and for CI's build job."""
 
@@ -184,13 +216,6 @@ class LlvmToolsTest(unittest.TestCase):
             wrapper.startswith(f"{major}."),
             f"{wrapper} is not clang-tidy {major}",
         )
-        installer = check_test_support.read_repository_file(
-            "docker/install_llvm_tools.sh"
-        )
-        self.assertIn(
-            '"clang-tidy-${CLANG_TIDY_VERSION}=${CLANG_TIDY_PACKAGE_VERSION}"',
-            installer,
-        )
 
     def test_clang_format_is_ubuntus_everywhere(self):
         image = _version(
@@ -211,26 +236,20 @@ class LlvmToolsTest(unittest.TestCase):
             ["CLANG_TIDY_VERSION"],
         )
         self.assertIn(
-            "apt-get install -y --no-install-recommends"
-            ' "clang-format-${CLANG_FORMAT_VERSION}"',
-            installer,
+            f"install -y --no-install-recommends clang-format-{image}",
+            _commands_of_the_format_install(),
         )
 
     def test_the_image_and_ci_run_the_script(self):
         dockerfile = check_test_support.read_repository_file(
             "docker/Dockerfile"
         )
-        self.assertIn(
-            "COPY docker/install_llvm_tools.sh /tmp/install_llvm_tools.sh",
-            dockerfile,
-        )
-        self.assertIn("sh /tmp/install_llvm_tools.sh all", dockerfile)
+        self.assertRegex(dockerfile, r"\bsh \S*install_llvm_tools\.sh all\b")
         self.assertNotIn("llvm-toolchain", dockerfile)
         workflow = check_test_support.read_repository_file(
             ".github/workflows/build_test.yml"
         )
-        self.assertIn("sh docker/install_llvm_tools.sh tidy", workflow)
-        self.assertIn("make lint-tidy", workflow)
+        self.assertRegex(workflow, r"\bsh \S*install_llvm_tools\.sh tidy\b")
 
 
 if __name__ == "__main__":

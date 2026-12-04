@@ -36,6 +36,7 @@ import unittest
 
 _ROOT_README = "README.md"
 _DEV_CONTAINER_README = ".devcontainer/README.md"
+# LINT.IfChange(task_files)
 _TASK_FILES = (
     "robot_models/anybotics_anymal_b/anymal_b_centroidal_mpc/config/mpc/task.textproto",
     "robot_models/anybotics_anymal_c_wheels/anymal_c_wheels_centroidal_mpc/config/mpc/task.textproto",
@@ -46,6 +47,7 @@ _TASK_FILES = (
     "robot_models/unitree_g1/g1_wb_mpc/config/mpc/task.textproto",
     "robot_models/unitree_r1/unitree_r1_centroidal_mpc/config/mpc/task.textproto",
 )
+# LINT.ThenChange(//robot_runtime/mujoco_sim_interface/test/testVisualizationRegistry.cpp:task_files)
 # A `sim_visualizations` line with its `[key]` comment, commented out or not.
 _VISUALIZATION_LINE = re.compile(
     r'^(#\s*)?sim_visualizations:\s*"([a-z_]+)"\s*#\s*\[([a-z])\]'
@@ -146,11 +148,15 @@ class ViewerHotkeyDocsTest(unittest.TestCase):
                     " say so",
                 )
 
-    def test_p_opens_the_markers_panel_of_the_web_page(self) -> None:
-        self.assertIn("Markers panel", _key_rows(_root_table())["p"])
-        self.assertIn(
-            "Markers panel", _key_rows(_read(_DEV_CONTAINER_README))["p"]
-        )
+    def test_the_two_readmes_give_a_viewer_key_the_same_action(self) -> None:
+        root = _key_rows(_root_table())
+        dev_container = _key_rows(_read(_DEV_CONTAINER_README))
+        self.assertTrue(dev_container)
+        for key, row in dev_container.items():
+            with self.subTest(key=key):
+                self.assertIn(key, root)
+                # The action column; the effect column may say more in one of them.
+                self.assertEqual(row.split("|")[2], root[key].split("|")[2])
 
     def test_the_dev_container_readme_leaves_the_visualization_keys_to_the_root_readme(
         self,

@@ -125,10 +125,20 @@ class ExampleTest(ScriptTestCase):
             launch_script.export_script(EXAMPLE, "laptop")
 
     def test_the_header_lists_every_variable_with_its_value(self) -> None:
-        text = launch_script.export_script(EXAMPLE, "robot")
-        self.assertIn("LAUNCH_CYCLES", text)
-        self.assertRegex(text, r"#   LAUNCH_GREETING +greeting = hello")
-        self.assertIn("Do not edit it", text)
+        comments = [
+            line
+            for line in launch_script.export_script(
+                EXAMPLE, "robot"
+            ).splitlines()
+            if line.startswith("#")
+        ]
+        self.assertTrue(
+            any(
+                "LAUNCH_GREETING" in line and "hello" in line
+                for line in comments
+            )
+        )
+        self.assertTrue(any("LAUNCH_CYCLES" in line for line in comments))
 
 
 class VariableTest(ScriptTestCase):

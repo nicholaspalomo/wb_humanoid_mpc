@@ -155,11 +155,10 @@ TEST(HideCollisionGeoms, RemovesThemFromTheSceneAndKeepsTheRest) {
   mjv_freeScene(&scene);
 }
 
-TEST(HideCollisionGeoms, IsOnByDefaultAndTheVKeyTogglesIt) {
+TEST(HideCollisionGeoms, IsOnByDefault) {
   const std::unique_ptr<MujocoVisualization> visualization =
       createVisualization("hide_collision_geoms");
   ASSERT_NE(visualization, nullptr);
-  EXPECT_EQ(visualization->hotkey(), 'v');
   bool onByDefault = false;
   for (const std::string& name : defaultVisualizationNames()) {
     onByDefault = onByDefault || name == "hide_collision_geoms";

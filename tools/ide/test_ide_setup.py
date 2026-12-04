@@ -35,6 +35,7 @@ target that calls Bazel directly, or a new `imports`, fails here instead of leav
 import json
 import os
 import re
+import subprocess
 import unittest
 
 from tools.hooks import lint_files
@@ -65,6 +66,25 @@ def _root() -> str:
         if os.path.exists(candidate):
             return os.path.dirname(os.path.realpath(candidate))
     raise FileNotFoundError("MODULE.bazel")
+
+
+def _make_value(variable: str) -> str:
+    """Returns the Makefile's `variable`, expanded by make."""
+    return subprocess.run(
+        [
+            "make",
+            "-s",
+            "--no-print-directory",
+            "-C",
+            _root(),
+            "--eval",
+            f'print-value: ; @echo "$({variable})"',
+            "print-value",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
 
 
 def _read(relative_path: str) -> str:
@@ -120,24 +140,27 @@ class CompileCommandsRefreshTest(unittest.TestCase):
                 self.assertIsNone(_BUILDING_COMMAND.search(line))
 
     def test_the_makefile_runners_are_the_generators_after_mode(self) -> None:
-        makefile = _read("Makefile")
-        self.assertIn(f"bazel_indexed_in_repo := {_RUNNER}\n", makefile)
-        self.assertIn(
-            "bazel_indexed := cd $(current_path) && $(bazel_indexed_in_repo)\n",
-            makefile,
-        )
+        self.assertEqual(_make_value("bazel_indexed_in_repo"), _RUNNER)
+        # The runner for recipes runs the same command from the checkout.
+        self.assertTrue(_make_value("bazel_indexed").endswith(f" {_RUNNER}"))
 
     def test_make_compile_commands_builds_the_generated_headers(self) -> None:
-        recipe = re.search(
-            r"^compile-commands:\n((?:\t.*\n)+)",
-            _read("Makefile"),
-            re.MULTILINE,
+        dry_run = subprocess.run(
+            [
+                "make",
+                "-n",
+                "--no-print-directory",
+                "-C",
+                _root(),
+                "compile-commands",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
         )
-        self.assertIsNotNone(recipe)
-        assert recipe is not None
-        self.assertIn(
-            "python3 -m tools.ide.compile_commands --build_headers",
-            recipe.group(1),
+        self.assertRegex(
+            dry_run.stdout,
+            r"tools\.ide\.compile_commands\b.* --build_headers\b",
         )
 
     def test_the_launch_and_deployment_builds_go_through_the_runner(

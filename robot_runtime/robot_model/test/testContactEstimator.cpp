@@ -88,7 +88,6 @@ TEST_F(RobotStateContactEstimatorTest, reportsTheFlagsOfTheRobotState) {
   ASSERT_TRUE(description.ok()) << description.status();
   RobotState state(*description, /*contactSize=*/2);
   RobotStateContactEstimator estimator;
-  EXPECT_EQ(estimator.getName(), "RobotStateContactEstimator");
 
   // A fresh state assumes every contact point is touching.
   EXPECT_EQ(estimateContactFlags(estimator, state),

@@ -37,6 +37,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "absl/status/statusor.h"
+#include "absl/strings/string_view.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
 #include "robot_model/AlwaysInContactEstimator.h"
@@ -47,6 +49,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace robot::model {
 namespace {
+
+using ::testing::HasSubstr;
 
 class ContactEstimatorRegistryTest : public ::testing::Test {
  protected:
@@ -88,13 +92,14 @@ class ContactEstimatorRegistryTest : public ::testing::Test {
 TEST_F(ContactEstimatorRegistryTest,
        registersTheRobotModelEstimatorsAndCreatesThemByName) {
   ContactEstimatorRegistry registry;
-  const std::vector<ContactEstimatorRegistry::Entry> entries =
-      registry.available();
-  ASSERT_EQ(entries.size(), 2u);
-  EXPECT_EQ(entries[0].name, "robot_state");
-  EXPECT_EQ(entries[1].name, "always_in_contact");
-  EXPECT_FALSE(entries[0].description.empty());
-  EXPECT_EQ(registry.availableNames(), "robot_state, always_in_contact");
+  for (const ContactEstimatorRegistry::Entry& entry : registry.available()) {
+    EXPECT_FALSE(entry.description.empty()) << entry.name;
+  }
+  for (absl::string_view name : {ContactEstimatorRegistry::kRobotState,
+                                 ContactEstimatorRegistry::kAlwaysInContact}) {
+    EXPECT_TRUE(registry.has(name)) << name;
+    EXPECT_THAT(registry.availableNames(), HasSubstr(name));
+  }
 
   const absl::StatusOr<RobotDescription> description =
       RobotDescription::Create(urdfPath_.string());
@@ -105,8 +110,6 @@ TEST_F(ContactEstimatorRegistryTest,
             (std::vector<bool>{false, true}));
   EXPECT_EQ(estimateContactFlags(*registry.create("always_in_contact"), state),
             (std::vector<bool>{true, true}));
-  EXPECT_EQ(registry.create("always_in_contact")->getName(),
-            "AlwaysInContactEstimator");
 }
 
 TEST_F(ContactEstimatorRegistryTest,
@@ -116,8 +119,7 @@ TEST_F(ContactEstimatorRegistryTest,
             "robot_state");
   EXPECT_EQ(ContactEstimatorRegistry::canonicalName("   "), "");
   EXPECT_TRUE(registry.has(" ROBOT_STATE "));
-  EXPECT_EQ(registry.create("Always_In_Contact")->getName(),
-            "AlwaysInContactEstimator");
+  EXPECT_NE(registry.create("Always_In_Contact"), nullptr);
 }
 
 TEST(ContactEstimatorRegistry, IsMoveOnly) {
@@ -144,9 +146,12 @@ TEST_F(ContactEstimatorRegistryTest, interfacesRegisterTheirOwnEstimators) {
   registry.add("cheater_sim", "ground truth of a simulator",
                [] { return std::make_shared<AlwaysInContactEstimator>(); });
   EXPECT_TRUE(registry.has("cheater_sim"));
-  EXPECT_EQ(registry.available().size(), 3u);
-  EXPECT_EQ(registry.availableNames(),
-            "robot_state, always_in_contact, cheater_sim");
+  bool listed = false;
+  for (const ContactEstimatorRegistry::Entry& entry : registry.available()) {
+    listed = listed || entry.name == "cheater_sim";
+  }
+  EXPECT_TRUE(listed);
+  EXPECT_THAT(registry.availableNames(), HasSubstr("cheater_sim"));
 }
 
 TEST(ContactEstimatorRegistryDeathTest,

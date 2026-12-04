@@ -27,12 +27,21 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
+#include <array>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "absl/base/nullability.h"
 #include "absl/container/btree_set.h"
+#include "absl/status/statusor.h"
+#include "absl/strings/ascii.h"
+#include "absl/strings/match.h"
+#include "absl/strings/str_split.h"
+#include "absl/strings/string_view.h"
+#include "absl/strings/strip.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "mujoco/mujoco.h"
 
@@ -45,6 +54,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/visualization/MujocoVisualization.h"
 #include "mujoco_sim_interface/visualization/TargetContactPatchVisualization.h"
 #include "mujoco_sim_interface/visualization/VisualizationRegistry.h"
+#include "robot_core/ResourcePaths.h"
 
 namespace robot::mujoco_sim_interface {
 namespace {
@@ -149,8 +159,61 @@ TEST(VisualizationRegistry, ToggleAndEnable) {
   EXPECT_FALSE(timeline->enabled());
   timeline->setEnabled(true);
   EXPECT_TRUE(timeline->enabled());
-  EXPECT_EQ(timeline->hotkey(), 'b');
-  EXPECT_EQ(createVisualization("target_contact_patches")->hotkey(), 'g');
+}
+
+// The shipped task files comment each `sim_visualizations` line with its key,
+// `# [x]`, or with none for a visualization without one; the README's hotkey
+// table repeats those comments (test_viewer_hotkey_docs.py).
+// LINT.IfChange(task_files)
+constexpr std::array<absl::string_view, 8> kTaskFiles = {
+    "robot_models/anybotics_anymal_b/anymal_b_centroidal_mpc/config/mpc/"
+    "task.textproto",
+    "robot_models/anybotics_anymal_c_wheels/anymal_c_wheels_centroidal_mpc/"
+    "config/mpc/task.textproto",
+    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/"
+    "task.textproto",
+    "robot_models/engineai_sa01/engineai_sa01_centroidal_mpc/config/mpc/"
+    "task.textproto",
+    "robot_models/limx_tron1/tron1_centroidal_mpc/config/mpc/task.textproto",
+    "robot_models/unitree_g1/g1_centroidal_mpc/config/mpc/task.textproto",
+    "robot_models/unitree_g1/g1_wb_mpc/config/mpc/task.textproto",
+    "robot_models/unitree_r1/unitree_r1_centroidal_mpc/config/mpc/"
+    "task.textproto",
+};
+// LINT.ThenChange(//robot_runtime/mujoco_sim_interface/test/test_viewer_hotkey_docs.py:task_files, //robot_runtime/mujoco_sim_interface/BUILD.bazel:visualization_task_files)
+
+TEST(VisualizationRegistry, TheTaskFilesCommentTheRegistrysHotkeys) {
+  constexpr absl::string_view kField = "sim_visualizations:";
+  int checkedLines = 0;
+  for (absl::string_view path : kTaskFiles) {
+    const absl::StatusOr<std::string> resolved = resolveResourcePath(path);
+    ASSERT_TRUE(resolved.ok()) << resolved.status();
+    std::ifstream file{*resolved};
+    ASSERT_TRUE(file.is_open()) << *resolved;
+    std::string line;
+    while (std::getline(file, line)) {
+      // A commented-out line names a visualization a user may enable.
+      absl::string_view rest = absl::StripLeadingAsciiWhitespace(line);
+      if (absl::ConsumePrefix(&rest, "#")) {
+        rest = absl::StripLeadingAsciiWhitespace(rest);
+      }
+      if (!absl::ConsumePrefix(&rest, kField)) continue;
+      const std::vector<std::string> parts =
+          absl::StrSplit(rest, absl::MaxSplits('"', /*limit=*/2));
+      ASSERT_EQ(parts.size(), 3u) << path << ": " << line;
+      const std::string& name = parts[1];
+      const std::string::size_type key = parts[2].find("# [");
+      const char expectedHotkey =
+          key == std::string::npos ? '\0' : parts[2][key + 3];
+      const std::unique_ptr<MujocoVisualization> visualization =
+          createVisualization(name);
+      ASSERT_NE(visualization, nullptr) << path << ": " << name;
+      EXPECT_EQ(visualization->hotkey(), expectedHotkey)
+          << path << ": " << line;
+      ++checkedLines;
+    }
+  }
+  EXPECT_GT(checkedLines, 0) << "the task files list no visualization";
 }
 
 TEST(MujocoOptionFlagVisualization, FlagFollowsTheEnabledStateEveryFrame) {
@@ -290,15 +353,17 @@ TEST(MetricsOverlay, TextShowsTheRatesAsIntegersAndTheRestToAMillisecond) {
   metrics.rtfSmoothed = 0.98765;
   metrics.driftTick = -0.0000234;
   metrics.driftCumulative = 0.25;
-  EXPECT_EQ(MetricsOverlay::text(metrics, /*renderFps=*/59.9,
-                                 /*elapsedRealTime=*/12.3456, /*simTime=*/12.0),
-            "Render FPS: 59\n"
-            "Sim FPS: 1999\n"
-            "Real Time[s]: 12.346\n"
-            "Sim  Time[s]: 12.000\n\n"
-            "RTF: 0.988\n"
-            "Drift[ms]: -0.023\n"
-            "Cumulative Drift[ms]: 250.000");
+  const std::string text =
+      MetricsOverlay::text(metrics, /*renderFps=*/59.9,
+                           /*elapsedRealTime=*/12.3456, /*simTime=*/12.0);
+  // The rates truncated, the times, the real-time factor and the drifts (in
+  // milliseconds) rounded to three decimals.
+  for (const char* absl_nonnull value :
+       {": 59\n", ": 1999\n", ": 12.346\n", ": 12.000\n", ": 0.988\n",
+        ": -0.023\n"}) {
+    EXPECT_THAT(text, testing::HasSubstr(value));
+  }
+  EXPECT_TRUE(absl::EndsWith(text, ": 250.000")) << text;
 }
 
 TEST(ContactTimelineVisualization, TickLabelsCountTheSecondsBackFromNow) {

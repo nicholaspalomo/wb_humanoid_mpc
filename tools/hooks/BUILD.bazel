@@ -806,6 +806,7 @@ py_test(
     data = [
         "//:.clang-format",
         "//:.isort.cfg",
+        "//:MODULE.bazel",
         "//:.pylintrc",
         "//:CPPLINT.cfg",
         "//:mypy.ini",
