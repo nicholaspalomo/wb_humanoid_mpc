@@ -30,7 +30,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "pinocchio/fwd.hpp"  // forward declarations must be included first.
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -41,7 +40,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "Eigen/Core"
-#include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "ocs2_centroidal_model/CentroidalModelInfo.h"
@@ -65,6 +63,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/orientation/EulerBoundary.h"
 #include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_nmpc/legged_common_mpc/test/support/QuaternionLayoutRobotModel.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ShippedLayoutRobots.h"
 #include "robot_core/ResourcePaths.h"
 
 /**
@@ -93,28 +92,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 namespace ocs2::legged {
 namespace {
-
-/** A shipped MPC, from the repository root. */
-struct ShippedRobot {
-  const char* absl_nonnull name;
-  const char* absl_nonnull taskFile;
-  const char* absl_nonnull urdfFile;
-  StateInputLayout::Mpc mpc;
-};
-
-// LINT.IfChange(configuration_tangent_robots)
-constexpr std::array<ShippedRobot, 2> kRobots = {{
-    {.name = "drc_atlas_centroidal_mpc",
-     .taskFile = "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/"
-                 "task.textproto",
-     .urdfFile = "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf",
-     .mpc = StateInputLayout::Mpc::kCentroidal},
-    {.name = "g1_wb_mpc",
-     .taskFile = "robot_models/unitree_g1/g1_wb_mpc/config/mpc/task.textproto",
-     .urdfFile = "robot_models/unitree_g1/g1_description/urdf/g1_29dof.urdf",
-     .mpc = StateInputLayout::Mpc::kWholeBody},
-}};
-// LINT.ThenChange(//legged_nmpc/legged_common_mpc/BUILD.bazel:configuration_tangent_data)
 
 constexpr scalar_t kFiniteDifferenceStep = 1.0e-6;
 constexpr scalar_t kFiniteDifferenceTolerance = 1.0e-7;
@@ -374,7 +351,7 @@ TEST_P(ConfigurationTangentTest,
 INSTANTIATE_TEST_SUITE_P(
     ShippedRobots,
     ConfigurationTangentTest,
-    ::testing::ValuesIn(kRobots),
+    ::testing::ValuesIn(kShippedLayoutRobots),
     [](const ::testing::TestParamInfo<ShippedRobot>& info) {
       return std::string(info.param.name);
     });

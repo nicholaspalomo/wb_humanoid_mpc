@@ -60,22 +60,20 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace ocs2::legged {
 
-namespace {
-
 bool footInContact(const ModeSchedule& schedule,
                    size_t phaseIndex,
                    size_t foot) {
   return bipedFootContactsOfMode(schedule.modeSequence[phaseIndex])[foot];
 }
 
-/** First phase of the swing of `foot` that contains phase `index` (the foot is
- * out of contact in `index`). */
 size_t firstSwingPhase(const ModeSchedule& schedule,
                        size_t foot,
                        size_t index) {
   while (index > 0 && !footInContact(schedule, index - 1, foot)) --index;
   return index;
 }
+
+namespace {
 
 /** Last phase of the swing of `foot` that contains phase `index`. */
 size_t lastSwingPhase(const ModeSchedule& schedule, size_t foot, size_t index) {

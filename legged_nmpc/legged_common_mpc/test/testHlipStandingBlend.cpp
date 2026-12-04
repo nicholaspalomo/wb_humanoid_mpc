@@ -41,6 +41,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/contact_planning/ContactPlanningConfig.h"
 #include "legged_common_mpc/contact_planning/hlip/HlipStandingBlend.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ContactPlanningTestInputs.h"
 
 // The standing / walking blend is a five-line scalar law, and until now nothing
 // tested it at all. It is nevertheless the switch that decides whether the
@@ -184,30 +185,11 @@ bool isWalkingOf(const HlipStandingBlend& blend, const BlendInput& input) {
                          input.linvelComRtWorldEwrtHeadingXy);
 }
 
-/**
- * A contact planning configuration that validates, so that the degenerate-blend
- * tests below change exactly one key and can attribute the rejection to it. The
- * cadence is the one testHlipContactPlanner.cpp uses for the H-LIP planner.
- */
-ContactPlanningConfig makeValidConfig() {
-  ContactPlanningConfig config;
-  config.planner.type = "hlip";
-  config.planner.dt = 0.025;
-  config.planner.numNodes = 56;
-  config.planner.commitTime = 0.05;
-  config.shared.nomPosComRtFeetmeanEwrtWorldZ = 0.85;
-  config.shared.gaitLimits.minSwingDuration = 0.25;
-  config.shared.gaitLimits.maxSwingDuration = 0.35;
-  config.shared.gaitLimits.minDoubleSupportDuration = 0.0;
-  config.hlip.sspDuration = 0.25;
-  config.hlip.dspDuration = 0.05;
-  config.hlip.nomPosLfootRtRfootEwrtHeadingY = 0.25;
-  return config;
-}
-
 ContactPlanningConfig makeConfigWithMaximum(BlendComponent component,
                                             scalar_t value) {
-  ContactPlanningConfig config = makeValidConfig();
+  // A configuration that validates, so that a degenerate-blend test changes
+  // exactly one key and can attribute the rejection to it.
+  ContactPlanningConfig config = hlipPlannerTestConfig();
   switch (component) {
     case BlendComponent::kCommandedVelocityX:
       config.hlip.blend.cmdMaxLinvelBaseRtWorldEwrtHeadingX = value;
@@ -631,7 +613,7 @@ TEST(HlipStandingBlend,
   // for each of the five keys individually, so that adding a sixth term to phi
   // without extending the check fails here, and it pins that each rejection
   // identifies the key the operator has to edit.
-  const absl::Status baseline = makeValidConfig().validateStatus();
+  const absl::Status baseline = hlipPlannerTestConfig().validateStatus();
   ASSERT_TRUE(baseline.ok()) << "the baseline configuration must be valid, or "
                                 "the checks below prove nothing: "
                              << baseline;
@@ -671,7 +653,7 @@ TEST(HlipStandingBlend,
   // the robot would march in place; negative, the law would run backwards
   // and a released stick would ask for the full gait.
   for (const scalar_t sharpness : {0.0, -40.0}) {
-    ContactPlanningConfig config = makeValidConfig();
+    ContactPlanningConfig config = hlipPlannerTestConfig();
     config.hlip.blend.sharpness = sharpness;
     const absl::Status status = config.validateStatus();
     EXPECT_EQ(status.code(), absl::StatusCode::kInvalidArgument) << sharpness;

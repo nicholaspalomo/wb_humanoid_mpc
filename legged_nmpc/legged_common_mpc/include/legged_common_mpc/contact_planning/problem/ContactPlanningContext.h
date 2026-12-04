@@ -125,6 +125,14 @@ struct ContactPlanningContext {
   vector2_t getCmdLinvelBaseRtWorldEwrtWorldXy(int node) const;
 
   /**
+   * Returns the nominal position of the left foot relative to the right one at
+   * node `node` [m], in world axes (HeadingNominal::
+   * nomPosFeetRtWorldEwrtWorldXyTraj), the d_n of the foot-to-foot frameTerm();
+   * zero without the heading model, where frameTerm() ignores it.
+   */
+  vector2_t getNomPosLfootRtRfootEwrtWorldXy(int node) const;
+
+  /**
    * First-order heading term of the projection e_axis(theta) . d around the
    * nominal (theta_n, d_n): the coefficient g on the heading state and the
    * constant offset -g theta_n, so that g theta + offset = g (theta - theta_n),

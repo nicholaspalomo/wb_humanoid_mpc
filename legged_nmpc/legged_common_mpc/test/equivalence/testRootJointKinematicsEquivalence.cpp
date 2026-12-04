@@ -32,9 +32,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 #include <random>
 #include <string>
-#include <utility>
 
-#include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
@@ -94,36 +92,7 @@ constexpr scalar_t kKinematicsTolerance = 1.0e-12;
 constexpr scalar_t kIntegratorStep = 1.0e-5;
 constexpr scalar_t kIntegratorTolerance = 1.0e-7;
 
-class RootJointKinematicsEquivalence
-    : public ::testing::TestWithParam<EquivalenceRobot> {
- protected:
-  void SetUp() override {
-    absl::StatusOr<std::unique_ptr<RootJointModelPair>> models =
-        RootJointModelPair::Create(GetParam());
-    ASSERT_TRUE(models.ok()) << models.status();
-    models_ = *std::move(models);
-  }
-
-  /** The motion `eulerMotion` on the quaternion root; fails the test when the
-   * chart refuses it. */
-  PinocchioMotion quaternionModelMotion(
-      const PinocchioMotion& eulerMotion) const {
-    absl::StatusOr<PinocchioMotion> motion =
-        quaternionModelMotionOf(eulerMotion, models_->pinocchioStateLayout());
-    EXPECT_TRUE(motion.ok()) << motion.status();
-    return motion.ok() ? *std::move(motion) : PinocchioMotion{};
-  }
-
-  ChartVelocityMaps generalizedVelocityMaps(
-      const PinocchioMotion& eulerMotion) const {
-    absl::StatusOr<ChartVelocityMaps> maps = chartGeneralizedVelocityMapsAt(
-        eulerMotion, models_->pinocchioStateLayout());
-    EXPECT_TRUE(maps.ok()) << maps.status();
-    return maps.ok() ? *std::move(maps) : ChartVelocityMaps{};
-  }
-
-  std::unique_ptr<RootJointModelPair> models_;
-};
+using RootJointKinematicsEquivalence = RootJointEquivalenceTest;
 
 TEST_P(RootJointKinematicsEquivalence, ModelsDifferOnlyInTheRootJoint) {
   // The premise of every other test: the same bodies, inertias, joint

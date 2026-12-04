@@ -36,6 +36,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <cstddef>
 #include <limits>
+#include <numeric>
 #include <string>
 #include <vector>
 
@@ -227,22 +228,11 @@ scalar_t computePosComRtFeetmeanEwrtWorldZ(
     const vector_t& q,
     PinocchioInterface& pinocchioInterface,
     const MpcRobotModelBase<scalar_t>& mpcRobotModel) {
-  pinocchio::centerOfMass(pinocchioInterface.getModel(),
-                          pinocchioInterface.getData(), q,
-                          /*computeSubtreeComs=*/false);
-  const scalar_t posComRtWorldEwrtWorldZ =
-      pinocchioInterface.getData().com[0](kZAxisIndex);
-  const std::vector<vector3_t> posContactsRtWorldEwrtWorld =
-      computePosContactsRtWorldEwrtWorld<scalar_t>(q, pinocchioInterface,
-                                                   mpcRobotModel);
-  scalar_t posFeetmeanRtWorldEwrtWorldZ = 0.0;
-  for (const vector3_t& posContactRtWorldEwrtWorld :
-       posContactsRtWorldEwrtWorld) {
-    posFeetmeanRtWorldEwrtWorldZ +=
-        posContactRtWorldEwrtWorld(kZAxisIndex) /
-        static_cast<scalar_t>(posContactsRtWorldEwrtWorld.size());
-  }
-  return posComRtWorldEwrtWorldZ - posFeetmeanRtWorldEwrtWorldZ;
+  std::vector<size_t> allContactIndices(
+      mpcRobotModel.modelSettings.numContacts());
+  std::iota(allContactIndices.begin(), allContactIndices.end(), size_t{0});
+  return computePosComRtFeetmeanEwrtWorldZ(q, pinocchioInterface, mpcRobotModel,
+                                           allContactIndices);
 }
 
 scalar_t computePosComRtFeetmeanEwrtWorldZ(

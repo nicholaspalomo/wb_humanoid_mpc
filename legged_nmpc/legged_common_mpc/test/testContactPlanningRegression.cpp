@@ -84,6 +84,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/LipContactPlanner.h"
 #include "legged_common_mpc/contact_planning/MixedIntegerOcpQp.h"
 #include "legged_common_mpc/contact_planning/OcpQpHpipm.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ContactPlanningTestInputs.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 
 namespace ocs2::legged {
@@ -97,43 +98,18 @@ constexpr char kFixtureDir[] =
     "legged_nmpc/legged_common_mpc/test/data/contact_planning";
 
 ContactPlanningConfig makeConfig(bool heading) {
-  ContactPlanningConfig config;
-  config.planner.dt = 0.1;
-  config.planner.numNodes = 12;
-  config.planner.commitTime = 0.0;
-  config.planner.maxBranchAndBoundNodes = 3000;
-  config.planner.maxSolveTime = 10.0;
-  config.shared.nomPosComRtFeetmeanEwrtWorldZ = 0.85;
-  config.shared.gaitLimits.minSwingDuration = 0.3;
-  config.shared.gaitLimits.maxSwingDuration = 0.5;
-  config.shared.gaitLimits.minContactDuration = 0.15;
-  config.shared.gaitLimits.minDoubleSupportDuration = 0.1;
-  config.eventShiftLocalSearch.maxTime = 2.0;
-  if (heading) {
-    config.setHeadingModel(true);
-    config.yawTorqueBudgetParameters.maxTorqueFootEwrtFootZ = 20.0;
-    config.yawTorqueBudgetParameters.doubleSupportMaxTorqueFeetmeanEwrtWorldZ =
-        40.0;
-    config.hipYawRange.minYawFeetRtBase = {-0.4, -0.6};
-    config.hipYawRange.maxYawFeetRtBase = {0.6, 0.4};
-  }
+  if (!heading) return lipPlannerSolveTestConfig();
+  // The hip yaw range of the recorded fixtures, which is asymmetric.
+  ContactPlanningConfig config =
+      withTestHeadingModel(lipPlannerSolveTestConfig());
+  config.hipYawRange.minYawFeetRtBase = {-0.4, -0.6};
+  config.hipYawRange.maxYawFeetRtBase = {0.6, 0.4};
   EXPECT_EQ(config.validateStatus(), absl::OkStatus());
   return config;
 }
 
-ContactPlannerInput standing() {
-  ContactPlannerInput input;
-  input.time = 3.0;
-  input.posFeetRtWorldEwrtWorldXy[0] = vector2_t(0.0, 0.125);
-  input.posFeetRtWorldEwrtWorldXy[1] = vector2_t(0.0, -0.125);
-  input.contacts = {true, true};
-  input.phaseElapsedTime = {5.0, 5.0};
-  input.inertiaComEwrtWorldZz = 10.0;
-  return input;
-}
-
 ContactPlannerInput walking() {
-  ContactPlannerInput input = standing();
+  ContactPlannerInput input = lipStandingTestInput();
   input.cmdLinvelBaseRtWorldEwrtWorldXy = vector2_t(0.4, 0.1);
   input.proxyLinvelComRtWorldEwrtWorldXy = vector2_t(0.2, 0.0);
   input.yawHeadingRtWorld = 0.3;
@@ -144,7 +120,7 @@ ContactPlannerInput walking() {
 }
 
 ContactPlannerInput pushed() {
-  ContactPlannerInput input = standing();
+  ContactPlannerInput input = lipStandingTestInput();
   input.proxyLinvelComRtWorldEwrtWorldXy = vector2_t(0.6, -0.2);
   input.posComRtWorldEwrtWorldXy = vector2_t(0.05, 0.02);
   return input;
@@ -165,7 +141,7 @@ ContactPlannerInput midSwing() {
 }
 
 std::vector<std::pair<std::string, ContactPlannerInput>> corpus() {
-  return {{"standing", standing()},
+  return {{"standing", lipStandingTestInput()},
           {"walking", walking()},
           {"pushed", pushed()},
           {"mid_swing", midSwing()}};
@@ -419,15 +395,15 @@ struct LogicCase {
 };
 
 std::vector<std::pair<std::string, ContactPlannerInput>> logicInputs() {
-  ContactPlannerInput stand = standing();
-  ContactPlannerInput swing = standing();
+  ContactPlannerInput stand = lipStandingTestInput();
+  ContactPlannerInput swing = lipStandingTestInput();
   swing.contacts = {false, true};
   swing.phaseElapsedTime = {0.16, 0.7};
   swing.lastSwungFoot = 0;
-  ContactPlannerInput landed = standing();
+  ContactPlannerInput landed = lipStandingTestInput();
   landed.phaseElapsedTime = {0.03, 0.8};
   landed.lastSwungFoot = 0;
-  ContactPlannerInput committed = standing();
+  ContactPlannerInput committed = lipStandingTestInput();
   committed.contacts = {true, false};
   committed.phaseElapsedTime = {0.9, 0.21};
   committed.lastSwungFoot = 1;
@@ -436,7 +412,7 @@ std::vector<std::pair<std::string, ContactPlannerInput>> logicInputs() {
   committed.committedPhaseStartTimes = {
       {committed.time - 0.9, committed.time - 0.21},
       {committed.time - 0.9, committed.time + 0.17}};
-  ContactPlannerInput unknownLast = standing();
+  ContactPlannerInput unknownLast = lipStandingTestInput();
   unknownLast.phaseElapsedTime = {0.5, 0.5};
   unknownLast.lastSwungFoot = -1;
   return {{"stand", stand},
@@ -580,29 +556,29 @@ std::vector<std::pair<std::string, ContactPlannerInput>> soundnessInputs() {
       logicInputs();
   // One foot overdue with the other one free to step first: the maximum contact
   // duration must not pick the order.
-  ContactPlannerInput leftOverdue = standing();
+  ContactPlannerInput leftOverdue = lipStandingTestInput();
   leftOverdue.phaseElapsedTime = {0.7, 0.2};
   leftOverdue.lastSwungFoot = 1;
   inputs.emplace_back("left_overdue", leftOverdue);
   // Both feet overdue, no known last swing.
-  ContactPlannerInput bothOverdue = standing();
+  ContactPlannerInput bothOverdue = lipStandingTestInput();
   bothOverdue.phaseElapsedTime = {0.51, 0.26};
   bothOverdue.lastSwungFoot = -1;
   inputs.emplace_back("both_overdue", bothOverdue);
   // A foot that has just become overdue while the other one has stood for long.
-  ContactPlannerInput longStand = standing();
+  ContactPlannerInput longStand = lipStandingTestInput();
   longStand.phaseElapsedTime = {0.3, 2.0};
   longStand.lastSwungFoot = -1;
   inputs.emplace_back("long_stand", longStand);
   // Early in a left swing, the right foot not yet overdue: its lift-off after
   // the landing waits out a hold.
-  ContactPlannerInput earlySwing = standing();
+  ContactPlannerInput earlySwing = lipStandingTestInput();
   earlySwing.contacts = {false, true};
   earlySwing.phaseElapsedTime = {0.1, 0.3};
   earlySwing.lastSwungFoot = 0;
   inputs.emplace_back("early_swing", earlySwing);
   // Both feet down, the right foot swung last.
-  ContactPlannerInput rightSwungLast = standing();
+  ContactPlannerInput rightSwungLast = lipStandingTestInput();
   rightSwungLast.phaseElapsedTime = {0.3, 0.1};
   rightSwungLast.lastSwungFoot = 1;
   inputs.emplace_back("right_swung_last", rightSwungLast);

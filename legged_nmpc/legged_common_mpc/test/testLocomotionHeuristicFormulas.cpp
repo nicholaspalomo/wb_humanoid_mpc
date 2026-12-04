@@ -2104,4 +2104,18 @@ TEST(LocomotionHeuristicFormulas,
   EXPECT_FALSE(both.validate().ok());
 }
 
+TEST(LocomotionHeuristicFormulas,
+     rotateAboutVerticalTurnsHeadingComponentsIntoTheWorldAndBack) {
+  const vector2_t planarVector(1.0, 2.0);
+  const vector2_t quarterTurn =
+      rotateAboutVertical(planarVector, std::numbers::pi / 2.0);
+  EXPECT_NEAR(quarterTurn.x(), -2.0, kTol);
+  EXPECT_NEAR(quarterTurn.y(), 1.0, kTol);
+  const scalar_t yaw = 0.7;
+  const vector2_t roundTrip =
+      rotateAboutVertical(rotateAboutVertical(planarVector, yaw), -yaw);
+  EXPECT_NEAR(roundTrip.x(), planarVector.x(), kTol);
+  EXPECT_NEAR(roundTrip.y(), planarVector.y(), kTol);
+}
+
 }  // namespace ocs2::legged

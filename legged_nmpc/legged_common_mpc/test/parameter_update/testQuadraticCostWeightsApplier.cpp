@@ -70,14 +70,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/parameter_update/HotUpdateTarget.h"
 #include "legged_common_mpc/parameter_update/QuadraticCostWeightsApplier.h"
 #include "legged_common_mpc/parameter_update/ReferenceManagerApplier.h"
-#include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_common_mpc/reference_manager/ArmSwing.h"
 #include "legged_common_mpc/reference_manager/SwitchedModelReferenceManager.h"
 #include "legged_common_mpc/swing_foot_planner/SwingTrajectoryPlanner.h"
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_mpc_config/yaw_pitch_roll.nproto.h"
 #include "legged_nmpc/legged_common_mpc/test/support/LayoutRobotModel.h"
-#include "robot_core/ResourcePaths.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ShippedAtlas.h"
 
 /**
  * QuadraticCostWeightsApplier on the quadratic costs the start-up factory
@@ -101,14 +100,6 @@ using ::testing::_;
 using ::testing::AllOf;
 using ::testing::AnyOf;
 using ::testing::HasSubstr;
-
-constexpr char kTaskFile[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/task.textproto";
-constexpr char kReferenceFile[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/command/"
-    "reference.textproto";
-constexpr char kUrdfFile[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
 
 /** The value of `converted`; a refusal fails the test. */
 template <typename T>
@@ -140,26 +131,16 @@ mpc_config::TaskFile reloadedTask(const mpc_config::TaskFile& task) {
 class QuadraticCostWeightsApplierTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    const absl::StatusOr<std::string> taskFile =
-        robot::resolveResourcePath(kTaskFile);
-    const absl::StatusOr<std::string> referenceFile =
-        robot::resolveResourcePath(kReferenceFile);
-    const absl::StatusOr<std::string> urdfFile =
-        robot::resolveResourcePath(kUrdfFile);
-    ASSERT_TRUE(taskFile.ok() && referenceFile.ok() && urdfFile.ok())
-        << "the shipped DRC Atlas files are not in the runfiles";
-    task_ = converted(loadTaskFile(*taskFile));
+    const absl::StatusOr<ShippedAtlasFiles> files = resolveShippedAtlasFiles();
+    ASSERT_TRUE(files.ok()) << files.status();
+    task_ = converted(loadTaskFile(files->taskFile));
     ASSERT_TRUE(task_.terminal_cost_scaling.has_value())
         << "the shipped Atlas has no terminal_cost_scaling";
-    absl::StatusOr<ModelSettings> settings = ModelSettings::Create(
-        task_, *urdfFile, "testQuadraticCostWeightsApplier", /*verbose=*/false);
-    ASSERT_TRUE(settings.ok()) << settings.status();
-    settings_ = std::make_unique<ModelSettings>(*std::move(settings));
-    absl::StatusOr<PinocchioInterface> pinocchioInterface =
-        loadCustomPinocchioInterface(task_, *urdfFile, *settings_);
-    ASSERT_TRUE(pinocchioInterface.ok()) << pinocchioInterface.status();
-    pinocchioInterface_ =
-        std::make_unique<PinocchioInterface>(*std::move(pinocchioInterface));
+    absl::StatusOr<ShippedAtlasModel> atlas = loadShippedAtlasModel(
+        task_, files->urdfFile, /*mpcName=*/"testQuadraticCostWeightsApplier");
+    ASSERT_TRUE(atlas.ok()) << atlas.status();
+    settings_ = std::move(atlas->settings);
+    pinocchioInterface_ = std::move(atlas->pinocchioInterface);
     model_ = std::make_unique<test::LayoutRobotModel<scalar_t>>(
         *settings_, StateInputLayout::Mpc::kCentroidal);
     modelAd_ = std::make_unique<test::LayoutRobotModel<ad_scalar_t>>(
@@ -171,7 +152,7 @@ class QuadraticCostWeightsApplierTest : public ::testing::Test {
               tuningDimension(stateInputLayout(
                   *settings_, StateInputLayout::Mpc::kCentroidal)));
     referenceManager_ = std::make_unique<SwitchedModelReferenceManager>(
-        converted(GaitSchedule::Create(*referenceFile, *settings_)),
+        converted(GaitSchedule::Create(files->referenceFile, *settings_)),
         std::make_unique<SwingTrajectoryPlanner>(
             SwingTrajectoryPlanner::Config(), /*numFeet=*/2),
         *pinocchioInterface_, *model_);

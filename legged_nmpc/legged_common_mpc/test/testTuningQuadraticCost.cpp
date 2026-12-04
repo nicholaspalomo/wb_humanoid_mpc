@@ -59,14 +59,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/common/StateManifoldFactory.h"
 #include "legged_common_mpc/common/Types.h"
-#include "legged_common_mpc/config/weights/StateInputLayout.h"
 #include "legged_common_mpc/cost/TuningGaussNewton.h"
 #include "legged_common_mpc/cost/TuningQuadraticStateCost.h"
 #include "legged_common_mpc/cost/TuningQuadraticStateInputCost.h"
 #include "legged_common_mpc/orientation/EulerBoundary.h"
 #include "legged_common_mpc/orientation/TuningLayoutDeviation.h"
 #include "legged_nmpc/legged_common_mpc/test/support/QuaternionLayoutRobotModel.h"
-#include "robot_core/ResourcePaths.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RandomWeights.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ShippedLayoutRobots.h"
 
 /**
  * The Tuning* quadratic costs and their block-wise Gauss-Newton assembly
@@ -92,65 +92,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace ocs2::legged {
 namespace {
 
-/** A shipped robot configuration, from the repository root. */
-struct ShippedRobot {
-  const char* absl_nonnull name;
-  const char* absl_nonnull taskFile;
-  const char* absl_nonnull urdfFile;
-  StateInputLayout::Mpc mpc;
-};
-
-constexpr std::array<ShippedRobot, 2> kRobots = {{
-    {.name = "drc_atlas_centroidal_mpc",
-     .taskFile = "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/"
-                 "task.textproto",
-     .urdfFile = "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf",
-     .mpc = StateInputLayout::Mpc::kCentroidal},
-    {.name = "g1_wb_mpc",
-     .taskFile = "robot_models/unitree_g1/g1_wb_mpc/config/mpc/task.textproto",
-     .urdfFile = "robot_models/unitree_g1/g1_description/urdf/g1_29dof.urdf",
-     .mpc = StateInputLayout::Mpc::kWholeBody},
-}};
-
 constexpr scalar_t kFiniteDifferenceStep = 1.0e-6;
-
-/** The model settings of `robot`'s shipped files; a refusal fails the test. */
-std::unique_ptr<ModelSettings> settingsOf(const ShippedRobot& robot) {
-  const absl::StatusOr<std::string> taskFile =
-      robot::resolveResourcePath(robot.taskFile);
-  const absl::StatusOr<std::string> urdfFile =
-      robot::resolveResourcePath(robot.urdfFile);
-  EXPECT_TRUE(taskFile.ok()) << taskFile.status();
-  EXPECT_TRUE(urdfFile.ok()) << urdfFile.status();
-  if (!taskFile.ok() || !urdfFile.ok()) return nullptr;
-  absl::StatusOr<ModelSettings> settings =
-      ModelSettings::Create(*taskFile, *urdfFile, "testTuningQuadraticCost");
-  EXPECT_TRUE(settings.ok()) << settings.status();
-  return settings.ok() ? std::make_unique<ModelSettings>(*std::move(settings))
-                       : nullptr;
-}
 
 using test::QuaternionLayoutRobotModel;
 using test::stateStartOf;
-
-/** A vector of `size` entries uniform in [-1, 1]. */
-vector_t randomVector(Eigen::Index size, std::mt19937& generator) {
-  std::uniform_real_distribution<scalar_t> distribution(-1.0, 1.0);
-  vector_t vector(size);
-  for (Eigen::Index i = 0; i < size; ++i) vector(i) = distribution(generator);
-  return vector;
-}
-
-/** A dense symmetric positive definite `size` x `size` matrix: A A' + I. */
-matrix_t randomWeights(Eigen::Index size, std::mt19937& generator) {
-  matrix_t a(size, size);
-  for (Eigen::Index col = 0; col < size; ++col) {
-    a.col(col) = randomVector(size, generator);
-  }
-  matrix_t weights = a * a.transpose() + matrix_t::Identity(size, size);
-  // Symmetric bit for bit, as the converted task-file weights are.
-  return 0.5 * (weights + weights.transpose());
-}
 
 /** ZYX Euler angles (yaw, pitch, roll): a yaw in [-4, 4], partly outside (-pi,
  * pi] as knot yaws are, and a tilt <= 0.3. */
@@ -341,7 +286,8 @@ class FixedReferenceOcs2StateCost final : public QuadraticStateCost {
 class TuningQuadraticCostTest : public ::testing::TestWithParam<ShippedRobot> {
  protected:
   void SetUp() override {
-    settings_ = settingsOf(GetParam());
+    settings_ =
+        shippedModelSettings(GetParam(), /*mpcName=*/"testTuningQuadraticCost");
     ASSERT_NE(settings_, nullptr);
     model_ = std::make_unique<QuaternionLayoutRobotModel>(*settings_,
                                                           GetParam().mpc);
@@ -868,7 +814,7 @@ TEST_P(TuningQuadraticCostTest,
 INSTANTIATE_TEST_SUITE_P(
     ShippedRobots,
     TuningQuadraticCostTest,
-    ::testing::ValuesIn(kRobots),
+    ::testing::ValuesIn(kShippedLayoutRobots),
     [](const ::testing::TestParamInfo<ShippedRobot>& info) {
       return std::string(info.param.name);
     });

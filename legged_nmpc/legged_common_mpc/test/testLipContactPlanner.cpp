@@ -67,6 +67,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/search/CadenceStretchStage.h"
 #include "legged_common_mpc/contact_planning/search/SearchStage.h"
 #include "legged_common_mpc/gait/BipedModes.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ContactPlanningTestInputs.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 
 namespace ocs2::legged {
@@ -78,25 +79,6 @@ constexpr size_t kNumFeet = static_cast<size_t>(kBipedFootCount);
 
 constexpr scalar_t kSoftTol =
     2.0e-2;  // the geometric constraints are soft; allow a small violation
-
-ContactPlanningConfig makeConfig() {
-  ContactPlanningConfig config;
-  config.planner.dt = 0.1;
-  config.planner.numNodes = 12;
-  config.planner.commitTime = 0.0;
-  config.shared.nomPosComRtFeetmeanEwrtWorldZ = 0.85;
-  config.shared.gaitLimits.minSwingDuration = 0.3;
-  config.shared.gaitLimits.maxSwingDuration = 0.5;
-  config.shared.gaitLimits.minContactDuration = 0.15;
-  config.shared.gaitLimits.maxContactDuration = 0.0;
-  config.shared.gaitLimits.minDoubleSupportDuration = 0.1;
-  config.planner.maxBranchAndBoundNodes = 3000;
-  config.planner.maxSolveTime = 10.0;
-  config.eventShiftLocalSearch.maxTime = 2.0;
-  config.planner.verbose = false;
-  EXPECT_EQ(config.validateStatus(), absl::OkStatus());
-  return config;
-}
 
 ContactPlannerInput makeStandingInput() {
   ContactPlannerInput input;
@@ -224,7 +206,7 @@ void printPlan(const ContactPlan& plan) {
 // nothing is thrown.
 TEST(LipContactPlannerTest,
      CreateReturnsAnInvalidConfigurationAsAStatusThatNamesTheKey) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.terminalDcm.weight = -1.0;
   absl::StatusOr<std::unique_ptr<LipContactPlanner>> planner =
       absl::InternalError("not built");
@@ -266,8 +248,9 @@ TEST(LipContactPlannerTest,
 }
 
 TEST(LipContactPlannerTest, StandingProducesNoSteps) {
-  LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
-                              LipContactPlanner::Create(makeConfig()));
+  LEGGED_ASSERT_OK_AND_ASSIGN(
+      const std::unique_ptr<LipContactPlanner> planner,
+      LipContactPlanner::Create(lipPlannerSolveTestConfig()));
   const ContactPlannerInput input = makeStandingInput();
   const ContactPlan plan = planner->plan(input);
   printPlan(plan);
@@ -302,7 +285,7 @@ TEST(LipContactPlannerTest, StandingProducesNoSteps) {
  */
 TEST(LipContactPlannerTest,
      APlanCarriesItsPendulumAndARefusedReloadKeepsTheRunningConfiguration) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.nomPosComRtFeetmeanEwrtWorldZ = 1.05;
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(config));
@@ -335,7 +318,7 @@ TEST(LipContactPlannerTest,
 }
 
 TEST(LipContactPlannerTest, WalkingCommandProducesAlternatingSteps) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.planner.verbose = true;
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(config));
@@ -410,7 +393,7 @@ TEST(LipContactPlannerTest, WalkingCommandProducesAlternatingSteps) {
 }
 
 TEST(LipContactPlannerTest, ForwardPushTriggersRecoveryStep) {
-  const ContactPlanningConfig config = makeConfig();
+  const ContactPlanningConfig config = lipPlannerSolveTestConfig();
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(config));
   ContactPlannerInput input = makeStandingInput();
@@ -439,8 +422,9 @@ TEST(LipContactPlannerTest, ForwardPushTriggersRecoveryStep) {
 }
 
 TEST(LipContactPlannerTest, CommittedContactsAreRespected) {
-  LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
-                              LipContactPlanner::Create(makeConfig()));
+  LEGGED_ASSERT_OK_AND_ASSIGN(
+      const std::unique_ptr<LipContactPlanner> planner,
+      LipContactPlanner::Create(lipPlannerSolveTestConfig()));
   ContactPlannerInput input = makeStandingInput();
   input.cmdLinvelBaseRtWorldEwrtWorldXy = vector2_t(0.3, 0.0);
   input.contacts = {true, false};  // right foot already swinging for 0.1 s
@@ -468,7 +452,7 @@ TEST(LipContactPlannerTest, CommittedContactsAreRespected) {
 }
 
 TEST(LipContactPlannerTest, PropagationEnforcesDurations) {
-  const ContactPlanningConfig config = makeConfig();
+  const ContactPlanningConfig config = lipPlannerSolveTestConfig();
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(config));
   ContactPlannerInput input = makeStandingInput();
@@ -516,7 +500,7 @@ TEST(LipContactPlannerTest, PropagationEnforcesDurations) {
 }
 
 TEST(LipContactPlannerTest, MinimumDoubleSupportAndConsistencyCost) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.gaitLimits.minDoubleSupportDuration = 0.2;  // 2 nodes
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(config));
@@ -571,7 +555,7 @@ TEST(LipContactPlannerTest, MinimumDoubleSupportForbidsASimultaneousSwitch) {
   // the weight transfer minDoubleSupportDuration is meant to forbid. The
   // propagation has to reject it just as it rejects a lift-off one node after
   // the landing.
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.gaitLimits.minDoubleSupportDuration = 0.2;  // 2 nodes
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(config));
@@ -619,7 +603,7 @@ TEST(LipContactPlannerTest,
   // nodes (nearest), so ending it after one more node (0.26 s in total) passed
   // the 0.3 s minimum; a swing 0.44 s old counted as 4 nodes and could go on
   // one more node (0.54 s) against the 0.5 s maximum.
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.gaitLimits.minDoubleSupportDuration = 0.0;
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(config));
@@ -653,7 +637,7 @@ TEST(LipContactPlannerTest,
   // Limits less than a node apart cannot both be honored on the grid for a
   // mid-node elapsed time; the nearest node decides instead of the horizon
   // becoming infeasible.
-  ContactPlanningConfig tight = makeConfig();
+  ContactPlanningConfig tight = lipPlannerSolveTestConfig();
   tight.shared.gaitLimits.minSwingDuration = 0.3;
   tight.shared.gaitLimits.maxSwingDuration = 0.3;
   tight.shared.gaitLimits.minDoubleSupportDuration = 0.0;
@@ -674,7 +658,7 @@ TEST(LipContactPlannerTest,
   // would be 0.1 s old at 1.0 s when it is really 0.03 s old, and the left foot
   // could lift at 1.0 s with a double support of 0.03 s against the 0.1 s
   // minimum.
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.formulation.setLogicRule(
       term::kAlternatingFeet,
       /*on=*/false);  // so that the right foot's minimum contact duration is
@@ -754,7 +738,7 @@ TEST(LipContactPlannerTest, PlanCarriesThePlanningFrameYaw) {
   // the plan has to remember the heading the geometry was planned in. Without
   // the heading model each node's frame is turned by the commanded yaw rate
   // (ContactPlanningContext::computeAxes()), so the plan stores that rate too.
-  const ContactPlanningConfig config = makeConfig();
+  const ContactPlanningConfig config = lipPlannerSolveTestConfig();
   ASSERT_FALSE(config.usesHeadingModel());
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(config));
@@ -782,7 +766,7 @@ TEST(LipContactPlannerTest,
   // lift at the same node contradicts the no-flight rule and made every
   // assignment infeasible: the planner returned no plan at all on a standing
   // start.
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.gaitLimits.maxContactDuration = 0.6;        // 6 nodes
   config.shared.gaitLimits.minDoubleSupportDuration = 0.1;  // 1 node
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
@@ -912,7 +896,7 @@ bool agreesWith(const MiqpAssignment& partial, const MiqpAssignment& complete) {
  */
 TEST(LipContactPlannerTest,
      AnOverdueFootIsNotForcedUpWhileTheOtherFootMayStepFirst) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.gaitLimits.maxContactDuration = 0.6;
   config.formulation.setLogicRule(term::kAlternatingFeet, /*on=*/false);
   EXPECT_EQ(config.validateStatus(), absl::OkStatus());
@@ -980,7 +964,7 @@ TEST(LipContactPlannerTest,
  */
 TEST(LipContactPlannerTest,
      AnOverdueFootIsNotForcedUpInsideAMultiNodeDoubleSupportHold) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.planner.numNodes = 9;
   config.shared.gaitLimits.minSwingDuration = 0.3;
   config.shared.gaitLimits.maxSwingDuration = 0.3;
@@ -1227,7 +1211,7 @@ void expectExecutedStepsAlternateWithFullStances(const ModeSchedule& applied,
 }
 
 ContactPlanningConfig recedingHorizonConfig() {
-  ContactPlanningConfig c = makeConfig();
+  ContactPlanningConfig c = lipPlannerSolveTestConfig();
   c.planner.commitTime = 0.3;
   c.shared.gaitLimits.minSwingDuration = 0.3;
   c.shared.gaitLimits.maxSwingDuration = 0.6;
@@ -1275,7 +1259,7 @@ TEST(
 
 namespace {
 ContactPlanningConfig headingConfig() {
-  ContactPlanningConfig c = makeConfig();
+  ContactPlanningConfig c = lipPlannerSolveTestConfig();
   c.setHeadingModel(true);
   // Model parameters, as deriveContactPlanningModelParameters() would set them
   // for a ~100 kg biped.
@@ -1303,8 +1287,9 @@ ContactPlannerInput turnInPlaceInput(scalar_t cmdRateYawBaseRtWorld) {
 
 TEST(LipContactPlannerHeading,
      LayoutAppendsTheHeadingBlockAndLipModeIsUnchanged) {
-  LEGGED_ASSERT_OK_AND_ASSIGN(const LipContactPlanner::Layout lip,
-                              LipContactPlanner::makeLayout(makeConfig()));
+  LEGGED_ASSERT_OK_AND_ASSIGN(
+      const LipContactPlanner::Layout lip,
+      LipContactPlanner::makeLayout(lipPlannerSolveTestConfig()));
   EXPECT_FALSE(lip.hasHeading);
   EXPECT_EQ(lip.nx, LipContactPlanner::kStateDim);
   EXPECT_EQ(lip.nu, LipContactPlanner::kInputDim);
@@ -1327,7 +1312,7 @@ TEST(LipContactPlannerHeading,
   // the model and the derived parameters.
   LEGGED_ASSERT_OK_AND_ASSIGN(
       const std::unique_ptr<LipContactPlanner> lipPlanner,
-      LipContactPlanner::Create(makeConfig()));
+      LipContactPlanner::Create(lipPlannerSolveTestConfig()));
   const ContactPlan lipPlan = lipPlanner->plan(makeStandingInput());
   ASSERT_TRUE(lipPlan.valid);
   EXPECT_FALSE(lipPlan.hasHeading());
@@ -1360,7 +1345,7 @@ TEST(LipContactPlannerHeading,
   EXPECT_NE(shortNominal.status().message().find("cover every node"),
             std::string::npos)
       << shortNominal.status();
-  ContactPlanningConfig noParameters = makeConfig();
+  ContactPlanningConfig noParameters = lipPlannerSolveTestConfig();
   noParameters.setHeadingModel(true);
   EXPECT_FALSE(noParameters.hasModelParameters());
   LEGGED_ASSERT_OK_AND_ASSIGN(
@@ -1675,7 +1660,7 @@ TEST(LipContactPlannerHeading,
 }
 
 TEST(LipContactPlannerTest, RecedingHorizonWarmStartKeepsPlanConsistent) {
-  const ContactPlanningConfig config = makeConfig();
+  const ContactPlanningConfig config = lipPlannerSolveTestConfig();
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(config));
   ContactPlannerInput input = makeStandingInput();
@@ -1815,7 +1800,7 @@ scalar_t orbitalEnergy(scalar_t x, scalar_t v, scalar_t z, scalar_t omega) {
 }  // namespace
 
 TEST(LipContactPlannerModel, LipTransitionIsTheExactZeroOrderHoldSolution) {
-  const ContactPlanningConfig c = makeConfig();
+  const ContactPlanningConfig c = lipPlannerSolveTestConfig();
   const scalar_t omega = c.omega();
   EXPECT_NEAR(
       omega, std::sqrt(c.shared.gravity / c.getNomPosComRtFeetmeanEwrtWorldZ()),
@@ -1868,7 +1853,7 @@ TEST(LipContactPlannerModel, LipTransitionIsTheExactZeroOrderHoldSolution) {
 
 TEST(LipContactPlannerModel,
      DecodedPlanObeysTheLipDynamicsDcmPropagationAndEnergyInvariant) {
-  const ContactPlanningConfig c = makeConfig();
+  const ContactPlanningConfig c = lipPlannerSolveTestConfig();
   const scalar_t omega = c.omega();
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(c));
@@ -2283,7 +2268,7 @@ TEST(LipContactPlannerModel,
  * are soft; here their violation is read directly.
  */
 TEST(LipContactPlannerModel, ZmpRowsSelectTheSupportOfTheContactState) {
-  ContactPlanningConfig c = makeConfig();
+  ContactPlanningConfig c = lipPlannerSolveTestConfig();
   c.zmpSupportRegion.maxNormPosZmpRtFootEwrtFootX = 0.08;
   c.zmpSupportRegion.maxNormPosZmpRtFootEwrtFootY = 0.05;
   EXPECT_EQ(c.validateStatus(), absl::OkStatus());
@@ -2414,7 +2399,8 @@ TEST(LipContactPlannerModel, ZmpRowsSelectTheSupportOfTheContactState) {
 TEST(LipContactPlannerModel, TerminalNodeCarriesTheKinematicRows) {
   using P = LipContactPlanner;
   for (const bool heading : {false, true}) {
-    const ContactPlanningConfig c = heading ? headingConfig() : makeConfig();
+    const ContactPlanningConfig c =
+        heading ? headingConfig() : lipPlannerSolveTestConfig();
     LEGGED_ASSERT_OK_AND_ASSIGN(
         const std::unique_ptr<LipContactPlanner> planner,
         LipContactPlanner::Create(c));
@@ -2488,7 +2474,7 @@ TEST(LipContactPlannerModel, TerminalNodeCarriesTheKinematicRows) {
 
   // On a real plan the terminal footholds obey the bounds (soft rows, with
   // margin), whichever foot is in the air at the end.
-  ContactPlanningConfig c = makeConfig();
+  ContactPlanningConfig c = lipPlannerSolveTestConfig();
   c.reachability.maxNormPosFootRtComEwrtHeadingX = 0.35;
   c.footSeparation.maxNormPosLfootRtRfootEwrtHeadingX = 0.6;
   EXPECT_EQ(c.validateStatus(), absl::OkStatus());
@@ -2519,7 +2505,7 @@ TEST(LipContactPlannerModel, TerminalNodeCarriesTheKinematicRows) {
  * exact in floating point and the epsilons must absorb that.
  */
 TEST(LipContactPlannerModel, NodeConversionsRoundConservativelyOnTheLiveGrid) {
-  ContactPlanningConfig c = makeConfig();
+  ContactPlanningConfig c = lipPlannerSolveTestConfig();
   c.planner.dt = 0.1;
   c.shared.gaitLimits.minSwingDuration = 0.4;
   c.shared.gaitLimits.maxSwingDuration = 0.7;
@@ -2587,7 +2573,7 @@ TEST(LipContactPlannerTest,
 }
 
 TEST(LipContactPlannerTest, APlanWithoutAnIncumbentIsNotReportedOptimal) {
-  const ContactPlanningConfig c = makeConfig();
+  const ContactPlanningConfig c = lipPlannerSolveTestConfig();
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(c));
   ContactPlannerInput in = makeStandingInput();
@@ -2610,7 +2596,7 @@ TEST(LipContactPlannerTest, APlanWithoutAnIncumbentIsNotReportedOptimal) {
  */
 TEST(LipContactPlannerTest,
      ARepeatedLiftOffInTheCommittedPrefixDoesNotMakeThePlanInfeasible) {
-  const ContactPlanningConfig c = makeConfig();
+  const ContactPlanningConfig c = lipPlannerSolveTestConfig();
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<LipContactPlanner> planner,
                               LipContactPlanner::Create(c));
   ContactPlannerInput in = makeStandingInput();
@@ -2653,7 +2639,7 @@ TEST(LipContactPlannerTest,
      DoubleSupportPenaltyRemovesTheTransitionDoubleSupport) {
   const absl::AnyInvocable<ContactPlan(scalar_t) const> planAt =
       [](scalar_t doubleSupportCost) {
-        ContactPlanningConfig config = makeConfig();
+        ContactPlanningConfig config = lipPlannerSolveTestConfig();
         config.shared.gaitLimits.minContactDuration = 0.1;
         config.shared.gaitLimits.minDoubleSupportDuration =
             0.0;  // the exchange is admissible
@@ -2721,7 +2707,7 @@ TEST(LipContactPlannerTest,
  * raising that default fails this test.
  */
 TEST(LipContactPlannerTest, DoubleSupportPenaltyLeavesStandingAlone) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.gaitLimits.minContactDuration = 0.1;
   config.shared.gaitLimits.minDoubleSupportDuration = 0.0;
   config.contactSwitch.cost = 0.3;
@@ -2793,7 +2779,7 @@ ContactPlannerInput committedStoppingInput(
 }
 
 ContactPlanningConfig cadenceStretchConfig() {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.formulation.search = {term::kCadenceStretch};
   config.cadenceStretch.samples = 4;
   config.cadenceStretch.maxStretch = 1.25;
@@ -2858,7 +2844,7 @@ ContactPlannerInput committedTurningStopInput(
  */
 TEST(LipContactPlannerTest,
      TheCadenceStretchBoundCountsTheElapsedPartOfThePhaseInFlight) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.gaitLimits.maxSwingDuration = 0.6;  // six nodes at dt 0.1
   EXPECT_EQ(config.validateStatus(), absl::OkStatus());
   const int numNodes = config.planner.numNodes;
@@ -2985,7 +2971,7 @@ scalar_t firstTouchDownAfter(const ModeSchedule& schedule,
  */
 TEST(LipContactPlannerTest,
      TheCadenceStretchKeepsTheLastCommittedNodeLiveAtTheCommitBoundary) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.gaitLimits.maxSwingDuration = 0.6;
   EXPECT_EQ(config.validateStatus(), absl::OkStatus());
   const SwingInFlight scenario = committedSwingInFlight(config);
@@ -3091,7 +3077,7 @@ TEST(LipContactPlannerTest,
 TEST(
     LipContactPlannerTest,
     TheLocalSearchOnAStretchedGridKeepsEverySwingWithinTheGaitLimitsInSeconds) {
-  ContactPlanningConfig config = makeConfig();
+  ContactPlanningConfig config = lipPlannerSolveTestConfig();
   config.shared.gaitLimits.minSwingDuration = 0.4;
   config.shared.gaitLimits.maxSwingDuration = 0.5;
   config.formulation.search = {term::kEventShiftLocalSearch};
@@ -3468,11 +3454,12 @@ TEST(LipContactPlannerSearchStages,
 // configuration.
 TEST(LipContactPlanner, RefusesAContactSetThatIsNotTwoFeet) {
   constexpr size_t kFourContacts = 4;
-  ContactPlanningConfig fourContacts = makeConfig();
+  ContactPlanningConfig fourContacts = lipPlannerSolveTestConfig();
   fourContacts.shared.numContacts = kFourContacts;
   const absl::Status created = LipContactPlanner::Create(fourContacts).status();
-  LEGGED_ASSERT_OK_AND_ASSIGN(std::unique_ptr<LipContactPlanner> planner,
-                              LipContactPlanner::Create(makeConfig()));
+  LEGGED_ASSERT_OK_AND_ASSIGN(
+      std::unique_ptr<LipContactPlanner> planner,
+      LipContactPlanner::Create(lipPlannerSolveTestConfig()));
   const absl::Status reconfigured = planner->setConfig(fourContacts);
   const std::array<absl::Status, 2> statuses = {created, reconfigured};
   for (const absl::Status& status : statuses) {

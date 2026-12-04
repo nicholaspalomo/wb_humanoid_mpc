@@ -42,7 +42,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "Eigen/Core"
 #include "Eigen/Geometry"
-#include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
@@ -58,7 +57,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/orientation/EulerBoundary.h"
 #include "legged_common_mpc/orientation/TuningLayoutDeviation.h"
 #include "legged_nmpc/legged_common_mpc/test/support/QuaternionLayoutRobotModel.h"
-#include "robot_core/ResourcePaths.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RandomWeights.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ShippedLayoutRobots.h"
 
 /**
  * TuningLayoutDeviation
@@ -96,54 +96,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace ocs2::legged {
 namespace {
 
-/** A shipped robot configuration, from the repository root. */
-struct ShippedRobot {
-  const char* absl_nonnull name;
-  const char* absl_nonnull taskFile;
-  const char* absl_nonnull urdfFile;
-  StateInputLayout::Mpc mpc;
-};
-
-constexpr std::array<ShippedRobot, 2> kRobots = {{
-    {.name = "drc_atlas_centroidal_mpc",
-     .taskFile = "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/"
-                 "task.textproto",
-     .urdfFile = "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf",
-     .mpc = StateInputLayout::Mpc::kCentroidal},
-    {.name = "g1_wb_mpc",
-     .taskFile = "robot_models/unitree_g1/g1_wb_mpc/config/mpc/task.textproto",
-     .urdfFile = "robot_models/unitree_g1/g1_description/urdf/g1_29dof.urdf",
-     .mpc = StateInputLayout::Mpc::kWholeBody},
-}};
-
 constexpr scalar_t kFiniteDifferenceStep = 1.0e-6;
-
-/** The model settings of `robot`'s shipped files; a refusal fails the test. */
-std::unique_ptr<ModelSettings> settingsOf(const ShippedRobot& robot) {
-  const absl::StatusOr<std::string> taskFile =
-      robot::resolveResourcePath(robot.taskFile);
-  const absl::StatusOr<std::string> urdfFile =
-      robot::resolveResourcePath(robot.urdfFile);
-  EXPECT_TRUE(taskFile.ok()) << taskFile.status();
-  EXPECT_TRUE(urdfFile.ok()) << urdfFile.status();
-  if (!taskFile.ok() || !urdfFile.ok()) return nullptr;
-  absl::StatusOr<ModelSettings> settings =
-      ModelSettings::Create(*taskFile, *urdfFile, "testTuningLayoutDeviation");
-  EXPECT_TRUE(settings.ok()) << settings.status();
-  return settings.ok() ? std::make_unique<ModelSettings>(*std::move(settings))
-                       : nullptr;
-}
 
 using test::QuaternionLayoutRobotModel;
 using test::stateStartOf;
-
-/** A vector of `size` entries uniform in [-1, 1]. */
-vector_t randomVector(Eigen::Index size, std::mt19937& generator) {
-  std::uniform_real_distribution<scalar_t> distribution(-1.0, 1.0);
-  vector_t vector(size);
-  for (Eigen::Index i = 0; i < size; ++i) vector(i) = distribution(generator);
-  return vector;
-}
 
 /** A uniform draw from [low, high]. */
 scalar_t uniform(scalar_t low, scalar_t high, std::mt19937& generator) {
@@ -318,17 +274,6 @@ matrix_t levelTangentJacobian(const TuningLayout& layout) {
   return jacobian;
 }
 
-/** A dense symmetric positive definite `size` x `size` matrix: A A' + I,
- * symmetric bit for bit. */
-matrix_t randomWeights(Eigen::Index size, std::mt19937& generator) {
-  matrix_t a(size, size);
-  for (Eigen::Index col = 0; col < size; ++col) {
-    a.col(col) = randomVector(size, generator);
-  }
-  const matrix_t weights = a * a.transpose() + matrix_t::Identity(size, size);
-  return 0.5 * (weights + weights.transpose());
-}
-
 /** Where a dense block of a TuningDeviationApproximation sits. */
 struct DenseBlockPosition {
   size_t tuningRow = 0;
@@ -341,7 +286,8 @@ class TuningLayoutDeviationTest
     : public ::testing::TestWithParam<ShippedRobot> {
  protected:
   void SetUp() override {
-    settings_ = settingsOf(GetParam());
+    settings_ = shippedModelSettings(GetParam(),
+                                     /*mpcName=*/"testTuningLayoutDeviation");
     ASSERT_NE(settings_, nullptr);
     model_ = std::make_unique<QuaternionLayoutRobotModel>(*settings_,
                                                           GetParam().mpc);
@@ -1269,7 +1215,7 @@ TEST_P(TuningLayoutDeviationTest, ACopyEvaluatesAsTheOriginal) {
 INSTANTIATE_TEST_SUITE_P(
     ShippedRobots,
     TuningLayoutDeviationTest,
-    ::testing::ValuesIn(kRobots),
+    ::testing::ValuesIn(kShippedLayoutRobots),
     [](const ::testing::TestParamInfo<ShippedRobot>& info) {
       return std::string(info.param.name);
     });
@@ -1286,7 +1232,8 @@ std::unique_ptr<QuaternionLayoutRobotModel> modelOfSegments(
 
 TEST(TuningLayoutDeviationDeathTest,
      AnAngularVelocityBlockWithoutAnOrientationBlockStopsTheProgram) {
-  const std::unique_ptr<ModelSettings> settings = settingsOf(kRobots[1]);
+  const std::unique_ptr<ModelSettings> settings = shippedModelSettings(
+      kShippedLayoutRobots[1], /*mpcName=*/"testTuningLayoutDeviation");
   ASSERT_NE(settings, nullptr);
   const std::unique_ptr<QuaternionLayoutRobotModel> model = modelOfSegments(
       *settings,
@@ -1298,7 +1245,8 @@ TEST(TuningLayoutDeviationDeathTest,
 }
 
 TEST(TuningLayoutDeviationDeathTest, ASecondOrientationBlockStopsTheProgram) {
-  const std::unique_ptr<ModelSettings> settings = settingsOf(kRobots[1]);
+  const std::unique_ptr<ModelSettings> settings = shippedModelSettings(
+      kShippedLayoutRobots[1], /*mpcName=*/"testTuningLayoutDeviation");
   ASSERT_NE(settings, nullptr);
   const std::unique_ptr<QuaternionLayoutRobotModel> model = modelOfSegments(
       *settings, {TuningSegment{.name = "eulerzyx_base_rt_world",

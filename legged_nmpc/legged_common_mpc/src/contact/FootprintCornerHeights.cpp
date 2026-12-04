@@ -31,7 +31,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "legged_common_mpc/contact/FootprintCornerHeights.h"
 
-#include <climits>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -52,10 +51,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "pinocchio/multibody/fwd.hpp"
 #include "pinocchio/spatial/fwd.hpp"
 
+#include "legged_common_mpc/common/Fnv1a64Hash.h"
 #include "legged_common_mpc/common/ModelSettings.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
-#include "nproto/Fnv1a64Constants.h"
 
 namespace ocs2::legged {
 
@@ -65,26 +64,16 @@ namespace {
  * nanoradian, well below any meaningful edit. */
 constexpr double kFingerprintResolution = 1.0e9;
 
-/** FNV-1a, 64 bit. Deterministic across processes and builds, which absl::Hash
- * deliberately is not. */
-class Fnv1a64 {
+/** The fingerprint's hash: integers and doubles as words, a string as its
+ * bytes followed by its length. Not thread-safe. */
+class FootprintHash {
  public:
-  void add(int64_t value) {
-    // An int64_t is hashed one byte at a time, the least significant first.
-    for (int byte = 0; byte < nproto::kFnvWordOctets; ++byte) {
-      hash_ ^= static_cast<uint64_t>(value >> (CHAR_BIT * byte)) &
-               nproto::kFnvOctetMask;
-      hash_ *= nproto::kFnvPrime;
-    }
-  }
+  void add(int64_t value) { hash_.addWord(static_cast<uint64_t>(value)); }
   void add(double value) {
     add(static_cast<int64_t>(std::llround(value * kFingerprintResolution)));
   }
   void add(absl::string_view text) {
-    for (const char character : text) {
-      hash_ ^= static_cast<uint64_t>(static_cast<unsigned char>(character));
-      hash_ *= nproto::kFnvPrime;
-    }
+    hash_.addBytes(text);
     add(static_cast<int64_t>(text.size()));
   }
   void add(const pinocchio::SE3& placement) {
@@ -95,10 +84,10 @@ class Fnv1a64 {
       }
     }
   }
-  uint64_t value() const { return hash_; }
+  uint64_t value() const { return hash_.value(); }
 
  private:
-  uint64_t hash_ = nproto::kFnvOffsetBasis;
+  Fnv1a64Hash hash_;
 };
 
 /**
@@ -113,7 +102,7 @@ uint64_t geometryFingerprint(const pinocchio::Model& model,
                              absl::Span<const size_t> frameIds,
                              size_t stateDim,
                              size_t configurationDim) {
-  Fnv1a64 hash;
+  FootprintHash hash;
   hash.add(static_cast<int64_t>(stateDim));
   hash.add(static_cast<int64_t>(configurationDim));
   for (const size_t frameId : frameIds) {

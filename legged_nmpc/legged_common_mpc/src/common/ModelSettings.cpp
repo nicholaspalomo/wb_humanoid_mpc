@@ -31,7 +31,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/ModelSettings.h"
 
 #include <bit>
-#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
@@ -46,11 +45,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Types.h"
 
 #include "legged_common_mpc/common/BipedFeet.h"
+#include "legged_common_mpc/common/Fnv1a64Hash.h"
 #include "legged_common_mpc/common/StateLayout.h"
 #include "legged_common_mpc/common/StatusMacros.h"
 #include "legged_common_mpc/config/ConfigFiles.h"
 #include "legged_mpc_config/task_file.nproto.h"
-#include "nproto/Fnv1a64Constants.h"
 
 namespace ocs2::legged {
 
@@ -126,27 +125,19 @@ namespace {
  */
 class LayoutHash {
  public:
-  void addWord(uint64_t word) {
-    for (int octet = 0; octet < nproto::kFnvWordOctets; ++octet) {
-      hash_ ^= (word >> (CHAR_BIT * octet)) & nproto::kFnvOctetMask;
-      hash_ *= nproto::kFnvPrime;
-    }
-  }
+  void addWord(uint64_t word) { hash_.addWord(word); }
   void addString(absl::string_view text) {
-    addWord(text.size());
-    for (const char character : text) {
-      hash_ ^= static_cast<uint64_t>(static_cast<unsigned char>(character));
-      hash_ *= nproto::kFnvPrime;
-    }
+    hash_.addWord(text.size());
+    hash_.addBytes(text);
   }
   void addStrings(absl::Span<const std::string> texts) {
-    addWord(texts.size());
+    hash_.addWord(texts.size());
     for (const std::string& text : texts) addString(text);
   }
-  uint64_t value() const { return hash_; }
+  uint64_t value() const { return hash_.value(); }
 
  private:
-  uint64_t hash_ = nproto::kFnvOffsetBasis;
+  Fnv1a64Hash hash_;
 };
 
 }  // namespace

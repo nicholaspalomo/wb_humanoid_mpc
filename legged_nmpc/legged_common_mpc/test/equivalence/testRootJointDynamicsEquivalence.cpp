@@ -34,12 +34,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cstddef>
 #include <memory>
 #include <random>
-#include <utility>
 #include <vector>
 
 #include "Eigen/Eigenvalues"
 #include "Eigen/LU"
-#include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
 #include "pinocchio/algorithm/aba.hpp"
@@ -131,34 +129,7 @@ scalar_t inverseDynamicsResidualBound(const matrix_t& massMatrix,
   return kDynamicsTolerance * inverseMapNorm * std::max(1.0, scale);
 }
 
-class RootJointDynamicsEquivalence
-    : public ::testing::TestWithParam<EquivalenceRobot> {
- protected:
-  void SetUp() override {
-    absl::StatusOr<std::unique_ptr<RootJointModelPair>> models =
-        RootJointModelPair::Create(GetParam());
-    ASSERT_TRUE(models.ok()) << models.status();
-    models_ = *std::move(models);
-  }
-
-  PinocchioMotion quaternionModelMotion(
-      const PinocchioMotion& eulerMotion) const {
-    absl::StatusOr<PinocchioMotion> motion =
-        quaternionModelMotionOf(eulerMotion, models_->pinocchioStateLayout());
-    EXPECT_TRUE(motion.ok()) << motion.status();
-    return motion.ok() ? *std::move(motion) : PinocchioMotion{};
-  }
-
-  ChartVelocityMaps generalizedVelocityMaps(
-      const PinocchioMotion& eulerMotion) const {
-    absl::StatusOr<ChartVelocityMaps> maps = chartGeneralizedVelocityMapsAt(
-        eulerMotion, models_->pinocchioStateLayout());
-    EXPECT_TRUE(maps.ok()) << maps.status();
-    return maps.ok() ? *std::move(maps) : ChartVelocityMaps{};
-  }
-
-  std::unique_ptr<RootJointModelPair> models_;
-};
+using RootJointDynamicsEquivalence = RootJointEquivalenceTest;
 
 /** M(q), both triangles. */
 matrix_t massMatrixAt(const pinocchio::Model& model,

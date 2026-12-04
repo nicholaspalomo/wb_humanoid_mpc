@@ -34,7 +34,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <limits>
 #include <memory>
 #include <random>
-#include <string>
 #include <utility>
 
 #include "absl/base/nullability.h"
@@ -53,12 +52,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/config/weights/StateInputLayout.h"
 #include "legged_common_mpc/cost/InputQuadraticCost.h"
 #include "legged_common_mpc/gait/GaitSchedule.h"
-#include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_common_mpc/reference_manager/SwitchedModelReferenceManager.h"
 #include "legged_common_mpc/swing_foot_planner/SwingTrajectoryPlanner.h"
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_nmpc/legged_common_mpc/test/support/LayoutRobotModel.h"
-#include "robot_core/ResourcePaths.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ShippedAtlas.h"
 
 /**
  * InputQuadraticCost, the input-only quadratic cost: it is OCS2's
@@ -70,14 +68,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 namespace ocs2::legged {
 namespace {
-
-constexpr char kTaskFile[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/task.textproto";
-constexpr char kReferenceFile[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/command/"
-    "reference.textproto";
-constexpr char kUrdfFile[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
 
 /** Whether `a` and `b` have the same size and the same bits. */
 bool bitwiseEqual(const matrix_t& a, const matrix_t& b) {
@@ -133,29 +123,19 @@ class ZeroStateWeightOcs2Cost final : public QuadraticStateInputCost {
 class InputQuadraticCostTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    const absl::StatusOr<std::string> taskFile =
-        robot::resolveResourcePath(kTaskFile);
-    const absl::StatusOr<std::string> referenceFile =
-        robot::resolveResourcePath(kReferenceFile);
-    const absl::StatusOr<std::string> urdfFile =
-        robot::resolveResourcePath(kUrdfFile);
-    ASSERT_TRUE(taskFile.ok() && referenceFile.ok() && urdfFile.ok())
-        << "the shipped DRC Atlas files are not in the runfiles";
-    absl::StatusOr<mpc_config::TaskFile> task = loadTaskFile(*taskFile);
+    const absl::StatusOr<ShippedAtlasFiles> files = resolveShippedAtlasFiles();
+    ASSERT_TRUE(files.ok()) << files.status();
+    absl::StatusOr<mpc_config::TaskFile> task = loadTaskFile(files->taskFile);
     ASSERT_TRUE(task.ok()) << task.status();
-    absl::StatusOr<ModelSettings> settings = ModelSettings::Create(
-        *task, *urdfFile, "testInputQuadraticCost", /*verbose=*/false);
-    ASSERT_TRUE(settings.ok()) << settings.status();
-    settings_ = std::make_unique<ModelSettings>(*std::move(settings));
-    absl::StatusOr<PinocchioInterface> pinocchioInterface =
-        loadCustomPinocchioInterface(*task, *urdfFile, *settings_);
-    ASSERT_TRUE(pinocchioInterface.ok()) << pinocchioInterface.status();
-    pinocchioInterface_ =
-        std::make_unique<PinocchioInterface>(*std::move(pinocchioInterface));
+    absl::StatusOr<ShippedAtlasModel> atlas = loadShippedAtlasModel(
+        *task, files->urdfFile, /*mpcName=*/"testInputQuadraticCost");
+    ASSERT_TRUE(atlas.ok()) << atlas.status();
+    settings_ = std::move(atlas->settings);
+    pinocchioInterface_ = std::move(atlas->pinocchioInterface);
     model_ = std::make_unique<test::LayoutRobotModel<scalar_t>>(
         *settings_, StateInputLayout::Mpc::kCentroidal);
     absl::StatusOr<std::shared_ptr<GaitSchedule>> gaitSchedule =
-        GaitSchedule::Create(*referenceFile, *settings_);
+        GaitSchedule::Create(files->referenceFile, *settings_);
     ASSERT_TRUE(gaitSchedule.ok()) << gaitSchedule.status();
     referenceManager_ = std::make_unique<SwitchedModelReferenceManager>(
         *gaitSchedule,

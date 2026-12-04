@@ -33,7 +33,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <deque>
 #include <initializer_list>
 #include <optional>
-#include <utility>
 #include <vector>
 
 #include "absl/functional/function_ref.h"
@@ -50,6 +49,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/ContactPlanningFormulation.h"
 #include "legged_common_mpc/contact_planning/ContactScheduleAdaptation.h"
 #include "legged_common_mpc/gait/BipedModes.h"
+#include "legged_nmpc/legged_common_mpc/test/support/BipedScheduleBuilders.h"
+#include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 
 /**
  * Unit tests of the adaptive execution of a contact schedule (phase resetting
@@ -64,39 +65,7 @@ namespace {
 // The biped's two feet, which every case here is written for.
 constexpr size_t kNumFeet = static_cast<size_t>(kBipedFootCount);
 
-/**
- * The value of `optional`, or a failed expectation and a value-initialized T. A
- * test reads an optional through it, or after an `if (!x.has_value()) FAIL()`,
- * because bugprone-unchecked-optional-access does not see googletest's ASSERTs.
- */
-template <typename T>
-T valueOrFailure(std::optional<T> optional) {
-  if (!optional.has_value()) {
-    ADD_FAILURE() << "the optional has no value";
-    return T();
-  }
-  return *std::move(optional);
-}
-
 constexpr scalar_t kTol = 1.0e-9;
-
-/** Mode number in which exactly the given feet are out of contact. */
-size_t modeWithSwinging(std::initializer_list<size_t> swingingFeet) {
-  BipedFeetArray<bool> flags = makeBipedFeetArray(true);
-  for (size_t foot : swingingFeet) flags[foot] = false;
-  return bipedModeOfFootContacts(flags);
-}
-
-const size_t kAllInContact = modeWithSwinging({});
-
-/** STANCE | foot swings [liftOff, touchDown] | STANCE | (other feet may follow)
- * ... ending in STANCE. */
-ModeSchedule singleSwingSchedule(size_t foot,
-                                 scalar_t liftOff,
-                                 scalar_t touchDown) {
-  return ModeSchedule({liftOff, touchDown},
-                      {kAllInContact, modeWithSwinging({foot}), kAllInContact});
-}
 
 /**
  * Two consecutive steps: `foot` swings [1.0, 1.4], double support until 1.5,
@@ -104,9 +73,10 @@ ModeSchedule singleSwingSchedule(size_t foot,
  * `other` == `foot` and the second swing is a repeated swing of the same foot.
  */
 ModeSchedule twoStepSchedule(size_t foot, size_t other) {
-  return ModeSchedule({1.0, 1.4, 1.5, 1.9},
-                      {kAllInContact, modeWithSwinging({foot}), kAllInContact,
-                       modeWithSwinging({other}), kAllInContact});
+  return ModeSchedule(
+      {1.0, 1.4, 1.5, 1.9},
+      {kBipedModeStance, modeWithSwinging({foot}), kBipedModeStance,
+       modeWithSwinging({other}), kBipedModeStance});
 }
 
 size_t otherFoot(size_t foot) {
@@ -278,11 +248,11 @@ TEST(ContactScheduleQueries, SwingPhaseLookup) {
 TEST(ContactScheduleQueries, SwingWithoutLiftOffOrTouchDownEvent) {
   for (size_t foot = 0; foot < kNumFeet; ++foot) {
     const ModeSchedule noLiftOff({1.4},
-                                 {modeWithSwinging({foot}), kAllInContact});
+                                 {modeWithSwinging({foot}), kBipedModeStance});
     EXPECT_FALSE(swingPhaseAtTime(noLiftOff, foot, /*time=*/1.0).has_value());
     EXPECT_TRUE(touchDownEventIndex(noLiftOff, foot, /*time=*/1.0).has_value());
-    const ModeSchedule noTouchDown({1.0},
-                                   {kAllInContact, modeWithSwinging({foot})});
+    const ModeSchedule noTouchDown(
+        {1.0}, {kBipedModeStance, modeWithSwinging({foot})});
     EXPECT_FALSE(swingPhaseAtTime(noTouchDown, foot, /*time=*/1.2).has_value());
     EXPECT_FALSE(
         touchDownEventIndex(noTouchDown, foot, /*time=*/1.2).has_value());
@@ -296,8 +266,8 @@ TEST(ContactScheduleQueries, SwingSpanningSeveralPhases) {
   // at 1.4 (a flight phase, only for the query).
   const ModeSchedule schedule(
       {1.0, 1.2, 1.4, 1.6},
-      {kAllInContact, modeWithSwinging({0}), modeWithSwinging({0, 1}),
-       modeWithSwinging({0}), kAllInContact});
+      {kBipedModeStance, modeWithSwinging({0}), modeWithSwinging({0, 1}),
+       modeWithSwinging({0}), kBipedModeStance});
   const std::optional<SwingWindow> phase =
       swingPhaseAtTime(schedule, /*foot=*/0, /*time=*/1.3);
   if (!phase.has_value()) {
@@ -324,24 +294,44 @@ TEST(ContactScheduleQueries, SwingSpanningSeveralPhases) {
   EXPECT_NEAR(inner->touchDown, 1.4, kTol);
 }
 
+TEST(ContactScheduleQueries, FirstSwingPhaseWalksBackToTheLiftOff) {
+  // Same schedule as SwingSpanningSeveralPhases: foot 0 swings in phases 1-3,
+  // foot 1 in phase 2 only.
+  const ModeSchedule schedule(
+      {1.0, 1.2, 1.4, 1.6},
+      {kBipedModeStance, modeWithSwinging({0}), modeWithSwinging({0, 1}),
+       modeWithSwinging({0}), kBipedModeStance});
+  EXPECT_TRUE(footInContact(schedule, /*phaseIndex=*/0, /*foot=*/0));
+  EXPECT_FALSE(footInContact(schedule, /*phaseIndex=*/2, /*foot=*/0));
+  EXPECT_FALSE(footInContact(schedule, /*phaseIndex=*/2, /*foot=*/1));
+  EXPECT_TRUE(footInContact(schedule, /*phaseIndex=*/3, /*foot=*/1));
+  EXPECT_EQ(firstSwingPhase(schedule, /*foot=*/0, /*index=*/3), 1u);
+  EXPECT_EQ(firstSwingPhase(schedule, /*foot=*/1, /*index=*/2), 2u);
+  // A swing that starts before the schedule runs back to phase 0.
+  const ModeSchedule swingingAtStart({1.0},
+                                     {modeWithSwinging({0}), kBipedModeStance});
+  EXPECT_EQ(firstSwingPhase(swingingAtStart, /*foot=*/0, /*index=*/0), 0u);
+}
+
 /*============================================ schedule edits
  * ==============================================*/
 
 TEST(ContactScheduleEdits, RemoveRedundantEvents) {
-  ModeSchedule schedule({1.0, 1.4, 1.5, 2.0},
-                        {kAllInContact, kAllInContact, modeWithSwinging({0}),
-                         kAllInContact, kAllInContact});
+  ModeSchedule schedule(
+      {1.0, 1.4, 1.5, 2.0},
+      {kBipedModeStance, kBipedModeStance, modeWithSwinging({0}),
+       kBipedModeStance, kBipedModeStance});
   removeRedundantEvents(schedule);
   ASSERT_EQ(schedule.modeSequence.size(), 3u);
   EXPECT_EQ(schedule.eventTimes, (std::vector<scalar_t>{1.4, 1.5}));
   EXPECT_EQ(schedule.modeSequence,
-            (std::vector<size_t>{kAllInContact, modeWithSwinging({0}),
-                                 kAllInContact}));
+            (std::vector<size_t>{kBipedModeStance, modeWithSwinging({0}),
+                                 kBipedModeStance}));
   ModeSchedule allSame({1.0, 2.0},
-                       {kAllInContact, kAllInContact, kAllInContact});
+                       {kBipedModeStance, kBipedModeStance, kBipedModeStance});
   removeRedundantEvents(allSame);
   EXPECT_TRUE(allSame.eventTimes.empty());
-  EXPECT_EQ(allSame.modeSequence, std::vector<size_t>{kAllInContact});
+  EXPECT_EQ(allSame.modeSequence, std::vector<size_t>{kBipedModeStance});
 }
 
 TEST(ContactScheduleEdits, TruncateSwingMidPhase) {
@@ -375,7 +365,7 @@ TEST(ContactScheduleEdits, TruncateSwingAtPhaseStartDoesNotDuplicateEvent) {
     EXPECT_TRUE(consistentSchedule(schedule));
     EXPECT_TRUE(schedule.eventTimes.empty())
         << "the whole swing collapsed into stance";
-    EXPECT_EQ(schedule.modeSequence, std::vector<size_t>{kAllInContact});
+    EXPECT_EQ(schedule.modeSequence, std::vector<size_t>{kBipedModeStance});
   }
 }
 
@@ -388,7 +378,8 @@ TEST(ContactScheduleEdits, TruncateSwingRejectsStanceAndMissingTouchDown) {
     EXPECT_FALSE(truncateSwingPhase(schedule, foot, /*time=*/1.4).has_value());
     EXPECT_EQ(schedule.eventTimes, before.eventTimes);
     EXPECT_EQ(schedule.modeSequence, before.modeSequence);
-    ModeSchedule noTouchDown({1.0}, {kAllInContact, modeWithSwinging({foot})});
+    ModeSchedule noTouchDown({1.0},
+                             {kBipedModeStance, modeWithSwinging({foot})});
     EXPECT_FALSE(
         truncateSwingPhase(noTouchDown, foot, /*time=*/1.2).has_value());
     EXPECT_EQ(noTouchDown.eventTimes.size(), 1u);
@@ -398,8 +389,8 @@ TEST(ContactScheduleEdits, TruncateSwingRejectsStanceAndMissingTouchDown) {
 TEST(ContactScheduleEdits, TruncateSwingSpanningSeveralPhasesKeepsOtherFeet) {
   ModeSchedule schedule(
       {1.0, 1.2, 1.4, 1.6},
-      {kAllInContact, modeWithSwinging({0}), modeWithSwinging({0, 1}),
-       modeWithSwinging({0}), kAllInContact});
+      {kBipedModeStance, modeWithSwinging({0}), modeWithSwinging({0, 1}),
+       modeWithSwinging({0}), kBipedModeStance});
   ASSERT_TRUE(
       truncateSwingPhase(schedule, /*foot=*/0, /*time=*/1.1).has_value());
   EXPECT_TRUE(consistentSchedule(schedule));
@@ -894,10 +885,10 @@ TEST_F(ContactEventTest, CadenceRequestEarlierThanFeasibleLetsTheFootLand) {
   config_.formulation.setExecutionRule(term::kPhaseResetting, /*on=*/false);
   for (size_t foot = 0; foot < kNumFeet; ++foot) {
     latches_.fill(SwingTimingLatch{});
-    ModeSchedule schedule =
-        ModeSchedule({1.1, 1.5, 1.6, 2.0},
-                     {kAllInContact, modeWithSwinging({foot}), kAllInContact,
-                      modeWithSwinging({otherFoot(foot)}), kAllInContact});
+    ModeSchedule schedule = ModeSchedule(
+        {1.1, 1.5, 1.6, 2.0},
+        {kBipedModeStance, modeWithSwinging({foot}), kBipedModeStance,
+         modeWithSwinging({otherFoot(foot)}), kBipedModeStance});
     BipedFeetArray<scalar_t> cadence = makeBipedFeetArray(0.0);
     cadence[foot] = -0.10;
     BipedFeetArray<ContactEventReport> reports = adaptScheduleToContactEvents(
@@ -998,14 +989,14 @@ TEST_F(ContactEventTest, AlternatingGaitSimulationStaysConsistent) {
   // Feet take turns; every second swing lands early, every third misses the
   // ground for a while.
   std::vector<scalar_t> events;
-  std::vector<size_t> modes{kAllInContact};
+  std::vector<size_t> modes{kBipedModeStance};
   scalar_t t = 1.0;
   for (int step = 0; step < 8; ++step) {
     const size_t foot = static_cast<size_t>(step) % kNumFeet;
     events.push_back(t);
     modes.push_back(modeWithSwinging({foot}));
     events.push_back(t + 0.4);
-    modes.push_back(kAllInContact);
+    modes.push_back(kBipedModeStance);
     t += 0.5;
   }
   ModeSchedule schedule(events, modes);
@@ -1068,7 +1059,8 @@ TEST(CommittedContacts, StraddlingNodeTakesTheStateHandedOverAtTheBoundary) {
   // Right foot swings 0.07 -> 0.47. Planner grid from 0.0 with dt 0.1, boundary
   // at the touch-down 0.47.
   const ModeSchedule schedule(
-      {0.07, 0.47}, {kAllInContact, modeWithSwinging({1}), kAllInContact});
+      {0.07, 0.47},
+      {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   const std::vector<BipedFeetArray<bool>> committed =
       committedContactsForPlanner(schedule, /*startTime=*/0.0, /*dt=*/0.1,
                                   /*maxNodes=*/11, /*committedUntil=*/0.47);
@@ -1112,8 +1104,8 @@ TEST(CommittedContacts, BoundaryInsideAContactPhaseAndNodeLimit) {
   // Left swings 0.83 -> 1.23; boundary 1.25 (commit window), grid from 1.0.
   const ModeSchedule schedule(
       {0.83, 1.23, 1.33, 1.73},
-      {kAllInContact, modeWithSwinging({0}), kAllInContact,
-       modeWithSwinging({1}), kAllInContact});
+      {kBipedModeStance, modeWithSwinging({0}), kBipedModeStance,
+       modeWithSwinging({1}), kBipedModeStance});
   const std::vector<BipedFeetArray<bool>> committed =
       committedContactsForPlanner(schedule, /*startTime=*/1.0, /*dt=*/0.1,
                                   /*maxNodes=*/11, /*committedUntil=*/1.25);
@@ -1150,7 +1142,8 @@ TEST(CommittedContacts,
   // plan that kept it in the air over node 3 then had the merge re-lift the
   // foot 0.03 s after it had landed.
   const ModeSchedule schedule(
-      {-0.13, 0.27}, {kAllInContact, modeWithSwinging({1}), kAllInContact});
+      {-0.13, 0.27},
+      {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   const std::vector<scalar_t> samples = committedSampleTimes(0.0, 0.1, 11, 0.3);
   ASSERT_EQ(samples.size(), 3u)
       << "nodes starting at 0.0, 0.1, 0.2 start before the boundary";
@@ -1175,7 +1168,7 @@ TEST(CommittedContacts,
   // A touch-down exactly on the boundary has passed as well (the event at the
   // query time counts as passed).
   const ModeSchedule onBoundary(
-      {-0.1, 0.3}, {kAllInContact, modeWithSwinging({1}), kAllInContact});
+      {-0.1, 0.3}, {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   EXPECT_TRUE(committedContactsForPlanner(onBoundary, /*startTime=*/0.0,
                                           /*dt=*/0.1, /*maxNodes=*/11,
                                           /*committedUntil=*/0.3)[2][1]);
@@ -1213,24 +1206,25 @@ TEST(CommitBoundary, CoversSwingsOfEveryFootThatStartOnAnExtendedBoundary) {
   // left foot before the right one had extended the boundary and stopped
   // at 1.4.
   const ModeSchedule schedule({1.0, 1.4, 1.8},
-                              {kAllInContact, modeWithSwinging({1}),
-                               modeWithSwinging({0}), kAllInContact});
+                              {kBipedModeStance, modeWithSwinging({1}),
+                               modeWithSwinging({0}), kBipedModeStance});
   EXPECT_NEAR(
       commitBoundaryForSchedule(schedule, /*time=*/0.9, /*commitTime=*/0.25),
       1.8, kTol);
   // The mirrored schedule (left first) returned 1.8 already; both
   // orders agree now.
   const ModeSchedule mirrored({1.0, 1.4, 1.8},
-                              {kAllInContact, modeWithSwinging({0}),
-                               modeWithSwinging({1}), kAllInContact});
+                              {kBipedModeStance, modeWithSwinging({0}),
+                               modeWithSwinging({1}), kBipedModeStance});
   EXPECT_NEAR(
       commitBoundaryForSchedule(mirrored, /*time=*/0.9, /*commitTime=*/0.25),
       1.8, kTol);
   // A swing that starts after the (extended) boundary is not covered; a window
   // with no swing is not extended.
-  const ModeSchedule later({1.0, 1.4, 1.5, 1.9},
-                           {kAllInContact, modeWithSwinging({1}), kAllInContact,
-                            modeWithSwinging({0}), kAllInContact});
+  const ModeSchedule later(
+      {1.0, 1.4, 1.5, 1.9},
+      {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance,
+       modeWithSwinging({0}), kBipedModeStance});
   EXPECT_NEAR(
       commitBoundaryForSchedule(later, /*time=*/0.9, /*commitTime=*/0.25), 1.4,
       kTol);
@@ -1238,7 +1232,7 @@ TEST(CommitBoundary, CoversSwingsOfEveryFootThatStartOnAnExtendedBoundary) {
       commitBoundaryForSchedule(later, /*time=*/0.2, /*commitTime=*/0.25), 0.45,
       kTol);
   EXPECT_NEAR(commitBoundaryForSchedule(
-                  ModeSchedule(/*eventTimesInput=*/{}, {kAllInContact}),
+                  ModeSchedule(/*eventTimesInput=*/{}, {kBipedModeStance}),
                   /*time=*/0.2, /*commitTime=*/0.25),
               0.45, kTol);
 }
@@ -1259,9 +1253,9 @@ TEST(CommitBoundary,
   // zero-double-support gait.
   const ModeSchedule zeroDoubleSupport(
       {1.0, 1.4, 1.8, 2.2, 2.6, 3.0},
-      {kAllInContact, modeWithSwinging({1}), modeWithSwinging({0}),
+      {kBipedModeStance, modeWithSwinging({1}), modeWithSwinging({0}),
        modeWithSwinging({1}), modeWithSwinging({0}), modeWithSwinging({1}),
-       kAllInContact});
+       kBipedModeStance});
   // Uncapped (the default): the walk runs all the way to the last event, 1.65 s
   // past time + commitTime.
   EXPECT_NEAR(commitBoundaryForSchedule(zeroDoubleSupport, /*time=*/1.05,
@@ -1299,8 +1293,8 @@ TEST(CommitBoundary,
   // its own - the historical behavior.
   const ModeSchedule withDoubleSupport(
       {1.0, 1.4, 1.5, 1.9},
-      {kAllInContact, modeWithSwinging({1}), kAllInContact,
-       modeWithSwinging({0}), kAllInContact});
+      {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance,
+       modeWithSwinging({0}), kBipedModeStance});
   EXPECT_NEAR(commitBoundaryForSchedule(withDoubleSupport, /*time=*/1.05,
                                         /*commitTime=*/0.3),
               1.4, kTol);
@@ -1310,7 +1304,8 @@ TEST(CommittedContacts, PhaseStartsAreTheExecutedEventTimes) {
   // Right foot swings 0.57 -> 0.97. Planner grid from 0.7 with dt 0.1, boundary
   // at the touch-down 0.97.
   const ModeSchedule schedule(
-      {0.57, 0.97}, {kAllInContact, modeWithSwinging({1}), kAllInContact});
+      {0.57, 0.97},
+      {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   const BipedFeetArray<scalar_t> before =
       contactPhaseStartTimes(schedule, /*time=*/0.7);
   EXPECT_TRUE(std::isinf(before[0]) && before[0] < 0.0)
@@ -1482,7 +1477,7 @@ TEST(SwingQueries, CurrentOrNextLiftOff) {
         currentOrNextLiftOffTime(schedule, foot, /*time=*/1.95).has_value())
         << "no further swing";
     const ModeSchedule noLiftOff({1.4},
-                                 {modeWithSwinging({foot}), kAllInContact});
+                                 {modeWithSwinging({foot}), kBipedModeStance});
     EXPECT_FALSE(
         currentOrNextLiftOffTime(noLiftOff, foot, /*time=*/1.0).has_value());
   }

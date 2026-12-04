@@ -31,14 +31,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <array>
 #include <cmath>
-#include <cstdlib>
+#include <cstddef>
 #include <exception>
-#include <filesystem>
 #include <memory>
 #include <string>
-#include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/strings/string_view.h"
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
@@ -53,6 +50,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 #include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 
 /**
@@ -79,19 +77,6 @@ namespace ocs2::legged {
 namespace {
 
 using ad_fun_t = CppAD::ADFun<ad_base_t>;
-
-std::string runfilePath(absl::string_view relativePath) {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  for (const std::filesystem::path& root : roots) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) return candidate.string();
-  }
-  return std::string();
-}
 
 /** A deterministic, well spread sequence in [-1, 1]. */
 scalar_t spread(size_t i, scalar_t phase) {

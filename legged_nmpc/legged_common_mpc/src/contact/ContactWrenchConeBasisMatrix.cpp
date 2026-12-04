@@ -52,12 +52,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Dimensions.h"
 #include "ocs2_core/Types.h"
 
+#include "legged_common_mpc/common/Fnv1a64Hash.h"
 #include "legged_common_mpc/common/StatusMacros.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/constraint/ContactWrenchConeConstraint.h"
 #include "legged_common_mpc/contact/ContactPolygon.h"
 #include "legged_common_mpc/contact/ContactRectangle.h"
-#include "nproto/Fnv1a64Constants.h"
 
 namespace ocs2::legged {
 
@@ -484,12 +484,9 @@ uint64_t basisContentHash(absl::Span<const matrix_t> localBasisMatrices) {
     }
     absl::StrAppend(&serialized, ";");
   }
-  uint64_t hash = nproto::kFnvOffsetBasis;
-  for (const char character : serialized) {
-    hash ^= static_cast<uint64_t>(static_cast<unsigned char>(character));
-    hash *= nproto::kFnvPrime;
-  }
-  return hash;
+  Fnv1a64Hash hash;
+  hash.addBytes(serialized);
+  return hash.value();
 }
 
 std::string basisInputsLibraryKey(

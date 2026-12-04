@@ -29,7 +29,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
 #include <cstddef>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -41,7 +40,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "absl/strings/match.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
 #include "absl/strings/str_split.h"
@@ -57,6 +55,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/locomotion_heuristics/LocomotionHeuristicFormulation.h"
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_mpc_config/task_file.pb.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "nproto/Textproto.h"
 
 namespace ocs2::legged {
@@ -151,71 +150,6 @@ const ListKey* absl_nullable findListKey(absl::string_view key) {
     if (key == list.key) return &list;
   }
   return nullptr;
-}
-
-/** The directories the main repository's runfiles may be rooted at, most
- * specific first. */
-std::vector<std::filesystem::path> runfilesRoots() {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-    roots.emplace_back(std::filesystem::path(srcDir) / "wb_humanoid_mpc");
-  }
-  // `bazel test` also runs the binary from the main repository's runfiles
-  // directory.
-  roots.emplace_back(std::filesystem::current_path());
-  return roots;
-}
-
-/** The absolute path of a data file of this test, or empty when the runfiles do
- * not contain it. */
-std::string runfilePath(absl::string_view relativePath) {
-  for (const std::filesystem::path& root : runfilesRoots()) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) return candidate.string();
-  }
-  return std::string();
-}
-
-/**
- * Every `robot_models/<robot>/<package>/config/mpc/task.textproto` in the
- * runfiles whose package name ends in `packageSuffix`, as a path relative to
- * the runfiles root, sorted. Found by walking the directories rather than by
- * looking up known names, so that a package this test's `data` pulls in but its
- * lists do not name is still seen. The walk stops at the first root that has a
- * `robot_models` directory.
- */
-std::vector<std::string> taskFilesInRunfiles(absl::string_view packageSuffix) {
-  std::vector<std::string> found;
-  for (const std::filesystem::path& root : runfilesRoots()) {
-    const std::filesystem::path robotModels = root / "robot_models";
-    if (!std::filesystem::is_directory(robotModels)) continue;
-    for (const std::filesystem::directory_entry& robot :
-         std::filesystem::directory_iterator(robotModels)) {
-      if (!robot.is_directory()) continue;
-      const std::string robotName = robot.path().filename().string();
-      for (const std::filesystem::directory_entry& package :
-           std::filesystem::directory_iterator(robot.path())) {
-        const std::string packageName = package.path().filename().string();
-        if (!package.is_directory() ||
-            !absl::EndsWith(packageName, packageSuffix)) {
-          continue;
-        }
-        // Built by hand rather than with std::filesystem::relative, which
-        // resolves the runfiles' symlinks into the source tree and would then
-        // no longer be relative to the runfiles root.
-        const std::string relativePath =
-            absl::StrCat("robot_models/", robotName, "/", packageName,
-                         "/config/mpc/task.textproto");
-        if (std::filesystem::exists(root / relativePath)) {
-          found.push_back(relativePath);
-        }
-      }
-    }
-    break;
-  }
-  std::sort(found.begin(), found.end());
-  return found;
 }
 
 std::string readFile(absl::string_view path) {

@@ -35,7 +35,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <vector>
 
-#include "absl/status/status.h"
 #include "absl/strings/str_cat.h"
 #include "absl/types/span.h"
 #include "gtest/gtest.h"
@@ -50,6 +49,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/hlip/HlipContactPlanner.h"
 #include "legged_common_mpc/contact_planning/hlip/HlipModel.h"
 #include "legged_common_mpc/gait/BipedModes.h"
+#include "legged_nmpc/legged_common_mpc/test/support/BipedScheduleBuilders.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ContactPlanningTestInputs.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 
 namespace ocs2::legged {
@@ -58,7 +59,9 @@ namespace {
 // The biped's two feet, which every case here is written for.
 constexpr size_t kNumFeet = static_cast<size_t>(kBipedFootCount);
 
-constexpr scalar_t kNomPosLfootRtRfootEwrtHeadingY = 0.25;
+constexpr scalar_t kNomPosLfootRtRfootEwrtHeadingY =
+    kHlipTestNomPosLfootRtRfootEwrtHeadingY;
+// The grid and the phase durations of hlipPlannerTestConfig().
 constexpr scalar_t kDt = 0.025;
 constexpr scalar_t kSspDuration = 0.25;
 constexpr scalar_t kDspDuration = 0.05;
@@ -66,45 +69,9 @@ constexpr scalar_t kDspDuration = 0.05;
 using GaitPhase = HlipContactPlanner::GaitPhase;
 
 ContactPlanningConfig makeConfig() {
-  ContactPlanningConfig config;
-  config.planner.type = "hlip";
-  config.planner.dt = kDt;
-  config.planner.numNodes = 56;
-  config.planner.commitTime = 0.05;
+  ContactPlanningConfig config = hlipPlannerTestConfig();
   config.planner.runInBackgroundThread = false;
-  config.shared.nomPosComRtFeetmeanEwrtWorldZ = 0.85;
-  config.shared.gaitLimits.minSwingDuration = 0.25;
-  config.shared.gaitLimits.maxSwingDuration = 0.35;
-  config.shared.gaitLimits.minDoubleSupportDuration = 0.0;
-  config.hlip.sspDuration = kSspDuration;
-  config.hlip.dspDuration = kDspDuration;
-  config.hlip.nomPosLfootRtRfootEwrtHeadingY = kNomPosLfootRtRfootEwrtHeadingY;
-  EXPECT_EQ(config.validateStatus(), absl::OkStatus());
   return config;
-}
-
-ContactPlannerInput makeStandingInput(
-    const vector2_t& cmdLinvelBaseRtWorldEwrtWorldXy) {
-  ContactPlannerInput input;
-  input.time = 0.0;
-  input.posComRtWorldEwrtWorldXy = vector2_t(0.0, 0.0);
-  input.proxyLinvelComRtWorldEwrtWorldXy = vector2_t::Zero();
-  input.posFeetRtWorldEwrtWorldXy[kContactLeftIndex] =
-      vector2_t(0.0, 0.5 * kNomPosLfootRtRfootEwrtHeadingY);
-  input.posFeetRtWorldEwrtWorldXy[kContactRightIndex] =
-      vector2_t(0.0, -0.5 * kNomPosLfootRtRfootEwrtHeadingY);
-  input.contacts = makeBipedFeetArray(true);
-  input.phaseElapsedTime = makeBipedFeetArray(
-      1.0);  // a long stance: the robot has been standing for a while
-  input.cmdLinvelBaseRtWorldEwrtWorldXy = cmdLinvelBaseRtWorldEwrtWorldXy;
-  input.committedUntil = input.time;
-  return input;
-}
-
-size_t modeWithSwinging(size_t foot) {
-  BipedFeetArray<bool> contacts = makeBipedFeetArray(true);
-  contacts[foot] = false;
-  return bipedModeOfFootContacts(contacts);
 }
 
 /**
@@ -123,9 +90,9 @@ ContactPlannerInput makeInputWithLeftSwingInFlight(
     const ContactPlanningConfig& config) {
   const ModeSchedule executed(
       {liftOff, touchDown},
-      {kBipedModeStance, modeWithSwinging(kContactLeftIndex),
+      {kBipedModeStance, modeWithSwinging({kContactLeftIndex}),
        kBipedModeStance});
-  ContactPlannerInput input = makeStandingInput(vector2_t::Zero());
+  ContactPlannerInput input = hlipStandingTestInput(vector2_t::Zero());
   input.time = time;
   input.posFeetRtWorldEwrtWorldXy[kContactLeftIndex] = vector2_t(
       -0.05,
@@ -283,7 +250,7 @@ TEST(HlipPlanConsistency,
      theGaitStartsFromTheCommittedWindowRatherThanOverwritingIt) {
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<HlipContactPlanner> planner,
                               HlipContactPlanner::Create(makeConfig()));
-  ContactPlannerInput input = makeStandingInput(vector2_t(0.5, 0.0));
+  ContactPlannerInput input = hlipStandingTestInput(vector2_t(0.5, 0.0));
   // The reference manager has committed the first two intervals to double
   // support, which is what it does out of a stance: the commit window covers
   // the planner's own latency.
@@ -318,7 +285,7 @@ TEST(HlipPlanConsistency,
 TEST(HlipPlanConsistency, theCommittedContactsAreStillHonoredExactly) {
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<HlipContactPlanner> planner,
                               HlipContactPlanner::Create(makeConfig()));
-  ContactPlannerInput input = makeStandingInput(vector2_t(0.4, 0.0));
+  ContactPlannerInput input = hlipStandingTestInput(vector2_t(0.4, 0.0));
   // An arbitrary committed pattern, including a swing the nominal cadence would
   // not have chosen.
   input.committedContacts.assign(4, makeBipedFeetArray(true));
@@ -338,7 +305,7 @@ TEST(HlipPlanConsistency,
      aSwingCommittedInFlightIsContinuedForItsRemainingDurationOnly) {
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<HlipContactPlanner> planner,
                               HlipContactPlanner::Create(makeConfig()));
-  ContactPlannerInput input = makeStandingInput(vector2_t(0.4, 0.0));
+  ContactPlannerInput input = hlipStandingTestInput(vector2_t(0.4, 0.0));
   // The left foot has been in flight for 0.10 s already, and the window commits
   // the next two intervals to that swing.
   input.contacts[kContactLeftIndex] = false;
@@ -463,7 +430,7 @@ struct NamedInput {
 
 std::vector<NamedInput> roundingFixtures(const ContactPlanningConfig& config) {
   std::vector<NamedInput> fixtures;
-  ContactPlannerInput onGrid = makeStandingInput(vector2_t(0.4, 0.0));
+  ContactPlannerInput onGrid = hlipStandingTestInput(vector2_t(0.4, 0.0));
   onGrid.committedContacts.assign(2, makeBipedFeetArray(true));
   onGrid.committedUntil = onGrid.time + 2.0 * kDt;
   fixtures.push_back({"on-grid stance", onGrid});
@@ -579,10 +546,10 @@ TEST(HlipPlanConsistency, aSteppingPlanPublishesTheUnblendedRollOut) {
   // A command just above the blend's half point: alpha is close to 0.5, which
   // is exactly where the blend used to halve the lateral sway the deadbeat step
   // had been computed against.
-  ContactPlannerInput input = makeStandingInput(vector2_t(0.105, 0.0));
+  ContactPlannerInput input = hlipStandingTestInput(vector2_t(0.105, 0.0));
   // The center of mass must be AWAY from the center of the support, or the
   // blend towards that center is the identity and the test proves nothing:
-  // makeStandingInput puts both at the origin.
+  // hlipStandingTestInput puts both at the origin.
   input.posComRtWorldEwrtWorldXy = vector2_t(0.06, 0.04);
   const vector2_t posFeetmeanRtWorldEwrtWorldXy =
       0.5 * (input.posFeetRtWorldEwrtWorldXy[kContactLeftIndex] +
@@ -641,7 +608,7 @@ TEST(HlipPlanConsistency,
      aStandingPlanStillAsksForACenterOfMassAtRestOverTheFeet) {
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<HlipContactPlanner> planner,
                               HlipContactPlanner::Create(makeConfig()));
-  ContactPlannerInput input = makeStandingInput(vector2_t::Zero());
+  ContactPlannerInput input = hlipStandingTestInput(vector2_t::Zero());
   input.posComRtWorldEwrtWorldXy = vector2_t(0.03, 0.01);
   input.proxyLinvelComRtWorldEwrtWorldXy = vector2_t(
       0.02, -0.01);  // a small drift, well below the blend's half point
@@ -741,7 +708,7 @@ TEST(HlipPlanConsistency,
 TEST(HlipPlanConsistency, theFirstNodeOfASteppingPlanIsTheMeasuredState) {
   LEGGED_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<HlipContactPlanner> planner,
                               HlipContactPlanner::Create(makeConfig()));
-  ContactPlannerInput input = makeStandingInput(vector2_t(0.5, 0.0));
+  ContactPlannerInput input = hlipStandingTestInput(vector2_t(0.5, 0.0));
   input.posComRtWorldEwrtWorldXy = vector2_t(0.07, -0.02);
   input.proxyLinvelComRtWorldEwrtWorldXy = vector2_t(0.45, 0.06);
   ASSERT_TRUE(planner->isWalking(input));
@@ -793,7 +760,7 @@ TEST(HlipPlanConsistency,
   for (int sample = 0; sample <= 10; ++sample) {
     const scalar_t inFlight =
         kSspDuration * static_cast<scalar_t>(sample) / 10.0;
-    ContactPlannerInput input = makeStandingInput(vector2_t::Zero());
+    ContactPlannerInput input = hlipStandingTestInput(vector2_t::Zero());
     input.contacts[kContactLeftIndex] = false;
     input.phaseElapsedTime = makeBipedFeetArray(inFlight);
     input.lastSwungFoot = static_cast<int>(kContactLeftIndex);
@@ -808,7 +775,7 @@ TEST(HlipPlanConsistency,
   // The double support after the left touch-down, at the orbit's drift and
   // slowing down from it to rest.
   for (const scalar_t fraction : {1.0, 0.7, 0.3, 0.0}) {
-    ContactPlannerInput input = makeStandingInput(vector2_t::Zero());
+    ContactPlannerInput input = hlipStandingTestInput(vector2_t::Zero());
     input.phaseElapsedTime = makeBipedFeetArray(0.02);
     input.lastSwungFoot = static_cast<int>(kContactLeftIndex);
     input.proxyLinvelComRtWorldEwrtWorldXy =
@@ -833,7 +800,7 @@ TEST(HlipPlanConsistency, aLateralPushBeyondTheOrbitsSwayStillStartsTheGait) {
   const scalar_t drift =
       orbit.beforeFirstStep(1);  // towards the left foot that has just landed
 
-  ContactPlannerInput afterLeft = makeStandingInput(vector2_t::Zero());
+  ContactPlannerInput afterLeft = hlipStandingTestInput(vector2_t::Zero());
   afterLeft.phaseElapsedTime = makeBipedFeetArray(0.02);
   afterLeft.lastSwungFoot = static_cast<int>(kContactLeftIndex);
   afterLeft.proxyLinvelComRtWorldEwrtWorldXy = vector2_t(0.0, drift + 0.1);
@@ -847,7 +814,7 @@ TEST(HlipPlanConsistency, aLateralPushBeyondTheOrbitsSwayStillStartsTheGait) {
       << "against the sway";
   EXPECT_TRUE(planner->isWalking(afterLeft));
 
-  ContactPlannerInput neverStepped = makeStandingInput(vector2_t::Zero());
+  ContactPlannerInput neverStepped = hlipStandingTestInput(vector2_t::Zero());
   neverStepped.proxyLinvelComRtWorldEwrtWorldXy = vector2_t(0.03, 0.1);
   EXPECT_FALSE(
       planner->computeZeroCommandOrbitLinvelComRtWorldEwrtHeadingY(neverStepped)

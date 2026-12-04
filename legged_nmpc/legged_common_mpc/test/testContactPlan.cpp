@@ -52,6 +52,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/LipContactPlanner.h"
 #include "legged_common_mpc/contact_planning/hlip/HlipContactPlanner.h"
 #include "legged_common_mpc/gait/BipedModes.h"
+#include "legged_nmpc/legged_common_mpc/test/support/BipedScheduleBuilders.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 
 namespace ocs2::legged {
@@ -79,12 +80,6 @@ ContactPlanningConfig makeConfig() {
   config.planner.verbose = false;
   EXPECT_EQ(config.validateStatus(), absl::OkStatus());
   return config;
-}
-
-size_t modeWithSwinging(size_t foot) {
-  BipedFeetArray<bool> flags = makeBipedFeetArray(true);
-  flags[foot] = false;
-  return bipedModeOfFootContacts(flags);
 }
 
 /**
@@ -563,7 +558,8 @@ TEST(ContactPlanMerge,
   // it landed against the 0.15 s minimum.
   const ContactPlanningConfig config = makeConfig();
   const ModeSchedule applied(
-      {0.57, 0.97}, {kBipedModeStance, modeWithSwinging(1), kBipedModeStance});
+      {0.57, 0.97},
+      {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   expectMergedScheduleHonorsMinimumDurations(applied, /*time=*/0.7, config);
 }
 
@@ -574,7 +570,8 @@ TEST(ContactPlanMerge,
   // reports the landed state, the landing itself is 0.02 s into the node.
   const ContactPlanningConfig config = makeConfig();
   const ModeSchedule applied(
-      {0.52, 0.92}, {kBipedModeStance, modeWithSwinging(1), kBipedModeStance});
+      {0.52, 0.92},
+      {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   expectMergedScheduleHonorsMinimumDurations(applied, /*time=*/0.7, config);
 }
 
@@ -587,7 +584,8 @@ TEST(ContactPlanMerge,
   // shows that the event time, not the node, is used.
   const ContactPlanningConfig config = makeConfig();
   const ModeSchedule applied(
-      {0.48, 0.88}, {kBipedModeStance, modeWithSwinging(1), kBipedModeStance});
+      {0.48, 0.88},
+      {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   expectMergedScheduleHonorsMinimumDurations(applied, /*time=*/0.7, config);
 }
 
@@ -605,7 +603,7 @@ TEST(ContactPlanMerge,
   for (const size_t swungFoot : {kContactLeftIndex, kContactRightIndex}) {
     const ModeSchedule applied(
         {0.57, 0.97},
-        {kBipedModeStance, modeWithSwinging(swungFoot), kBipedModeStance});
+        {kBipedModeStance, modeWithSwinging({swungFoot}), kBipedModeStance});
     const ContactPlannerInput input = makeInput(applied, /*time=*/0.7, config);
     EXPECT_EQ(input.lastSwungFoot, static_cast<int>(swungFoot));
     const ModeSchedule merged = expectMergedScheduleHonorsMinimumDurations(
@@ -635,7 +633,7 @@ TEST(ContactPlanMerge,
 TEST(ContactPlanMerge, GridAlignedTouchDownIsUnchanged) {
   const ContactPlanningConfig config = makeConfig();
   const ModeSchedule applied(
-      {0.6, 1.0}, {kBipedModeStance, modeWithSwinging(1), kBipedModeStance});
+      {0.6, 1.0}, {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   expectMergedScheduleHonorsMinimumDurations(applied, /*time=*/0.7, config);
 }
 
@@ -653,7 +651,8 @@ TEST(ContactPlanMerge, TouchDownJustBeforeAGridAlignedBoundaryIsNotReLifted) {
   config.planner.commitTime = 0.3;
   EXPECT_EQ(config.validateStatus(), absl::OkStatus());
   const ModeSchedule applied(
-      {0.57, 0.97}, {kBipedModeStance, modeWithSwinging(1), kBipedModeStance});
+      {0.57, 0.97},
+      {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   EXPECT_NEAR(commitBoundaryForSchedule(applied, /*time=*/0.7,
                                         config.planner.commitTime),
               1.0, kTol)
@@ -674,7 +673,7 @@ TEST(ContactPlanMerge, TouchDownExactlyOnAGridAlignedBoundaryIsKept) {
   config.planner.commitTime = 0.3;
   EXPECT_EQ(config.validateStatus(), absl::OkStatus());
   const ModeSchedule applied(
-      {0.6, 1.0}, {kBipedModeStance, modeWithSwinging(1), kBipedModeStance});
+      {0.6, 1.0}, {kBipedModeStance, modeWithSwinging({1}), kBipedModeStance});
   EXPECT_NEAR(commitBoundaryForSchedule(applied, /*time=*/0.7,
                                         config.planner.commitTime),
               1.0, kTol);
@@ -701,7 +700,7 @@ TEST(ContactPlanMerge, PhaseStartingExactlyAtTheLowerBoundSurvivesTheMerge) {
   const scalar_t lowerBound = -1.0;
   const ModeSchedule applied(
       {lowerBound, lowerBound + 0.4},
-      {kBipedModeStance, modeWithSwinging(0), kBipedModeStance});
+      {kBipedModeStance, modeWithSwinging({0}), kBipedModeStance});
   const ModeSchedule allStance(/*eventTimesInput=*/{}, {kBipedModeStance});
   const ModeSchedule merged =
       mergeModeSchedules(applied, allStance, /*commitTime=*/0.3, lowerBound,
@@ -717,7 +716,7 @@ TEST(ContactPlanMerge, PhaseStartingExactlyAtTheLowerBoundSurvivesTheMerge) {
   // An event strictly before the lower bound is history that is not carried.
   const ModeSchedule earlier(
       {lowerBound - 0.01, lowerBound + 0.4},
-      {kBipedModeStance, modeWithSwinging(0), kBipedModeStance});
+      {kBipedModeStance, modeWithSwinging({0}), kBipedModeStance});
   const ModeSchedule mergedEarlier =
       mergeModeSchedules(earlier, allStance, /*commitTime=*/0.3, lowerBound,
                          /*upperBoundTime=*/2.0);
@@ -739,7 +738,7 @@ TEST(ContactPlanContinuousPhases, theModeScheduleTakesTheContinuousEventTimes) {
   plan.dt = 0.1;
   const BipedFeetArray<bool> stance = makeBipedFeetArray(true);
   const BipedFeetArray<bool> leftSwings =
-      bipedFootContactsOfMode(modeWithSwinging(kContactLeftIndex));
+      bipedFootContactsOfMode(modeWithSwinging({kContactLeftIndex}));
   // Intervals [1.0, 2.0): the left foot swings from 1.137 to 1.387, sampled
   // onto the grid as [1.1, 1.4).
   plan.contacts.assign(10, stance);
@@ -765,7 +764,7 @@ TEST(ContactPlanContinuousPhases, theModeScheduleTakesTheContinuousEventTimes) {
   EXPECT_NEAR(continuous.eventTimes[0], 1.137, 1.0e-12);
   EXPECT_NEAR(continuous.eventTimes[1], 1.387, 1.0e-12);
   EXPECT_EQ(continuous.modeSequence.front(), kBipedModeStance);
-  EXPECT_EQ(continuous.modeSequence[1], modeWithSwinging(kContactLeftIndex));
+  EXPECT_EQ(continuous.modeSequence[1], modeWithSwinging({kContactLeftIndex}));
   EXPECT_EQ(continuous.modeSequence.back(), kBipedModeStance);
 
   // The contact lookups follow the same times: at 1.12 the grid says swinging,

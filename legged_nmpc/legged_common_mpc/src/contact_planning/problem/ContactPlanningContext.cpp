@@ -56,6 +56,15 @@ ContactPlanningContext::HeadingFrameTerm ContactPlanningContext::frameTerm(
               -g * nominal->nomHeadingModelYawTraj[static_cast<size_t>(node)]};
 }
 
+vector2_t ContactPlanningContext::getNomPosLfootRtRfootEwrtWorldXy(
+    int node) const {
+  if (!hasHeading()) return vector2_t::Zero();
+  const BipedFeetArray<vector2_t>& nomPosFeetRtWorldEwrtWorldXy =
+      nominal->nomPosFeetRtWorldEwrtWorldXyTraj[static_cast<size_t>(node)];
+  return nomPosFeetRtWorldEwrtWorldXy[kContactLeftIndex] -
+         nomPosFeetRtWorldEwrtWorldXy[kContactRightIndex];
+}
+
 scalar_t ContactPlanningContext::getCmdErrYawHeadingRtWorld(int node) const {
   return input->cmdRateYawBaseRtWorld * static_cast<scalar_t>(node) * dt;
 }

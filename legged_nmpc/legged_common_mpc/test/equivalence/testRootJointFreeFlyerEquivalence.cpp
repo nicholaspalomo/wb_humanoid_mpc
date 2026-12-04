@@ -55,6 +55,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/orientation/EulerBoundary.h"
 #include "legged_nmpc/legged_common_mpc/test/equivalence/RootJointModelPair.h"
+#include "legged_nmpc/legged_common_mpc/test/equivalence/RootJointTwin.h"
 
 /*
  * The production root joint against Pinocchio's own floating base. The MPCs'
@@ -95,33 +96,6 @@ constexpr int kSamples = 100;
  * relative to the compared quantity (floor 1). */
 constexpr scalar_t kRoundOffTolerance = 1.0e-12;
 
-/** `model` with its root joint replaced by a FreeFlyer: every other joint,
- * inertia and frame copied in its order. */
-pinocchio::Model freeFlyerTwinOf(const pinocchio::Model& model) {
-  pinocchio::Model twin;
-  twin.name = model.name;
-  twin.gravity = model.gravity;
-  for (pinocchio::JointIndex joint = 1;
-       joint < static_cast<pinocchio::JointIndex>(model.njoints); ++joint) {
-    if (joint == 1) {
-      twin.addJoint(/*parent=*/0,
-                    pinocchio::JointModel(pinocchio::JointModelFreeFlyer()),
-                    model.jointPlacements[joint], model.names[joint]);
-    } else {
-      twin.addJoint(model.parents[joint], model.joints[joint],
-                    model.jointPlacements[joint], model.names[joint]);
-    }
-    twin.inertias[joint] = model.inertias[joint];
-  }
-  for (pinocchio::FrameIndex frame = 1;
-       frame < static_cast<pinocchio::FrameIndex>(model.nframes); ++frame) {
-    // The joints' inertias already include every body's: the frames add none.
-    twin.addFrame(model.frames[frame], /*append_inertia=*/false);
-  }
-  twin.armature = model.armature;
-  return twin;
-}
-
 /** J_m and (dJ_m/dt) v of a motion of the composite root: (F2) and (F3).
  * Passive data. */
 struct FreeFlyerMap {
@@ -151,8 +125,13 @@ class RootJointFreeFlyerEquivalence
         RootJointModelPair::Create(GetParam());
     ASSERT_TRUE(models.ok()) << models.status();
     models_ = *std::move(models);
-    freeFlyer_ = std::make_unique<pinocchio::Model>(
-        freeFlyerTwinOf(models_->quaternionModel()));
+    // The root replaced by a FreeFlyer, the armature kept.
+    absl::StatusOr<pinocchio::Model> twin =
+        withRootJoint(models_->quaternionModel(),
+                      pinocchio::JointModel(pinocchio::JointModelFreeFlyer()));
+    ASSERT_TRUE(twin.ok()) << twin.status();
+    twin->armature = models_->quaternionModel().armature;
+    freeFlyer_ = std::make_unique<pinocchio::Model>(*std::move(twin));
     ASSERT_EQ(freeFlyer_->nq, models_->quaternionModel().nq);
     ASSERT_EQ(freeFlyer_->nv, models_->quaternionModel().nv);
     ASSERT_EQ(freeFlyer_->nframes, models_->quaternionModel().nframes);

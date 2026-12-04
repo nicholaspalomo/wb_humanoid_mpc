@@ -29,6 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 
 #include "ocs2_core/Types.h"
@@ -191,5 +192,16 @@ class FootholdHeuristic : public LocomotionHeuristic {
    */
   virtual bool movesAnchor() const { return false; }
 };
+
+/** Rotates `planarVector` by `angle` [rad] about the vertical: the components
+ * in the heading frame into the world's for angle = yaw_base_rt_world, and back
+ * for -yaw_base_rt_world. */
+inline vector2_t rotateAboutVertical(const vector2_t& planarVector,
+                                     scalar_t angle) {
+  const scalar_t cosAngle = std::cos(angle);
+  const scalar_t sinAngle = std::sin(angle);
+  return vector2_t(cosAngle * planarVector.x() - sinAngle * planarVector.y(),
+                   sinAngle * planarVector.x() + cosAngle * planarVector.y());
+}
 
 }  // namespace ocs2::legged

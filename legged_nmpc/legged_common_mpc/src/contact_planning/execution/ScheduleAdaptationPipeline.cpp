@@ -43,27 +43,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/execution/ExecutionContext.h"
 #include "legged_common_mpc/contact_planning/execution/ExecutionRule.h"
 #include "legged_common_mpc/contact_planning/problem/TermCollection.h"
-#include "legged_common_mpc/gait/BipedModes.h"
 
 namespace ocs2::legged {
-
-namespace {
-
-bool footInContact(const ModeSchedule& schedule,
-                   size_t phaseIndex,
-                   size_t foot) {
-  return bipedFootContactsOfMode(schedule.modeSequence[phaseIndex])[foot];
-}
-
-/** First phase of the swing of `foot` that contains phase `index` (the foot is
- * out of contact in `index`). */
-size_t firstSwingPhase(const ModeSchedule& schedule,
-                       size_t foot,
-                       size_t index) {
-  while (index > 0 && !footInContact(schedule, index - 1, foot)) --index;
-  return index;
-}
-}  // namespace
 
 BipedFeetArray<ContactEventReport> adaptScheduleWithRules(
     ModeSchedule& schedule,

@@ -279,23 +279,36 @@ vector_t FrictionForceConeConstraint::getValue(
                             .value);
 }
 
+FrictionForceConeConstraint::ConeLinearization
+FrictionForceConeConstraint::linearizeCone(scalar_t time,
+                                           const vector_t& state,
+                                           const vector_t& input) const {
+  ConeLinearization linearization;
+  linearization.forceContactEwrtSurface = computeForceContactEwrtSurface(
+      time, state, input, /*withStateJacobian=*/true);
+  linearization.inputJacobianForceContactEwrtSurface =
+      computeInputJacobianForceContactEwrtSurface(
+          linearization.forceContactEwrtSurface.rotmatParamRtSurface);
+  linearization.coneLocalDerivatives =
+      computeConeLocalDerivatives(linearization.forceContactEwrtSurface.value);
+  linearization.coneDerivatives = computeConeConstraintDerivatives(
+      linearization.coneLocalDerivatives,
+      linearization.inputJacobianForceContactEwrtSurface);
+  return linearization;
+}
+
 VectorFunctionLinearApproximation
 FrictionForceConeConstraint::getLinearApproximation(
     scalar_t time,
     const vector_t& state,
     const vector_t& input,
     const PreComputation& /*preComp*/) const {
-  const ForceContactEwrtSurface forceContactEwrtSurface =
-      computeForceContactEwrtSurface(time, state, input,
-                                     /*withStateJacobian=*/true);
-
-  const LocalForceDerivatives inputJacobianForceContactEwrtSurface =
-      computeInputJacobianForceContactEwrtSurface(
-          forceContactEwrtSurface.rotmatParamRtSurface);
-  const ConeLocalDerivatives coneLocalDerivatives =
-      computeConeLocalDerivatives(forceContactEwrtSurface.value);
-  const ConeDerivatives coneDerivatives = computeConeConstraintDerivatives(
-      coneLocalDerivatives, inputJacobianForceContactEwrtSurface);
+  const ConeLinearization linearization = linearizeCone(time, state, input);
+  const ForceContactEwrtSurface& forceContactEwrtSurface =
+      linearization.forceContactEwrtSurface;
+  const ConeLocalDerivatives& coneLocalDerivatives =
+      linearization.coneLocalDerivatives;
+  const ConeDerivatives& coneDerivatives = linearization.coneDerivatives;
 
   VectorFunctionLinearApproximation linearApproximation;
   linearApproximation.f = coneConstraint(forceContactEwrtSurface.value);
@@ -317,17 +330,14 @@ FrictionForceConeConstraint::getQuadraticApproximation(
     const vector_t& state,
     const vector_t& input,
     const PreComputation& /*preComp*/) const {
-  const ForceContactEwrtSurface forceContactEwrtSurface =
-      computeForceContactEwrtSurface(time, state, input,
-                                     /*withStateJacobian=*/true);
-
-  const LocalForceDerivatives inputJacobianForceContactEwrtSurface =
-      computeInputJacobianForceContactEwrtSurface(
-          forceContactEwrtSurface.rotmatParamRtSurface);
-  const ConeLocalDerivatives coneLocalDerivatives =
-      computeConeLocalDerivatives(forceContactEwrtSurface.value);
-  const ConeDerivatives coneDerivatives = computeConeConstraintDerivatives(
-      coneLocalDerivatives, inputJacobianForceContactEwrtSurface);
+  const ConeLinearization linearization = linearizeCone(time, state, input);
+  const ForceContactEwrtSurface& forceContactEwrtSurface =
+      linearization.forceContactEwrtSurface;
+  const ConeLocalDerivatives& coneLocalDerivatives =
+      linearization.coneLocalDerivatives;
+  const ConeDerivatives& coneDerivatives = linearization.coneDerivatives;
+  const LocalForceDerivatives& inputJacobianForceContactEwrtSurface =
+      linearization.inputJacobianForceContactEwrtSurface;
 
   VectorFunctionQuadraticApproximation quadraticApproximation;
   quadraticApproximation.f = coneConstraint(forceContactEwrtSurface.value);

@@ -39,6 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/BipedFeet.h"
 #include "legged_common_mpc/contact_planning/ContactScheduleAdaptation.h"
 #include "legged_common_mpc/gait/BipedModes.h"
+#include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 
 namespace ocs2::legged {
 
@@ -46,20 +47,6 @@ namespace {
 
 // The biped's two feet, which every case here is written for.
 constexpr size_t kNumFeet = static_cast<size_t>(kBipedFootCount);
-
-/**
- * The value of `optional`, or a failed expectation and a value-initialized T. A
- * test reads an optional through it, or after an `if (!x.has_value()) FAIL()`,
- * because bugprone-unchecked-optional-access does not see googletest's ASSERTs.
- */
-template <typename T>
-T valueOrFailure(std::optional<T> optional) {
-  if (!optional.has_value()) {
-    ADD_FAILURE() << "the optional has no value";
-    return T();
-  }
-  return *std::move(optional);
-}
 
 /** Alternating single supports of `period` seconds each, starting with the left
  * foot in swing at t = 0. */

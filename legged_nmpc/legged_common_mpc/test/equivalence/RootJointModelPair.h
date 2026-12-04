@@ -37,6 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <numbers>
 #include <random>
 #include <string>
+#include <utility>
 
 #include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
@@ -304,5 +305,45 @@ scalar_t maxAbs(const matrix_t& m);
 /** The symmetric matrix whose upper triangle is that of `upper`:
  * pinocchio::crba fills only the upper triangle. */
 matrix_t symmetricFromUpper(const matrix_t& upper);
+
+/**
+ * The fixture of the root-joint suites, parameterized by the robot: both
+ * models of the robot (models_), and the chart's motion and velocity maps of
+ * an Euler motion, which fail the test when the chart refuses the motion. A
+ * suite names it with an alias (`using RootJointKinematicsEquivalence =
+ * RootJointEquivalenceTest;`). Not thread-safe, as any gtest fixture.
+ */
+class RootJointEquivalenceTest
+    : public ::testing::TestWithParam<EquivalenceRobot> {
+ protected:
+  void SetUp() override {
+    absl::StatusOr<std::unique_ptr<RootJointModelPair>> models =
+        RootJointModelPair::Create(GetParam());
+    ASSERT_TRUE(models.ok()) << models.status();
+    models_ = *std::move(models);
+  }
+
+  /** The motion `eulerMotion` on the quaternion root; fails the test when the
+   * chart refuses it. */
+  PinocchioMotion quaternionModelMotion(
+      const PinocchioMotion& eulerMotion) const {
+    absl::StatusOr<PinocchioMotion> motion =
+        quaternionModelMotionOf(eulerMotion, models_->pinocchioStateLayout());
+    EXPECT_TRUE(motion.ok()) << motion.status();
+    return motion.ok() ? *std::move(motion) : PinocchioMotion{};
+  }
+
+  /** The chart's generalized velocity maps at `eulerMotion`; fails the test
+   * when the chart refuses it. */
+  ChartVelocityMaps generalizedVelocityMaps(
+      const PinocchioMotion& eulerMotion) const {
+    absl::StatusOr<ChartVelocityMaps> maps = chartGeneralizedVelocityMapsAt(
+        eulerMotion, models_->pinocchioStateLayout());
+    EXPECT_TRUE(maps.ok()) << maps.status();
+    return maps.ok() ? *std::move(maps) : ChartVelocityMaps{};
+  }
+
+  std::unique_ptr<RootJointModelPair> models_;
+};
 
 }  // namespace ocs2::legged

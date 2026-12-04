@@ -62,6 +62,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_mpc_config/task_file.nproto.pb.h"
 #include "legged_mpc_config/task_file.pb.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "nproto/Textproto.h"
 
 namespace ocs2::legged {
@@ -991,51 +992,6 @@ constexpr const char* absl_nonnull kShippedTaskFiles[] = {
 // LINT.ThenChange(//legged_nmpc/legged_common_mpc/BUILD.bazel:formulation_shipped_task_files_data)
 // clang-format on
 
-std::vector<std::filesystem::path> runfilesRoots() {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-    roots.emplace_back(std::filesystem::path(srcDir) / "wb_humanoid_mpc");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  return roots;
-}
-
-std::string runfilePath(absl::string_view relativePath) {
-  for (const std::filesystem::path& root : runfilesRoots()) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) return candidate.string();
-  }
-  return std::string();
-}
-
-/** Every robot_models/<robot>/<package>/config/mpc/task.textproto in the
- * runfiles, relative to the runfiles root, sorted. */
-std::vector<std::string> taskFilesInRunfiles() {
-  std::vector<std::string> found;
-  for (const std::filesystem::path& root : runfilesRoots()) {
-    const std::filesystem::path robotModels = root / "robot_models";
-    if (!std::filesystem::is_directory(robotModels)) continue;
-    for (const std::filesystem::directory_entry& robot :
-         std::filesystem::directory_iterator(robotModels)) {
-      if (!robot.is_directory()) continue;
-      for (const std::filesystem::directory_entry& package :
-           std::filesystem::directory_iterator(robot.path())) {
-        if (!package.is_directory()) continue;
-        const std::string relativePath = absl::StrCat(
-            "robot_models/", robot.path().filename().string(), "/",
-            package.path().filename().string(), "/config/mpc/task.textproto");
-        if (std::filesystem::exists(root / relativePath)) {
-          found.push_back(relativePath);
-        }
-      }
-    }
-    break;
-  }
-  std::sort(found.begin(), found.end());
-  return found;
-}
-
 class ShippedTaskFileFormulation
     : public ::testing::TestWithParam<const char* absl_nonnull> {
  protected:
@@ -1163,7 +1119,8 @@ INSTANTIATE_TEST_SUITE_P(
 TEST(ShippedTaskFileScan, theTaskFilesInTheRunfilesAreExactlyTheList) {
   // A robot whose package is in `data` but not in kShippedTaskFiles would never
   // be checked, and nothing would say so.
-  const std::vector<std::string> found = taskFilesInRunfiles();
+  const std::vector<std::string> found =
+      taskFilesInRunfiles(/*packageSuffix=*/"");
   ASSERT_GE(found.size(), std::size(kShippedTaskFiles))
       << "the runfiles walk found only: " << absl::StrJoin(found, ", ");
   std::vector<std::string> listed(std::begin(kShippedTaskFiles),

@@ -444,7 +444,8 @@ cc_library(
         # The typed configuration schemas and their strict parser (legged_nmpc/legged_mpc_config).
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
         "//legged_nmpc/legged_mpc_config:config_nproto",
-        # The FNV-1a constants of the footprint fingerprint and the basis-library key.
+        # The FNV-1a constants of the hash accumulator (common/Fnv1a64Hash.h): the model and footprint fingerprints and the
+        # basis-library key.
         "//tools/nproto:fnv1a64_constants",
         "//tools/nproto:nproto_runtime",
         # The nproto options the reload classes of the schemas read (config/ConfigReload.h).
@@ -502,6 +503,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_common_mpc/test/testMpcFormulationConfig.cpp:formulation_shipped_task_files)
     deps = [
         ":legged_common_mpc",
+        ":runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core_types",
@@ -535,6 +537,7 @@ cc_test(
     deps = [
         ":legged_common_mpc",
         ":legged_common_mpc_types",
+        ":runfile_paths",
         ":state_layout",
         ":status_test_macros",
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
@@ -802,6 +805,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_common_mpc/test/testShippedLocomotionHeuristicBlocks.cpp:shipped_centroidal_task_files)
     deps = [
         ":legged_common_mpc",
+        ":runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//tools/nproto:nproto_runtime",
@@ -824,6 +828,7 @@ cc_test(
         ":contact_planning_core",
         ":legged_common_mpc",
         ":legged_common_mpc_types",
+        ":status_test_macros",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
         "@abseil-cpp//absl/base:nullability",
@@ -1330,6 +1335,7 @@ cc_test(
     deps = [
         ":legged_common_mpc",
         ":legged_common_mpc_types",
+        ":runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core_types",
@@ -1416,20 +1422,15 @@ cc_test(
     size = "small",
     srcs = ["test/testTuningLayoutDeviation.cpp"],
     copts = FIRST_PARTY_COPTS,
-    data = [
-        "//robot_models/drc_atlas/drc_atlas_centroidal_mpc",
-        "//robot_models/drc_atlas/drc_atlas_description",
-        "//robot_models/unitree_g1/g1_description",
-        "//robot_models/unitree_g1/g1_wb_mpc",
-    ],
     deps = [
         ":legged_common_mpc",
         ":legged_common_mpc_types",
         ":orientation",
         ":quaternion_layout_robot_model",
+        ":shipped_layout_robots",
+        ":random_weights",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
-        "//robot_runtime/robot_core:resource_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status:statusor",
         "@googletest//:gtest_main",
@@ -1445,20 +1446,15 @@ cc_test(
     size = "small",
     srcs = ["test/testTuningQuadraticCost.cpp"],
     copts = FIRST_PARTY_COPTS,
-    data = [
-        "//robot_models/drc_atlas/drc_atlas_centroidal_mpc",
-        "//robot_models/drc_atlas/drc_atlas_description",
-        "//robot_models/unitree_g1/g1_description",
-        "//robot_models/unitree_g1/g1_wb_mpc",
-    ],
     deps = [
         ":legged_common_mpc",
         ":legged_common_mpc_types",
         ":orientation",
         ":quaternion_layout_robot_model",
+        ":shipped_layout_robots",
+        ":random_weights",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
-        "//robot_runtime/robot_core:resource_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -1474,18 +1470,14 @@ cc_test(
     size = "small",
     srcs = ["test/testInputQuadraticCost.cpp"],
     copts = FIRST_PARTY_COPTS,
-    data = [
-        "//robot_models/drc_atlas/drc_atlas_centroidal_mpc",
-        "//robot_models/drc_atlas/drc_atlas_description",
-    ],
     deps = [
         ":legged_common_mpc",
         ":layout_robot_model",
+        ":shipped_atlas",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
         "//lib/ocs2:ocs2_pinocchio_interface",
-        "//robot_runtime/robot_core:resource_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -1504,21 +1496,17 @@ cc_test(
     size = "small",
     srcs = ["test/testReferenceConsumersFollowTheModelLayout.cpp"],
     copts = FIRST_PARTY_COPTS,
-    data = [
-        "//robot_models/drc_atlas/drc_atlas_centroidal_mpc",
-        "//robot_models/drc_atlas/drc_atlas_description",
-    ],
     deps = [
         ":contact_planning_core",
         ":legged_common_mpc",
         ":legged_common_mpc_types",
         ":orientation",
         ":quaternion_layout_robot_model",
+        ":shipped_atlas",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
         "//lib/ocs2:ocs2_pinocchio_interface",
-        "//robot_runtime/robot_core:resource_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/functional:any_invocable",
         "@abseil-cpp//absl/status",
@@ -1619,6 +1607,18 @@ cc_test(
         "//lib/ocs2:ocs2_core_types",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The FNV-1a 64 accumulator of the fingerprints and cache keys (common/Fnv1a64Hash.h) against the published vectors.
+cc_test(
+    name = "testFnv1a64Hash",
+    size = "small",
+    srcs = ["test/testFnv1a64Hash.cpp"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        ":legged_common_mpc",
         "@googletest//:gtest_main",
     ],
 )
@@ -1795,6 +1795,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     deps = [
         ":contact_planning_core",
+        ":contact_planning_test_inputs",
         ":legged_common_mpc_types",
         ":status_test_macros",
         "//lib/ocs2:ocs2_core_types",
@@ -1813,6 +1814,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     deps = [
         ":contact_planning_core",
+        ":contact_planning_test_inputs",
         ":legged_common_mpc_types",
         ":status_test_macros",
         "//lib/ocs2:ocs2_core",
@@ -1896,22 +1898,18 @@ cc_test(
     size = "small",
     srcs = ["test/testPlannedHeadingOverrideAcom.cpp"],
     copts = FIRST_PARTY_COPTS,
-    data = [
-        "//robot_models/drc_atlas/drc_atlas_centroidal_mpc",
-        "//robot_models/drc_atlas/drc_atlas_description",
-    ],
     deps = [
         ":contact_planning_core",
         ":legged_common_mpc",
         ":legged_common_mpc_types",
         ":orientation",
         ":quaternion_layout_robot_model",
+        ":shipped_atlas",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
         "//lib/ocs2:ocs2_pinocchio_interface",
         "//lib/ocs2:ocs2_robotic_tools",
-        "//robot_runtime/robot_core:resource_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -2084,8 +2082,10 @@ cc_test(
     srcs = ["test/testContactPhaseResetting.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":biped_schedule_builders",
         ":contact_planning_core",
         ":legged_common_mpc_types",
+        ":status_test_macros",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
         "@abseil-cpp//absl/base:nullability",
@@ -2119,6 +2119,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     deps = [
         ":contact_planning_core",
+        ":contact_planning_test_inputs",
         ":legged_common_mpc_types",
         "//lib/ocs2:ocs2_core_types",
         "@abseil-cpp//absl/base:nullability",
@@ -2135,6 +2136,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     deps = [
         ":contact_planning_core",
+        ":contact_planning_test_inputs",
         ":legged_common_mpc_types",
         ":status_test_macros",
         "//lib/ocs2:ocs2_core",
@@ -2155,7 +2157,9 @@ cc_test(
     srcs = ["test/testHlipPlanConsistency.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":biped_schedule_builders",
         ":contact_planning_core",
+        ":contact_planning_test_inputs",
         ":legged_common_mpc_types",
         ":status_test_macros",
         "//lib/ocs2:ocs2_core",
@@ -2191,6 +2195,7 @@ cc_test(
     srcs = ["test/testContactPlan.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":biped_schedule_builders",
         ":contact_planning_core",
         ":legged_common_mpc_types",
         ":status_test_macros",
@@ -2246,6 +2251,7 @@ cc_test(
     srcs = ["test/testTargetContactPose.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":biped_schedule_builders",
         ":contact_planning_core",
         ":legged_common_mpc_types",
         "//lib/ocs2:ocs2_core",
@@ -2283,6 +2289,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     deps = [
         ":contact_planning_core",
+        ":contact_planning_test_inputs",
         ":legged_common_mpc_types",
         ":status_test_macros",
         "//lib/ocs2:ocs2_core",
@@ -2311,6 +2318,7 @@ cc_test(
     data = glob(["test/data/contact_planning/*.txt"], allow_empty = True),
     deps = [
         ":contact_planning_core",
+        ":contact_planning_test_inputs",
         ":legged_common_mpc_types",
         ":status_test_macros",
         "//lib/ocs2:ocs2_core_types",
@@ -2342,6 +2350,7 @@ cc_test(
     deps = [
         ":legged_common_mpc",
         ":legged_common_mpc_types",
+        ":runfile_paths",
         ":status_test_macros",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
@@ -2371,6 +2380,7 @@ cc_test(
         ":legged_common_mpc",
         ":legged_common_mpc_types",
         ":orientation",
+        ":runfile_paths",
         ":status_test_macros",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core",
@@ -2399,6 +2409,7 @@ cc_test(
     deps = [
         ":legged_common_mpc",
         ":legged_common_mpc_types",
+        ":runfile_paths",
         ":status_test_macros",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_pinocchio_interface",
@@ -2466,6 +2477,7 @@ cc_test(
     deps = [
         ":legged_common_mpc",
         ":legged_common_mpc_types",
+        ":runfile_paths",
         ":status_test_macros",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_centroidal_model",
@@ -2613,19 +2625,12 @@ cc_test(
     size = "small",
     srcs = ["test/testConfigurationTangent.cpp"],
     copts = FIRST_PARTY_COPTS,
-    # LINT.IfChange(configuration_tangent_data)
-    data = [
-        "//robot_models/drc_atlas/drc_atlas_centroidal_mpc",
-        "//robot_models/drc_atlas/drc_atlas_description",
-        "//robot_models/unitree_g1/g1_description",
-        "//robot_models/unitree_g1/g1_wb_mpc",
-    ],
-    # LINT.ThenChange(//legged_nmpc/legged_common_mpc/test/testConfigurationTangent.cpp:configuration_tangent_robots)
     deps = [
         ":legged_common_mpc",
         ":legged_common_mpc_types",
         ":orientation",
         ":quaternion_layout_robot_model",
+        ":shipped_layout_robots",
         "//lib/ocs2:ocs2_centroidal_model",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
@@ -2731,6 +2736,110 @@ cc_library(
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status:statusor",
         "@eigen",
+    ],
+)
+
+# The biped mode schedules of the schedule tests (test/support/BipedScheduleBuilders.h).
+cc_library(
+    name = "biped_schedule_builders",
+    testonly = True,
+    hdrs = ["test/support/BipedScheduleBuilders.h"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        ":legged_common_mpc_types",
+        "//lib/ocs2:ocs2_core",
+        "//lib/ocs2:ocs2_core_types",
+    ],
+)
+
+# The LIP and H-LIP planner configurations and inputs of the contact planner tests
+# (test/support/ContactPlanningTestInputs.h).
+cc_library(
+    name = "contact_planning_test_inputs",
+    testonly = True,
+    hdrs = ["test/support/ContactPlanningTestInputs.h"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        ":contact_planning_core",
+        ":legged_common_mpc_types",
+        "@abseil-cpp//absl/status",
+        "@googletest//:gtest",
+    ],
+)
+
+# Random vectors and symmetric positive definite weights of the cost tests (test/support/RandomWeights.h).
+cc_library(
+    name = "random_weights",
+    testonly = True,
+    hdrs = ["test/support/RandomWeights.h"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        "//lib/ocs2:ocs2_core_types",
+        "@eigen",
+    ],
+)
+
+# The shipped centroidal DRC Atlas's files in the runfiles, its settings and its Pinocchio model
+# (test/support/ShippedAtlas.h), for the tests that need no robot model package.
+cc_library(
+    name = "shipped_atlas",
+    testonly = True,
+    hdrs = ["test/support/ShippedAtlas.h"],
+    copts = FIRST_PARTY_COPTS,
+    # LINT.IfChange(shipped_atlas_data)
+    data = [
+        "//robot_models/drc_atlas/drc_atlas_centroidal_mpc",
+        "//robot_models/drc_atlas/drc_atlas_description",
+    ],
+    # LINT.ThenChange(//legged_nmpc/legged_common_mpc/test/support/ShippedAtlas.h:shipped_atlas_files)
+    deps = [
+        ":legged_common_mpc",
+        "//legged_nmpc/legged_mpc_config:config_nproto",
+        "//lib/ocs2:ocs2_pinocchio_interface",
+        "//robot_runtime/robot_core:resource_paths",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
+    ],
+)
+
+# One shipped robot per quaternion layout, the centroidal DRC Atlas and the whole-body G1, with their files in the
+# runfiles (test/support/ShippedLayoutRobots.h).
+cc_library(
+    name = "shipped_layout_robots",
+    testonly = True,
+    hdrs = ["test/support/ShippedLayoutRobots.h"],
+    copts = FIRST_PARTY_COPTS,
+    # LINT.IfChange(shipped_layout_robots_data)
+    data = [
+        "//robot_models/drc_atlas/drc_atlas_centroidal_mpc",
+        "//robot_models/drc_atlas/drc_atlas_description",
+        "//robot_models/unitree_g1/g1_description",
+        "//robot_models/unitree_g1/g1_wb_mpc",
+    ],
+    # LINT.ThenChange(//legged_nmpc/legged_common_mpc/test/support/ShippedLayoutRobots.h:shipped_layout_robots)
+    deps = [
+        ":legged_common_mpc",
+        "//robot_runtime/robot_core:resource_paths",
+        "@abseil-cpp//absl/base:nullability",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
+        "@googletest//:gtest",
+    ],
+)
+
+# The data files of a test in its runfiles (test/support/RunfilePaths.h): runfilePath() on robot::resolveResourcePath()
+# and the walk of the shipped task files.
+cc_library(
+    name = "runfile_paths",
+    testonly = True,
+    hdrs = ["test/support/RunfilePaths.h"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        "//robot_runtime/robot_core:resource_paths",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@googletest//:gtest",
     ],
 )
 
@@ -2935,15 +3044,12 @@ cc_test(
     size = "small",
     srcs = glob(["test/parameter_update/*.cpp"]),
     copts = FIRST_PARTY_COPTS,
-    data = [
-        "//robot_models/drc_atlas/drc_atlas_centroidal_mpc",
-        "//robot_models/drc_atlas/drc_atlas_description",
-    ],
     deps = [
         ":legged_common_mpc",
         ":legged_common_mpc_types",
         ":layout_robot_model",
         ":orientation",
+        ":shipped_atlas",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_centroidal_model",
         "//lib/ocs2:ocs2_core",
@@ -2952,7 +3058,6 @@ cc_test(
         "//lib/ocs2:ocs2_oc",
         "//lib/ocs2:ocs2_pinocchio_interface",
         "//lib/ocs2:ocs2_sqp",
-        "//robot_runtime/robot_core:resource_paths",
         "@abseil-cpp//absl/base:core_headers",
         "@abseil-cpp//absl/base:log_severity",
         "@abseil-cpp//absl/base:nullability",

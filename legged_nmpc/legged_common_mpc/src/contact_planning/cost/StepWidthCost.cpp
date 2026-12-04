@@ -30,7 +30,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/cost/StepWidthCost.h"
 
 #include <cmath>
-#include <cstddef>
 #include <string>
 
 #include "absl/strings/str_cat.h"
@@ -67,15 +66,7 @@ void StepWidthCost::addToStage(const ContactPlanningContext& ctx,
     xc.emplace_back(idx_.posFeetRtWorldEwrtWorld[1][axis], -ey(axis));
   }
   const vector2_t nomPosLfootRtRfootEwrtWorldXy =
-      ctx.hasHeading()
-          ? vector2_t(
-                ctx.nominal
-                    ->nomPosFeetRtWorldEwrtWorldXyTraj[static_cast<size_t>(
-                        node)][0] -
-                ctx.nominal
-                    ->nomPosFeetRtWorldEwrtWorldXyTraj[static_cast<size_t>(
-                        node)][1])
-          : vector2_t(vector2_t::Zero());
+      ctx.getNomPosLfootRtRfootEwrtWorldXy(node);
   const ContactPlanningContext::HeadingFrameTerm frameTerm =
       ctx.frameTerm(node, /*axis=*/1, nomPosLfootRtRfootEwrtWorldXy);
   const scalar_t g = frameTerm.gain;

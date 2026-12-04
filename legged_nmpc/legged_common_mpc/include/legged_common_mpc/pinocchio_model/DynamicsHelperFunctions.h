@@ -36,6 +36,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <vector>
 
+#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/types/span.h"
@@ -268,111 +269,97 @@ inline scalar_t computeRobotWeight(
   return computeTotalMass(pinocchioInterface.getModel()) * kGravityMagnitude;
 }
 
-inline vector_t weightCompensatingInput(
-    const PinocchioInterface& pinocchioInterface,
-    const BipedFeetArray<bool>& contactFlags,
-    const MpcRobotModelBase<scalar_t>& mpcRobotModel) {
-  const scalar_t weight = computeRobotWeight(pinocchioInterface);
-  const size_t numStanceLegs = numberOfLegsInContacts(contactFlags);
-  vector_t input = vector_t::Zero(mpcRobotModel.getInputDim());
-  if (numStanceLegs > 0) {
-    // NOTE: uses the input-only setter, i.e. the force is written in the frame
-    // of the input parameterization (world frame for wrench-space models, local
-    // contact frame for basis-vector inputs). For a flat foot the vertical
-    // force is identical in both frames. Prefer the state-aware overload below
-    // when a state is available.
-    const vector3_t forceContactEwrtParam(0.0, 0.0, weight / numStanceLegs);
-    for (size_t i = 0; i < contactFlags.size(); ++i) {
-      if (contactFlags[i]) {
-        mpcRobotModel.setForceContactEwrtParam(input, forceContactEwrtParam, i);
-      }
-    }
-  }
-  return input;
-}
+namespace internal {
 
 /**
- * weightCompensatingInput() of the contacts `contactFlags` says are active, for
- * a contact set of any size: the robot's weight shared evenly by them as
- * vertical forces through the input-only setter, and zero joint velocities.
- * Zero when no contact is active. Contact i of the mask is contact i of
- * `mpcRobotModel`'s set.
+ * The weight-compensating input of every weightCompensatingInput() overload:
+ * the robot's weight shared evenly by the contacts `contactFlags` says are
+ * active, as vertical forces, and zero joint velocities; zero when no contact
+ * is active. With `state` null the force is written through the input-only
+ * setter, otherwise through the world-frame setter at `*state`. A biped's
+ * reference is bit-identical whichever overload it is built with, since all of
+ * them divide the weight by the count here.
  */
-inline vector_t weightCompensatingInput(
+inline vector_t weightCompensatingInputOfMask(
     const PinocchioInterface& pinocchioInterface,
     ContactMask contactFlags,
-    const MpcRobotModelBase<scalar_t>& mpcRobotModel) {
+    const MpcRobotModelBase<scalar_t>& mpcRobotModel,
+    const vector_t* absl_nullable state) {
   const scalar_t weight = computeRobotWeight(pinocchioInterface);
   const size_t numStanceContacts = contactFlags.numActive();
   vector_t input = vector_t::Zero(mpcRobotModel.getInputDim());
   if (numStanceContacts == 0) return input;
-  // The same arithmetic as the two-foot overload above, so that a biped's
-  // reference is bit-identical whichever of the two it is built with.
-  const vector3_t forceContactEwrtParam(
+  const vector3_t weightShare(
       0.0, 0.0, weight / static_cast<scalar_t>(numStanceContacts));
   for (size_t i = 0; i < contactFlags.size(); ++i) {
-    if (contactFlags[i]) {
-      mpcRobotModel.setForceContactEwrtParam(input, forceContactEwrtParam, i);
+    if (!contactFlags[i]) continue;
+    if (state == nullptr) {
+      mpcRobotModel.setForceContactEwrtParam(input, weightShare, i);
+    } else {
+      mpcRobotModel.setForceContactEwrtWorld(*state, input, weightShare, i);
     }
   }
   return input;
 }
 
-///
-/// @brief Computes the weight-compensating input (evenly distributed vertical
-/// world-frame forces) for the given state. The state is used to express the
-/// world-frame force correctly in the input parameterization (e.g. rotated into
-/// the local contact frame for basis-vector inputs).
-///
-/// @param pinocchioInterface Pinocchio interface.
-/// @param contactFlags Contact flags.
-/// @param mpcRobotModel MPC robot model.
-/// @param state Current MPC state.
-///
-/// @return input with weight-compensating contact forces and zero joint
-/// velocities.
+/** The mask of the biped's stance flags, contact i being foot i. */
+inline ContactMask contactMaskOfBipedFlags(
+    const BipedFeetArray<bool>& contactFlags) {
+  ContactMask mask(contactFlags.size());
+  for (size_t i = 0; i < contactFlags.size(); ++i) {
+    mask.set(i, contactFlags[i]);
+  }
+  return mask;
+}
+
+}  // namespace internal
+
+// The weight-compensating input of the active contacts: the robot's weight
+// shared evenly by them as vertical forces, and zero joint velocities; zero
+// when no contact is active. Contact i of the flags is contact i of
+// `mpcRobotModel`'s set, of any size for a ContactMask.
+//
+// Without a state the force goes through the input-only setter, i.e. it is
+// written in the frame of the input parameterization (world frame for
+// wrench-space models, local contact frame for basis-vector inputs); for a flat
+// foot the vertical force is identical in both frames. With `state` it is a
+// world-frame force expressed in the input parameterization at that state (e.g.
+// rotated into the local contact frame for basis-vector inputs); prefer it
+// when a state is available.
+inline vector_t weightCompensatingInput(
+    const PinocchioInterface& pinocchioInterface,
+    const BipedFeetArray<bool>& contactFlags,
+    const MpcRobotModelBase<scalar_t>& mpcRobotModel) {
+  return internal::weightCompensatingInputOfMask(
+      pinocchioInterface, internal::contactMaskOfBipedFlags(contactFlags),
+      mpcRobotModel, /*state=*/nullptr);
+}
+
+inline vector_t weightCompensatingInput(
+    const PinocchioInterface& pinocchioInterface,
+    ContactMask contactFlags,
+    const MpcRobotModelBase<scalar_t>& mpcRobotModel) {
+  return internal::weightCompensatingInputOfMask(
+      pinocchioInterface, contactFlags, mpcRobotModel, /*state=*/nullptr);
+}
 
 inline vector_t weightCompensatingInput(
     const PinocchioInterface& pinocchioInterface,
     const BipedFeetArray<bool>& contactFlags,
     const MpcRobotModelBase<scalar_t>& mpcRobotModel,
     const vector_t& state) {
-  const scalar_t weight = computeRobotWeight(pinocchioInterface);
-  const size_t numStanceLegs = numberOfLegsInContacts(contactFlags);
-  vector_t input = vector_t::Zero(mpcRobotModel.getInputDim());
-  if (numStanceLegs > 0) {
-    const vector3_t forceContactEwrtWorld(0.0, 0.0, weight / numStanceLegs);
-    for (size_t i = 0; i < contactFlags.size(); ++i) {
-      if (contactFlags[i]) {
-        mpcRobotModel.setForceContactEwrtWorld(state, input,
-                                               forceContactEwrtWorld, i);
-      }
-    }
-  }
-  return input;
+  return internal::weightCompensatingInputOfMask(
+      pinocchioInterface, internal::contactMaskOfBipedFlags(contactFlags),
+      mpcRobotModel, &state);
 }
 
-/** The state-aware weightCompensatingInput() of the contacts `contactFlags`
- * says are active, for a contact set of any size: vertical world-frame forces
- * written through the world-frame setter at `state`. */
 inline vector_t weightCompensatingInput(
     const PinocchioInterface& pinocchioInterface,
     ContactMask contactFlags,
     const MpcRobotModelBase<scalar_t>& mpcRobotModel,
     const vector_t& state) {
-  const scalar_t weight = computeRobotWeight(pinocchioInterface);
-  const size_t numStanceContacts = contactFlags.numActive();
-  vector_t input = vector_t::Zero(mpcRobotModel.getInputDim());
-  if (numStanceContacts == 0) return input;
-  const vector3_t forceContactEwrtWorld(
-      0.0, 0.0, weight / static_cast<scalar_t>(numStanceContacts));
-  for (size_t i = 0; i < contactFlags.size(); ++i) {
-    if (contactFlags[i]) {
-      mpcRobotModel.setForceContactEwrtWorld(state, input,
-                                             forceContactEwrtWorld, i);
-    }
-  }
-  return input;
+  return internal::weightCompensatingInputOfMask(
+      pinocchioInterface, contactFlags, mpcRobotModel, &state);
 }
 
 template <typename SCALAR_T>

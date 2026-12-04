@@ -81,15 +81,7 @@ void FootSeparationConstraint::addRows(const ContactPlanningContext& ctx,
                       -rotmatHeadingRtWorld[static_cast<size_t>(axis)](w));
     }
     const vector2_t nomPosLfootRtRfootEwrtWorldXy =
-        ctx.hasHeading()
-            ? vector2_t(
-                  ctx.nominal
-                      ->nomPosFeetRtWorldEwrtWorldXyTraj[static_cast<size_t>(
-                          node)][0] -
-                  ctx.nominal
-                      ->nomPosFeetRtWorldEwrtWorldXyTraj[static_cast<size_t>(
-                          node)][1])
-            : vector2_t(vector2_t::Zero());
+        ctx.getNomPosLfootRtRfootEwrtWorldXy(node);
     const ContactPlanningContext::HeadingFrameTerm frameTerm =
         ctx.frameTerm(node, axis, nomPosLfootRtRfootEwrtWorldXy);
     const scalar_t g = frameTerm.gain;

@@ -45,7 +45,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Types.h"
 
 #include "legged_common_mpc/common/BipedFeet.h"
-#include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/contact_planning/ContactPlan.h"
 #include "legged_common_mpc/contact_planning/ContactPlanningConfig.h"
 #include "legged_common_mpc/contact_planning/LipContactPlanner.h"
@@ -53,6 +52,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/OcpQpHpipm.h"
 #include "legged_common_mpc/contact_planning/logic/ContactLogicState.h"
 #include "legged_common_mpc/contact_planning/problem/Layout.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ContactPlanningTestInputs.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 
 namespace ocs2::legged {
@@ -302,60 +302,6 @@ bool alternateFromTheFirstBinary(MiqpAssignment& assignment) {
   return true;
 }
 
-/**
- * The configuration the binary-layout checks below run the planner on.
- *
- * It mirrors the fixture of the term tests rather than inventing a formulation
- * of its own, so that what is pinned is the layout of the shipped point-mass
- * planner: the mandatory lip_com and foothold_integrator blocks, in that order.
- */
-ContactPlanningConfig makePlannerConfig() {
-  ContactPlanningConfig config;
-  config.planner.dt = 0.1;
-  config.planner.numNodes = 12;
-  config.planner.commitTime = 0.0;
-  config.shared.nomPosComRtFeetmeanEwrtWorldZ = 0.85;
-  config.shared.gaitLimits.minSwingDuration = 0.3;
-  config.shared.gaitLimits.maxSwingDuration = 0.5;
-  config.shared.gaitLimits.minContactDuration = 0.15;
-  config.shared.gaitLimits.minDoubleSupportDuration = 0.1;
-  EXPECT_EQ(config.validateStatus(), absl::OkStatus());
-  return config;
-}
-
-/**
- * The same formulation with the heading model, which appends a third model
- * block with four more inputs per node.
- *
- * The heading block declares no binaries, so the binary list must come out
- * exactly as it does without it. That is the half of the agreement a new model
- * block could break without any other test noticing: `contactBinaryIndex`
- * hard-codes kNumFeet binaries per node in the feet's own order, while
- * `binaryVariables` concatenates whatever the blocks declare, in the blocks'
- * order.
- */
-ContactPlanningConfig makeHeadingPlannerConfig() {
-  ContactPlanningConfig config = makePlannerConfig();
-  config.setHeadingModel(true);
-  config.yawTorqueBudgetParameters.maxTorqueFootEwrtFootZ = 20.0;
-  config.yawTorqueBudgetParameters.doubleSupportMaxTorqueFeetmeanEwrtWorldZ =
-      40.0;
-  config.setSymmetricMaxYawFootRtBase(0.5);
-  EXPECT_EQ(config.validateStatus(), absl::OkStatus());
-  return config;
-}
-
-ContactPlannerInput makeStandingInput() {
-  ContactPlannerInput input;
-  input.time = 3.0;
-  input.posFeetRtWorldEwrtWorldXy[0] = vector2_t(0.0, 0.125);
-  input.posFeetRtWorldEwrtWorldXy[1] = vector2_t(0.0, -0.125);
-  input.contacts = {true, true};
-  input.phaseElapsedTime = {5.0, 5.0};
-  input.inertiaComEwrtWorldZz = 10.0;
-  return input;
-}
-
 /** The foot a layout input index belongs to, or -1 when the index is not a
  * contact binary of any foot. */
 int footOfContactInput(const Layout& layout, int inputIndex) {
@@ -425,7 +371,7 @@ void expectBinaryLayoutAgreesWithContactBinaryIndex(
   // Every listed binary must also have an input box constraint at its stage,
   // which is what MixedIntegerOcpQp needs to fix it (locateBinaries returns an
   // InvalidArgument otherwise, and the plan is then lost for that frame).
-  const ContactPlannerInput input = makeStandingInput();
+  const ContactPlannerInput input = lipStandingTestInput();
   LEGGED_ASSERT_OK_AND_ASSIGN(const OcpQpProblem qp,
                               planner->buildProblem(input));
   ASSERT_EQ(qp.numStages(), numNodes);
@@ -1068,11 +1014,12 @@ TEST(ContactPlannerBinaryLayoutTest,
      BinaryVariablesAgreeWithContactBinaryIndex) {
   {
     SCOPED_TRACE("the point-mass formulation");
-    expectBinaryLayoutAgreesWithContactBinaryIndex(makePlannerConfig());
+    expectBinaryLayoutAgreesWithContactBinaryIndex(lipPlannerTestConfig());
   }
   {
     SCOPED_TRACE("the formulation with the heading model");
-    expectBinaryLayoutAgreesWithContactBinaryIndex(makeHeadingPlannerConfig());
+    expectBinaryLayoutAgreesWithContactBinaryIndex(
+        withTestHeadingModel(lipPlannerTestConfig()));
   }
 }
 
@@ -1091,7 +1038,7 @@ TEST(ContactPlannerBinaryLayoutTest,
  */
 TEST(ContactPlannerBinaryLayoutTest,
      TheCommittedPrefixLandsOnTheBinariesOfItsOwnNodeAndFoot) {
-  const ContactPlanningConfig config = makePlannerConfig();
+  const ContactPlanningConfig config = lipPlannerTestConfig();
   LEGGED_ASSERT_OK_AND_ASSIGN(
       const std::unique_ptr<const LipContactPlanner> planner,
       LipContactPlanner::Create(config));
@@ -1099,7 +1046,7 @@ TEST(ContactPlannerBinaryLayoutTest,
 
   // An asymmetric prefix: without it a wrong foot or a wrong node cannot be
   // told from the right one.
-  ContactPlannerInput input = makeStandingInput();
+  ContactPlannerInput input = lipStandingTestInput();
   input.committedContacts.resize(2);
   input.committedContacts[0] = {true, false};
   input.committedContacts[1] = {false, true};

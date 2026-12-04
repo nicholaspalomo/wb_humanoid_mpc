@@ -82,12 +82,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/locomotion_heuristics/LocomotionHeuristicModelParameters.h"
 #include "legged_common_mpc/orientation/BaseOrientation.h"
 #include "legged_common_mpc/orientation/EulerBoundary.h"
-#include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_common_mpc/reference_manager/SwitchedModelReferenceManager.h"
 #include "legged_common_mpc/swing_foot_planner/SwingTrajectoryPlanner.h"
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_nmpc/legged_common_mpc/test/support/QuaternionLayoutRobotModel.h"
-#include "robot_core/ResourcePaths.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ShippedAtlas.h"
 
 /**
  * The common consumers of the robot model's state - the reference managers, the
@@ -106,14 +105,6 @@ namespace {
 
 // The biped's two feet, which every case here is written for.
 constexpr size_t kNumFeet = static_cast<size_t>(kBipedFootCount);
-
-constexpr char kTaskFile[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/task.textproto";
-constexpr char kReferenceFile[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/command/"
-    "reference.textproto";
-constexpr char kUrdfFile[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
 
 // The centroidal quaternion layout: [h / m (6), base position (3), base
 // orientation xi = (x, y, z, w) (4), joint positions (nj)].
@@ -486,27 +477,17 @@ ContactPlan standingPlan(scalar_t startTime, scalar_t dt, size_t numNodes) {
 class ReferenceConsumersTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    const absl::StatusOr<std::string> taskFile =
-        robot::resolveResourcePath(kTaskFile);
-    const absl::StatusOr<std::string> referenceFile =
-        robot::resolveResourcePath(kReferenceFile);
-    const absl::StatusOr<std::string> urdfFile =
-        robot::resolveResourcePath(kUrdfFile);
-    ASSERT_TRUE(taskFile.ok() && referenceFile.ok() && urdfFile.ok())
-        << "the shipped DRC Atlas files are not in the runfiles";
-    referenceFile_ = *referenceFile;
-    absl::StatusOr<mpc_config::TaskFile> task = loadTaskFile(*taskFile);
+    const absl::StatusOr<ShippedAtlasFiles> files = resolveShippedAtlasFiles();
+    ASSERT_TRUE(files.ok()) << files.status();
+    referenceFile_ = files->referenceFile;
+    absl::StatusOr<mpc_config::TaskFile> task = loadTaskFile(files->taskFile);
     ASSERT_TRUE(task.ok()) << task.status();
-    absl::StatusOr<ModelSettings> settings = ModelSettings::Create(
-        *task, *urdfFile, "testReferenceConsumersFollowTheModelLayout",
-        /*verbose=*/false);
-    ASSERT_TRUE(settings.ok()) << settings.status();
-    settings_ = std::make_unique<ModelSettings>(*std::move(settings));
-    absl::StatusOr<PinocchioInterface> pinocchioInterface =
-        loadCustomPinocchioInterface(*task, *urdfFile, *settings_);
-    ASSERT_TRUE(pinocchioInterface.ok()) << pinocchioInterface.status();
-    pinocchioInterface_ =
-        std::make_unique<PinocchioInterface>(*std::move(pinocchioInterface));
+    absl::StatusOr<ShippedAtlasModel> atlas = loadShippedAtlasModel(
+        *task, files->urdfFile,
+        /*mpcName=*/"testReferenceConsumersFollowTheModelLayout");
+    ASSERT_TRUE(atlas.ok()) << atlas.status();
+    settings_ = std::move(atlas->settings);
+    pinocchioInterface_ = std::move(atlas->pinocchioInterface);
 
     // A tilted, turned, moving robot with bent joints, and two target knots
     // that differ in every block.

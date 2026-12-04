@@ -40,6 +40,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/ContactPlan.h"
 #include "legged_common_mpc/contact_planning/TargetContactPose.h"
 #include "legged_common_mpc/gait/BipedModes.h"
+#include "legged_nmpc/legged_common_mpc/test/support/BipedScheduleBuilders.h"
 
 /**
  * Unit tests of the target contact poses the MuJoCo viewer draws
@@ -54,22 +55,6 @@ namespace {
 constexpr size_t kNumFeet = static_cast<size_t>(kBipedFootCount);
 
 constexpr scalar_t kTol = 1.0e-9;
-
-size_t modeWithSwinging(std::initializer_list<size_t> swingingFeet) {
-  BipedFeetArray<bool> flags = makeBipedFeetArray(true);
-  for (size_t foot : swingingFeet) flags[foot] = false;
-  return bipedModeOfFootContacts(flags);
-}
-
-const size_t kAllInContact = modeWithSwinging({});
-
-/** STANCE | foot swings [liftOff, touchDown] | STANCE. */
-ModeSchedule singleSwingSchedule(size_t foot,
-                                 scalar_t liftOff,
-                                 scalar_t touchDown) {
-  return ModeSchedule({liftOff, touchDown},
-                      {kAllInContact, modeWithSwinging({foot}), kAllInContact});
-}
 
 /**
  * A valid plan from 0 s in 0.1 s nodes. The footholds move by 0.1 m per node
@@ -257,8 +242,8 @@ TEST(TargetContactPose,
      SwingWithoutTouchDownEventFallsBackToTheStancePlacement) {
   const ContactPlan plan = makePlan(/*heading=*/true);
   for (size_t foot = 0; foot < kNumFeet; ++foot) {
-    const ModeSchedule noTouchDown({1.0},
-                                   {kAllInContact, modeWithSwinging({foot})});
+    const ModeSchedule noTouchDown(
+        {1.0}, {kBipedModeStance, modeWithSwinging({foot})});
     for (scalar_t time : {0.5, 1.2}) {
       const TargetContactPoseInputs inputs = makeInputs(time);
       expectStancePlacement(
@@ -273,8 +258,8 @@ TEST(TargetContactPose, TwoStepSequenceGivesEachFootItsOwnLanding) {
   // foot 0 swings [1.0, 1.4], double support, foot 1 swings [1.5, 1.9].
   const ModeSchedule schedule(
       {1.0, 1.4, 1.5, 1.9},
-      {kAllInContact, modeWithSwinging({0}), kAllInContact,
-       modeWithSwinging({1}), kAllInContact});
+      {kBipedModeStance, modeWithSwinging({0}), kBipedModeStance,
+       modeWithSwinging({1}), kBipedModeStance});
   const BipedFeetArray<TargetContactPose> desPoseFeetRtWorld =
       computeDesPoseFeetRtWorld(plan, schedule, makeInputs(1.2));
   EXPECT_EQ(desPoseFeetRtWorld[0].kind,

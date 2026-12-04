@@ -35,6 +35,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <numbers>
 #include <random>
 #include <string>
+#include <utility>
 
 #include "Eigen/LU"
 #include "absl/status/statusor.h"
@@ -56,6 +57,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 #include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_nmpc/legged_common_mpc/test/equivalence/RootJointModelPair.h"
+#include "legged_nmpc/legged_common_mpc/test/equivalence/RootJointTwin.h"
 #include "robot_core/ResourcePaths.h"
 
 /*
@@ -87,34 +89,6 @@ namespace {
 
 constexpr int kSamples = 40;
 constexpr scalar_t kJointTorqueTolerance = 1.0e-9;
-
-/** `model` with its root joint replaced by Composite(Translation,
- * SphericalZYX): every other joint, inertia and frame kept. */
-pinocchio::Model eulerRootTwin(const pinocchio::Model& model) {
-  pinocchio::JointModelComposite root(2);
-  root.addJoint(pinocchio::JointModelTranslation());
-  // NOLINTNEXTLINE(spherical-zyx): the Euler root of the oracle the quaternion root's torques are compared with
-  root.addJoint(pinocchio::JointModelSphericalZYX());
-  pinocchio::Model twin;
-  twin.name = model.name;
-  twin.gravity = model.gravity;
-  for (pinocchio::JointIndex joint = 1;
-       joint < static_cast<pinocchio::JointIndex>(model.njoints); ++joint) {
-    if (joint == 1) {
-      twin.addJoint(/*parent=*/0, pinocchio::JointModel(root),
-                    model.jointPlacements[joint], model.names[joint]);
-    } else {
-      twin.addJoint(model.parents[joint], model.joints[joint],
-                    model.jointPlacements[joint], model.names[joint]);
-    }
-    twin.inertias[joint] = model.inertias[joint];
-  }
-  for (pinocchio::FrameIndex frame = 1;
-       frame < static_cast<pinocchio::FrameIndex>(model.nframes); ++frame) {
-    twin.addFrame(model.frames[frame], /*append_inertia=*/false);
-  }
-  return twin;
-}
 
 /** The terms of M a + n = J' W + S' tau of the Euler root at (q_e, v_e).
  * Passive data. */
@@ -174,7 +148,10 @@ TEST_P(MrtTorqueChartEquivalence,
     ASSERT_TRUE(model.existFrame(name)) << name;
     contactFrames[contact] = model.getFrameId(name);
   }
-  const pinocchio::Model eulerModel = eulerRootTwin(model);
+  absl::StatusOr<pinocchio::Model> twin =
+      withRootJoint(model, pinocchio::JointModel(eulerRootJoint()));
+  ASSERT_TRUE(twin.ok()) << twin.status();
+  const pinocchio::Model eulerModel = *std::move(twin);
   ASSERT_EQ(eulerModel.nv, model.nv);
   const Eigen::Index joints = model.nv - 6;
   std::mt19937 generator(/*sd=*/1011);

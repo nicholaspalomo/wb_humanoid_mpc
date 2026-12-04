@@ -60,6 +60,22 @@ cc_library(
     ],
 )
 
+# A model with its root joint replaced (RootJointTwin.h): the Euler root of the oracles and the FreeFlyer twin. No data,
+# so that the per-robot MPC suites do not take every robot's files with it.
+cc_library(
+    name = "root_joint_twin",
+    testonly = True,
+    srcs = ["RootJointTwin.cpp"],
+    hdrs = ["RootJointTwin.h"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@pinocchio",
+    ],
+)
+
 _EQUIVALENCE_TEST_DEPS = [
     ":root_joint_model_pair",
     "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
@@ -112,7 +128,10 @@ cc_test(
     size = "small",
     srcs = ["testRootJointFreeFlyerEquivalence.cpp"],
     copts = FIRST_PARTY_COPTS,
-    deps = _EQUIVALENCE_TEST_DEPS + ["//lib/ocs2:ocs2_core"],
+    deps = _EQUIVALENCE_TEST_DEPS + [
+        ":root_joint_twin",
+        "//lib/ocs2:ocs2_core",
+    ],
 )
 
 # The MRT joint controllers' feedforward torques (computeJointTorques, computeBaseHeldJointTorques) on the quaternion
@@ -124,6 +143,7 @@ cc_test(
     srcs = ["testMrtTorqueChartEquivalence.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = _EQUIVALENCE_TEST_DEPS + [
+        ":root_joint_twin",
         "//legged_nmpc/legged_common_mpc",
         "//lib/ocs2:ocs2_pinocchio_interface",
         "//robot_runtime/robot_core:resource_paths",
@@ -162,6 +182,7 @@ cc_library(
     ],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":root_joint_twin",
         "//legged_nmpc/legged_centroidal_mpc",
         "//legged_nmpc/legged_common_mpc",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",

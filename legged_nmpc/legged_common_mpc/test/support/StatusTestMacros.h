@@ -29,6 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
+#include <optional>
 #include <utility>
 
 #include "absl/log/absl_check.h"
@@ -81,6 +82,21 @@ template <typename T>
 T checkedValue(absl::StatusOr<T> statusOr) {
   ABSL_CHECK_OK(statusOr.status());
   return *std::move(statusOr);
+}
+
+/**
+ * Returns the value of `optional`, or a failed expectation and a
+ * value-initialized T. A test reads an optional through it, or after an
+ * `if (!x.has_value()) FAIL()`, because bugprone-unchecked-optional-access
+ * does not see googletest's ASSERTs.
+ */
+template <typename T>
+T valueOrFailure(std::optional<T> optional) {
+  if (!optional.has_value()) {
+    ADD_FAILURE() << "the optional has no value";
+    return T();
+  }
+  return *std::move(optional);
 }
 
 }  // namespace ocs2::legged

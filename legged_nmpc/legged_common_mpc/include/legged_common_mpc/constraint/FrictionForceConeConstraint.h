@@ -330,6 +330,16 @@ class FrictionForceConeConstraint final : public StateInputConstraint {
     matrix_t stateJacobian;                    // 3 x stateDim, or empty
   };
 
+  /** The first-order pieces both approximations share at one (state, input).
+   */
+  struct ConeLinearization {
+    EIGEN_MAKE_ALIGNED_OPERATOR_NEW
+    ForceContactEwrtSurface forceContactEwrtSurface;
+    LocalForceDerivatives inputJacobianForceContactEwrtSurface;
+    ConeLocalDerivatives coneLocalDerivatives;
+    ConeDerivatives coneDerivatives;
+  };
+
   FrictionForceConeConstraint(const FrictionForceConeConstraint& rhs);
   /** Returns InvalidArgument when the contact-frame path cannot take the
    * Pinocchio Jacobian to the state; OK for a world-frame input. */
@@ -344,6 +354,11 @@ class FrictionForceConeConstraint final : public StateInputConstraint {
       const vector_t& state,
       const vector_t& input,
       bool withStateJacobian) const;
+  /** Evaluates F at (time, state, input) with its state Jacobians, and the
+   * cone's first derivatives in F and in the input there. */
+  ConeLinearization linearizeCone(scalar_t time,
+                                  const vector_t& state,
+                                  const vector_t& input) const;
   /** Returns the part of d(dCone_du)/d(state) of one row, contactInputDim_ x
    * stateDim, that comes from the input Jacobian p_R_w w_R_c(q) B turning
    * with the state; `dCone_dF` is that row's 1 x 3 force gradient. */

@@ -1382,7 +1382,7 @@ benchmark's replay states. See `val/README.md`.
 | `telemetry_groups` ↔ `panel_groups`, `complete_groups`, `panel_tabs` | `TelemetryBuilder.cpp` ↔ `rr/.../telemetry_contract.py` ↔ `rr/README.md` |
 | `metric_bands` | `MetricBands.h` ↔ `val/README.md` and this README |
 | `real_time_gate` | `SolveBenchmarkGate.h` ↔ `val/README.md` and this README (section 4.6) |
-| `configuration_tangent_data` ↔ `configuration_tangent_robots`, `equivalence_robots`, `mpc_equivalence_robots`, `shipped_robots` | the shipped robots ↔ the tests that must cover each one |
+| `shipped_layout_robots_data` ↔ `shipped_layout_robots`, `equivalence_robots`, `mpc_equivalence_robots`, `shipped_robots` | the shipped robots ↔ the tests that must cover each one |
 
 ## Appendix B: lint rules
 

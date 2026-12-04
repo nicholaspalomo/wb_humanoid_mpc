@@ -36,7 +36,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cmath>
 #include <cstddef>
 #include <memory>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -55,26 +54,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "pinocchio/multibody/data.hpp"  // IWYU pragma: keep
 #include "pinocchio/multibody/fwd.hpp"
 #include "pinocchio/multibody/joint/fwd.hpp"
-#include "pinocchio/multibody/joint/joint-composite.hpp"  // IWYU pragma: keep
-#include "pinocchio/multibody/joint/joint-spherical-ZYX.hpp"  // IWYU pragma: keep
-#include "pinocchio/multibody/joint/joint-translation.hpp"  // IWYU pragma: keep
-#include "pinocchio/multibody/model.hpp"                    // IWYU pragma: keep
+#include "pinocchio/multibody/model.hpp"  // IWYU pragma: keep
 
 #include "legged_common_mpc/common/Types.h"
+#include "legged_nmpc/legged_common_mpc/test/equivalence/RootJointTwin.h"
 
 namespace ocs2::legged {
-namespace {
-
-/** The Euler root joint of the oracle: Composite(Translation, SphericalZYX). */
-pinocchio::JointModelComposite eulerRoot() {
-  pinocchio::JointModelComposite root(2);
-  root.addJoint(pinocchio::JointModelTranslation());
-  // NOLINTNEXTLINE(spherical-zyx): the Euler root of the oracle the quaternion root is compared with
-  root.addJoint(pinocchio::JointModelSphericalZYX());
-  return root;
-}
-
-}  // namespace
 
 absl::StatusOr<pinocchio::Model> eulerRootTwinOf(
     const pinocchio::Model& quaternionRootModel) {
@@ -86,36 +71,10 @@ absl::StatusOr<pinocchio::Model> eulerRootTwinOf(
         "[eulerRootTwinOf] the model's first joint is not a six-DoF root of "
         "seven configuration entries");
   }
-  pinocchio::Model twin;
-  twin.name = quaternionRootModel.name;
-  twin.gravity = quaternionRootModel.gravity;
-  for (pinocchio::JointIndex joint = 1;
-       joint < static_cast<pinocchio::JointIndex>(quaternionRootModel.njoints);
-       ++joint) {
-    const pinocchio::JointIndex added =
-        joint == 1
-            ? twin.addJoint(/*parent=*/0, pinocchio::JointModel(eulerRoot()),
-                            quaternionRootModel.jointPlacements[joint],
-                            quaternionRootModel.names[joint])
-            : twin.addJoint(quaternionRootModel.parents[joint],
-                            quaternionRootModel.joints[joint],
-                            quaternionRootModel.jointPlacements[joint],
-                            quaternionRootModel.names[joint]);
-    if (added != joint) {
-      return absl::InternalError(
-          "[eulerRootTwinOf] the twin's joints are not numbered as the "
-          "model's");
-    }
-    twin.inertias[joint] = quaternionRootModel.inertias[joint];
-  }
-  // Frame 0 is the universe of both; every other frame keeps its index, so its
-  // parent frame's index is the model's.
-  for (pinocchio::FrameIndex frame = 1;
-       frame < static_cast<pinocchio::FrameIndex>(quaternionRootModel.nframes);
-       ++frame) {
-    // The joints' inertias already include every body's: the frames add none.
-    twin.addFrame(quaternionRootModel.frames[frame], /*append_inertia=*/false);
-  }
+  absl::StatusOr<pinocchio::Model> twinOrError = withRootJoint(
+      quaternionRootModel, pinocchio::JointModel(eulerRootJoint()));
+  if (!twinOrError.ok()) return twinOrError.status();
+  pinocchio::Model twin = *std::move(twinOrError);
   if (twin.nv != quaternionRootModel.nv ||
       twin.nq != quaternionRootModel.nq - 1 ||
       twin.nframes != quaternionRootModel.nframes) {

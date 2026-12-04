@@ -88,6 +88,16 @@ size_t modeIndexAtTime(const ModeSchedule& schedule, scalar_t time);
 BipedFeetArray<bool> contactFlagsAtTime(const ModeSchedule& schedule,
                                         scalar_t time);
 
+/** True if `foot` is in contact in phase `phaseIndex` (< modeSequence.size())
+ * of `schedule`. */
+bool footInContact(const ModeSchedule& schedule,
+                   size_t phaseIndex,
+                   size_t foot);
+
+/** First phase of the swing of `foot` that contains phase `index` (the foot is
+ * out of contact in `index`). */
+size_t firstSwingPhase(const ModeSchedule& schedule, size_t foot, size_t index);
+
 /** A range [first, last] of phase indices of a mode schedule. */
 struct PhaseIndexRange {
   size_t first = 0;

@@ -62,11 +62,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact_planning/execution/PlannedHeadingOverride.h"
 #include "legged_common_mpc/gait/GaitSchedule.h"
 #include "legged_common_mpc/orientation/BaseOrientation.h"
-#include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_common_mpc/swing_foot_planner/SwingTrajectoryPlanner.h"
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_nmpc/legged_common_mpc/test/support/QuaternionLayoutRobotModel.h"
-#include "robot_core/ResourcePaths.h"
+#include "legged_nmpc/legged_common_mpc/test/support/ShippedAtlas.h"
 
 /**
  * The two readers of the Angular Center of Mass heading, on the shipped DRC
@@ -93,14 +92,6 @@ scalar_t computeInitYawHeadingRtWorld(
   return manager.computeYawAcomRtWorld(state).value_or(
       model.getYawBaseRtWorld(state));
 }
-
-constexpr char kTaskFile[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/task.textproto";
-constexpr char kReferenceFile[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/command/"
-    "reference.textproto";
-constexpr char kUrdfFile[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
 
 /** `angle` wrapped to (-pi, pi]. */
 scalar_t wrapped(scalar_t angle) {
@@ -138,26 +129,16 @@ ContactPlan headingPlan(scalar_t initHeadingModelYaw,
 class PlannedHeadingOverrideAcomTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    const absl::StatusOr<std::string> taskFile =
-        robot::resolveResourcePath(kTaskFile);
-    const absl::StatusOr<std::string> referenceFile =
-        robot::resolveResourcePath(kReferenceFile);
-    const absl::StatusOr<std::string> urdfFile =
-        robot::resolveResourcePath(kUrdfFile);
-    ASSERT_TRUE(taskFile.ok() && referenceFile.ok() && urdfFile.ok())
-        << "the shipped DRC Atlas files are not in the runfiles";
-    referenceFile_ = *referenceFile;
-    absl::StatusOr<mpc_config::TaskFile> task = loadTaskFile(*taskFile);
+    const absl::StatusOr<ShippedAtlasFiles> files = resolveShippedAtlasFiles();
+    ASSERT_TRUE(files.ok()) << files.status();
+    referenceFile_ = files->referenceFile;
+    absl::StatusOr<mpc_config::TaskFile> task = loadTaskFile(files->taskFile);
     ASSERT_TRUE(task.ok()) << task.status();
-    absl::StatusOr<ModelSettings> settings = ModelSettings::Create(
-        *task, *urdfFile, "testPlannedHeadingOverrideAcom", /*verbose=*/false);
-    ASSERT_TRUE(settings.ok()) << settings.status();
-    settings_ = std::make_unique<ModelSettings>(*std::move(settings));
-    absl::StatusOr<PinocchioInterface> pinocchioInterface =
-        loadCustomPinocchioInterface(*task, *urdfFile, *settings_);
-    ASSERT_TRUE(pinocchioInterface.ok()) << pinocchioInterface.status();
-    pinocchioInterface_ =
-        std::make_unique<PinocchioInterface>(*std::move(pinocchioInterface));
+    absl::StatusOr<ShippedAtlasModel> atlas = loadShippedAtlasModel(
+        *task, files->urdfFile, /*mpcName=*/"testPlannedHeadingOverrideAcom");
+    ASSERT_TRUE(atlas.ok()) << atlas.status();
+    settings_ = std::move(atlas->settings);
+    pinocchioInterface_ = std::move(atlas->pinocchioInterface);
     model_ = std::make_unique<test::QuaternionLayoutRobotModel>(
         *settings_, StateInputLayout::Mpc::kCentroidal);
     absl::StatusOr<std::unique_ptr<AngularCenterOfMass>> acom =

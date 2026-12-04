@@ -31,7 +31,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <memory>
 #include <random>
-#include <utility>
 
 #include "Eigen/LU"
 #include "Eigen/SVD"
@@ -83,34 +82,7 @@ constexpr scalar_t kKinematicsTolerance = 1.0e-12;
 constexpr scalar_t kRichardsonStep = 1.0e-3;
 constexpr scalar_t kMomentumMatrixRateTolerance = 1.0e-8;
 
-class RootJointCentroidalEquivalence
-    : public ::testing::TestWithParam<EquivalenceRobot> {
- protected:
-  void SetUp() override {
-    absl::StatusOr<std::unique_ptr<RootJointModelPair>> models =
-        RootJointModelPair::Create(GetParam());
-    ASSERT_TRUE(models.ok()) << models.status();
-    models_ = *std::move(models);
-  }
-
-  PinocchioMotion quaternionModelMotion(
-      const PinocchioMotion& eulerMotion) const {
-    absl::StatusOr<PinocchioMotion> motion =
-        quaternionModelMotionOf(eulerMotion, models_->pinocchioStateLayout());
-    EXPECT_TRUE(motion.ok()) << motion.status();
-    return motion.ok() ? *std::move(motion) : PinocchioMotion{};
-  }
-
-  ChartVelocityMaps generalizedVelocityMaps(
-      const PinocchioMotion& eulerMotion) const {
-    absl::StatusOr<ChartVelocityMaps> maps = chartGeneralizedVelocityMapsAt(
-        eulerMotion, models_->pinocchioStateLayout());
-    EXPECT_TRUE(maps.ok()) << maps.status();
-    return maps.ok() ? *std::move(maps) : ChartVelocityMaps{};
-  }
-
-  std::unique_ptr<RootJointModelPair> models_;
-};
+using RootJointCentroidalEquivalence = RootJointEquivalenceTest;
 
 /** A_G at q, from pinocchio::computeCentroidalMap. */
 matrix_t momentumMatrixAt(const pinocchio::Model& model, const vector_t& q) {

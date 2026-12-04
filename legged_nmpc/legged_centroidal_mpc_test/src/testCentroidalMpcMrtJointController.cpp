@@ -75,6 +75,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotJointAction.h"
 #include "robot_model/RobotState.h"
+#include "robot_model/RobotStateContactEstimator.h"
 
 namespace ocs2::legged {
 namespace {
@@ -815,8 +816,10 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
   controller.setControlMode("JOINT_PD");
 
   // Default: the RobotState flags.
+  const absl::string_view robotStateEstimatorName =
+      ::robot::model::RobotStateContactEstimator().getName();
   EXPECT_EQ(controller.getContactEstimator().getName(),
-            "RobotStateContactEstimator");
+            robotStateEstimatorName);
   robotState.setContactFlag(/*index=*/1, /*contactFlag=*/false);
   controller.computeJointControlAction(/*time=*/0.01, robotState, jointAction);
   EXPECT_EQ(controller.getCurrentObservation().mode,
@@ -829,8 +832,7 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
   auto estimator =
       std::make_shared<FixedContactEstimator>(std::vector<bool>{false, true});
   controller.setContactEstimator(estimator);
-  EXPECT_EQ(controller.getContactEstimator().getName(),
-            "FixedContactEstimator");
+  EXPECT_EQ(&controller.getContactEstimator(), estimator.get());
   controller.computeJointControlAction(/*time=*/0.02, robotState, jointAction);
   EXPECT_EQ(estimator->calls, 1u);
   EXPECT_EQ(controller.getCurrentObservation().mode,
@@ -858,7 +860,7 @@ TEST_F(CentroidalMpcMrtJointControllerTest,
   // A null pointer restores the default.
   controller.setContactEstimator(nullptr);
   EXPECT_EQ(controller.getContactEstimator().getName(),
-            "RobotStateContactEstimator");
+            robotStateEstimatorName);
   controller.computeJointControlAction(/*time=*/0.05, robotState, jointAction);
   EXPECT_EQ(controller.getCurrentObservation().mode,
             bipedModeOfFootContacts({true, false}));

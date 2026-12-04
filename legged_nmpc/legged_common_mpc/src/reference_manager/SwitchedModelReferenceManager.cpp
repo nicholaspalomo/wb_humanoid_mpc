@@ -53,6 +53,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Types.h"
 #include "ocs2_core/manifold/UnitQuaternionMath.h"
 #include "ocs2_core/misc/Numerics.h"
+#include "ocs2_core/reference/ModeSchedule.h"
 #include "ocs2_oc/synchronized_module/ReferenceManager.h"
 #include "ocs2_pinocchio_interface/PinocchioInterface.h"
 #include "ocs2_robotic_tools/common/RotationTransforms.h"
@@ -96,6 +97,32 @@ constexpr scalar_t kRightStancePhaseStart = 0.5;
 /** [s] How far before a phase's first event getPhaseVariable() reads the mode
  * of the phase before it. */
 constexpr scalar_t kPhaseVariableModeLookBack = 0.01;
+
+/** The events either side of a time, prev < next. */
+struct EventInterval {
+  scalar_t prevEventTime = 0.0;  // [s]
+  scalar_t nextEventTime = 0.0;  // [s]
+};
+
+/**
+ * The events of `schedule` either side of `time` (an event at exactly `time`
+ * counts as passed), empty when `time` is outside the scheduled events, the
+ * schedule has fewer than two of them, or the two do not bound an interval:
+ * nothing to interpolate between. upper_bound returns end() past the last
+ * event and begin() before the first, and dereferencing either was undefined.
+ */
+std::optional<EventInterval> bracketingEvents(const ModeSchedule& schedule,
+                                              scalar_t time) {
+  const std::vector<scalar_t>::const_iterator it = std::upper_bound(
+      schedule.eventTimes.begin(), schedule.eventTimes.end(), time);
+  if (it == schedule.eventTimes.end() || it == schedule.eventTimes.begin()) {
+    return std::nullopt;
+  }
+  const EventInterval interval{.prevEventTime = *(it - 1),
+                               .nextEventTime = *it};
+  if (!(interval.nextEventTime > interval.prevEventTime)) return std::nullopt;
+  return interval;
+}
 
 /** [s] How far before a touch-down the nominal step looks for the swing that
  * ends at it. */
@@ -223,23 +250,16 @@ ContactPatchFrame SwitchedModelReferenceManager::getContactPatchFrame(
 }
 
 scalar_t SwitchedModelReferenceManager::getPhaseVariable(scalar_t time) const {
-  const std::vector<scalar_t>::const_iterator it = std::upper_bound(
-      modeSchedule_.eventTimes.begin(), modeSchedule_.eventTimes.end(), time);
-  // `time` outside the scheduled events, or a schedule with fewer than two of
-  // them, leaves nothing to interpolate between: upper_bound returns end() past
-  // the last event and begin() before the first, and dereferencing either was
-  // undefined. This was reachable before only through the procedural arm swing,
-  // which no legs-only robot runs; the base-pose heuristics are a second caller
-  // and every robot can reach them, so the degenerate cases are answered rather
-  // than stepped into. 0 is the start of a cycle, which is what a phase that
-  // cannot be computed should be.
-  if (it == modeSchedule_.eventTimes.end() ||
-      it == modeSchedule_.eventTimes.begin()) {
-    return 0.0;
-  }
-  const scalar_t nextEventTime = *it;
-  const scalar_t prevEventTime = *(it - 1);
-  if (!(nextEventTime > prevEventTime)) return 0.0;
+  // The degenerate cases of bracketingEvents() were reachable before only
+  // through the procedural arm swing, which no legs-only robot runs; the
+  // base-pose heuristics are a second caller and every robot can reach them, so
+  // they are answered rather than stepped into. 0 is the start of a cycle,
+  // which is what a phase that cannot be computed should be.
+  const std::optional<EventInterval> interval =
+      bracketingEvents(modeSchedule_, time);
+  if (!interval.has_value()) return 0.0;
+  const scalar_t nextEventTime = interval->nextEventTime;
+  const scalar_t prevEventTime = interval->prevEventTime;
 
   if (modeSchedule_.modeAtTime(time) == kBipedModeLf) {
     return 0.5 * (time - prevEventTime) / (nextEventTime - prevEventTime);
@@ -262,18 +282,12 @@ scalar_t SwitchedModelReferenceManager::getPhaseVariableRate(
   // inside a single-support mode, whose half of the cycle the phase sweeps
   // linearly, and 0 wherever that function returns a constant - double support,
   // a degenerate schedule and a time outside the events.
-  const std::vector<scalar_t>::const_iterator it = std::upper_bound(
-      modeSchedule_.eventTimes.begin(), modeSchedule_.eventTimes.end(), time);
-  if (it == modeSchedule_.eventTimes.end() ||
-      it == modeSchedule_.eventTimes.begin()) {
-    return 0.0;
-  }
-  const scalar_t nextEventTime = *it;
-  const scalar_t prevEventTime = *(it - 1);
-  if (!(nextEventTime > prevEventTime)) return 0.0;
+  const std::optional<EventInterval> interval =
+      bracketingEvents(modeSchedule_, time);
+  if (!interval.has_value()) return 0.0;
   const size_t mode = modeSchedule_.modeAtTime(time);
   if (mode == kBipedModeLf || mode == kBipedModeRf) {
-    return 0.5 / (nextEventTime - prevEventTime);
+    return 0.5 / (interval->nextEventTime - interval->prevEventTime);
   }
   return 0.0;
 }
