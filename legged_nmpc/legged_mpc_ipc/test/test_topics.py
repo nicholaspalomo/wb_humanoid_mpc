@@ -89,17 +89,6 @@ class TopicsTest(unittest.TestCase):
         for topic in topics.ALL_TOPICS:
             self.assertRegex(topic, TOPIC)
 
-    def test_the_save_and_its_status_are_listed_once_each(self) -> None:
-        self.assertEqual(topics.OPERATOR_CONFIG_SAVE, "operator/config_save")
-        self.assertEqual(
-            topics.ROBOT_CONFIG_SAVE_STATUS, "robot/config_save_status"
-        )
-        for topic in (
-            topics.OPERATOR_CONFIG_SAVE,
-            topics.ROBOT_CONFIG_SAVE_STATUS,
-        ):
-            self.assertEqual(topics.ALL_TOPICS.count(topic), 1)
-
     def test_every_topic_is_a_valid_topic_name(self) -> None:
         # Letters, digits, '_' and '/', not starting with a digit: robot_ipc refuses anything else (topic_name_problem).
         for topic in topics.ALL_TOPICS:

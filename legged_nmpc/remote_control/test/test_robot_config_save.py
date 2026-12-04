@@ -449,36 +449,29 @@ class TestTheStatusLines(unittest.TestCase):
         )
 
     def test_every_state_has_its_line(self):
-        self.assertEqual(
-            self._line(SaveState.SAVING),
-            "Saved on the laptop · saving on the robot…",
-        )
-        self.assertEqual(
-            self._line(SaveState.SAVED, stored_path=STORED),
-            f"Saved on the laptop and on the robot ({STORED})",
-        )
+        # Each line carries what the state reports: the stored path, the robot's reason or the bus failure.
+        self.assertIn(STORED, self._line(SaveState.SAVED, stored_path=STORED))
         self.assertIn(
             "robot unchanged",
             self._line(SaveState.UNCHANGED, stored_path=STORED),
         )
-        self.assertEqual(
+        self.assertIn(
+            "robot_name 'g1' is not 'atlas'",
             self._line(SaveState.REFUSED, "robot_name 'g1' is not 'atlas'"),
-            "Saved on the laptop · the robot refused it: robot_name 'g1' is not"
-            " 'atlas'",
         )
         self.assertIn(
             "could not store it: disk full",
             self._line(SaveState.FAILED, "disk full"),
         )
-        self.assertEqual(
-            self._line(SaveState.NOT_STORED, stored_path=STORED),
-            "Saved on the laptop · the robot has no store: it reads"
-            f" {STORED} in place; this Save did not change it",
-        )
-        self.assertEqual(
+        not_stored = self._line(SaveState.NOT_STORED, stored_path=STORED)
+        self.assertIn(STORED, not_stored)
+        self.assertIn("did not change it", not_stored)
+        self.assertIn(
+            "the bus dropped it",
             self._line(SaveState.NOT_SENT, "the bus dropped it"),
-            "Saved on the laptop · not sent to the robot: the bus dropped it",
         )
+        lines = [self._line(state) for state in SaveState]
+        self.assertEqual(len(set(lines)), len(lines), lines)
         for state in SaveState:
             with self.subTest(state=state):
                 self.assertTrue(

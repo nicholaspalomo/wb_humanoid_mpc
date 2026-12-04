@@ -139,14 +139,19 @@ class TestBaseControllerContactEstimatorDropDown(unittest.TestCase):
             app.withdraw()
             self._choice(app)
             # Only the fields the schema offers here, each labeled with its base_controller_label.
-            for spec in app.mpc_params_tab.base_controller_fields():
-                self.assertTrue(spec.tuning.base_controller_label)
             labels = [
                 str(widget.cget("text"))
                 for widget in app.schema_choice_frame.winfo_children()
                 if isinstance(widget, base_velocity_controller_gui.ttk.Label)
             ]
-            self.assertIn("Contact estimator:", labels)
+            fields = app.mpc_params_tab.base_controller_fields()
+            self.assertTrue(fields)
+            for spec in fields:
+                with self.subTest(path=spec.path):
+                    self.assertTrue(spec.tuning.base_controller_label)
+                    self.assertIn(
+                        f"{spec.tuning.base_controller_label}:", labels
+                    )
         finally:
             app.destroy()
 

@@ -165,7 +165,10 @@ class WriterThreadTest(unittest.TestCase):
             self.publish_until(lambda: len(self.bridge.statuses) >= 20)
         )
         self.assertTrue(feed.stop())
-        self.assertEqual(self.bridge.threads, {"rerun_bridge_writer"})
+        # One thread runs every handler, and it is neither this test's thread nor the main thread.
+        self.assertEqual(len(self.bridge.threads), 1, self.bridge.threads)
+        self.assertNotIn(threading.current_thread().name, self.bridge.threads)
+        self.assertNotIn(threading.main_thread().name, self.bridge.threads)
         self.assertEqual(self.bridge.statuses, sorted(self.bridge.statuses))
         self.assertGreater(self.bridge.flushes, 0)
 

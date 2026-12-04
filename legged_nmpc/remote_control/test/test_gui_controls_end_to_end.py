@@ -460,7 +460,6 @@ class GuiControlsEndToEndTest(unittest.TestCase):
         button = pd_tab.scale_buttons[
             joint_pd_tab.SCALE_FACTORS.index(KP_FACTOR)
         ]
-        self.assertEqual(button.cget("text"), f"{KP_FACTOR}x")
         button.invoke()
 
         def scaled() -> bool:

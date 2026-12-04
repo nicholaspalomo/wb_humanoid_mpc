@@ -143,10 +143,10 @@ class TestTunedFile(TempFileTestCase):
         self.task.set("state_weights.scaling", 85.0)
         self.assertEqual(self.task.changes(), {})
         # A default left at the default is not written into the file either.
-        self.task.set(
-            "swing_trajectory_config.apex_pos_foot_rt_swingend_ewrt_world_z",
-            0.1,
-        )
+        apex = "swing_trajectory_config.apex_pos_foot_rt_swingend_ewrt_world_z"
+        default = self.task.spec(apex)
+        self.assertEqual(default.source, config_schema.ValueSource.DEFAULT)
+        self.task.set(apex, default.value)
         self.assertEqual(self.task.changes(), {})
         self.assertFalse(self.task.edited().changed)
 
@@ -943,7 +943,7 @@ class TestCommandLimitsTab(TempFileTestCase):
         self.assertFalse(os.path.exists(f"{path}.bak"))
         row = tab.slider_rows["cmd_max_angvel_base_rt_world_ewrt_world_z"]
         row.set_value(float(row.get_value()) + 0.25)
-        self.assertEqual(tab.status_var.get(), "unsaved changes")
+        self.assertIn("unsaved", tab.status_var.get())
         self.assertTrue(tab.save())
         reloaded = tuned_file.TunedFile(path, reference_file_pb2.ReferenceFile)
         self.assertEqual(

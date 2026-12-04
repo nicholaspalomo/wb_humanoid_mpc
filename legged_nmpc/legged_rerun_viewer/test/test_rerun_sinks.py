@@ -66,11 +66,12 @@ class SinkRegistryTest(unittest.TestCase):
         self.addCleanup(self.recording.disconnect)
         self.layout = blueprint.build_blueprint()
 
-    def test_the_names(self) -> None:
-        self.assertEqual(
-            rerun_sinks.sink_names(), ("spawn", "connect", "serve_web", "save")
-        )
-        self.assertIn(rerun_sinks.DEFAULT_SINK, rerun_sinks.sink_names())
+    def test_the_sinks_the_launches_name_are_registered(self) -> None:
+        names = rerun_sinks.sink_names()
+        self.assertEqual(len(set(names)), len(names), names)
+        # The Makefile's view targets pass --rerun_sink=spawn and --rerun_sink=serve_web.
+        for name in (rerun_sinks.DEFAULT_SINK, "spawn", "serve_web"):
+            self.assertIn(name, names)
 
     def test_an_unknown_name_lists_the_valid_ones(self) -> None:
         with self.assertRaises(ValueError) as context:

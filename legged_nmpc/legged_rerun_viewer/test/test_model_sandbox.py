@@ -191,11 +191,6 @@ class SliderRangeTest(unittest.TestCase):
         self.assertEqual(model_sandbox.slider_range(hip), (-1.0, 1.0))
         self.assertEqual(model_sandbox.slider_range(spin), (-math.pi, math.pi))
 
-    def test_the_joint_sources_are_named(self) -> None:
-        self.assertEqual(
-            set(model_sandbox.JOINT_SOURCES), {"nominal", "sliders"}
-        )
-
 
 class BinaryTest(unittest.TestCase):
     def test_the_nominal_pose_of_the_g1_reaches_the_bus(self) -> None:

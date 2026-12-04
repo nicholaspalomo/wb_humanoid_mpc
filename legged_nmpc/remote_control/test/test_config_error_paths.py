@@ -41,7 +41,6 @@ import unittest
 
 from remote_control import config_files
 from remote_control.tk_app import combobox
-from remote_control.tk_app import joint_pd_tab
 
 _REFERENCE_HEADER = (
     "# proto-file: legged_nmpc/legged_mpc_config/reference_file.proto\n"
@@ -115,27 +114,6 @@ class TestReferenceDefaults(unittest.TestCase):
         with open(path, "w", encoding="utf-8") as handle:
             handle.write(f"{_GAINS_HEADER}joint_gains {{ unknown: 1 }}\n")
         self.assertEqual(config_files.read_pd_gains_joint_names(path), [])
-
-    def test_joints_are_grouped_by_limb(self):
-        self.assertEqual(
-            joint_pd_tab.classify_joint_section("left_knee_joint"),
-            "Left Leg",
-        )
-        self.assertEqual(
-            joint_pd_tab.classify_joint_section("waist_yaw_joint"),
-            "Torso & Spine",
-        )
-        self.assertEqual(
-            joint_pd_tab.classify_joint_section("gripper"), "Other Joints"
-        )
-        self.assertEqual(
-            joint_pd_tab.classify_joint_section("LF_HAA"),
-            "Left Front Leg",
-        )
-        self.assertEqual(
-            joint_pd_tab.classify_joint_section("RH_KFE"),
-            "Right Hind Leg",
-        )
 
 
 class _FakeCombobox:

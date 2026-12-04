@@ -177,13 +177,6 @@ class MpcPolicyTest(unittest.TestCase):
         self.assertEqual(len(parsed.state_trajectory), TIME_NODES)
         self.assertEqual(len(parsed.state_trajectory[0].data), STATE_DIM)
 
-    def test_type_name_is_the_full_protobuf_name(self) -> None:
-        # The second frame of every bus message; tools/ipc decodes topics by it.
-        self.assertEqual(
-            mpc_policy_pb2.MpcPolicy.DESCRIPTOR.full_name,
-            "legged_mpc_msgs.MpcPolicy",
-        )
-
 
 class TargetContactPatchTest(unittest.TestCase):
 

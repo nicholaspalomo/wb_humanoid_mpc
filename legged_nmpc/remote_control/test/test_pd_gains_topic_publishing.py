@@ -46,6 +46,7 @@ from legged_mpc_ipc import topics
 import nproto_schema
 import nproto_textproto
 import operator_test_support
+from remote_control import config_files
 from remote_control import robot_config_save
 from remote_control.tk_app import joint_pd_tab
 from remote_control.tk_app import slider_row
@@ -90,17 +91,29 @@ class TestTheSchemaTheTabReliesOn(unittest.TestCase):
         self.assertEqual(
             joint_pd_tab.classify_joint_section("wheel_R_Joint"), "Right Leg"
         )
-        for section in (
-            "Left Front Leg",
-            "Right Front Leg",
-            "Left Hind Leg",
-            "Right Hind Leg",
-        ):
-            self.assertIn(section, joint_pd_tab.SECTION_ORDER)
         self.assertEqual(
-            joint_pd_tab.SECTION_ORDER[:3],
-            ("Torso & Spine", "Left Leg", "Right Leg"),
+            joint_pd_tab.classify_joint_section("left_knee_joint"), "Left Leg"
         )
+        self.assertEqual(
+            joint_pd_tab.classify_joint_section("waist_yaw_joint"),
+            "Torso & Spine",
+        )
+
+    def test_every_section_of_a_shipped_joint_is_shown(self):
+        # The tab draws only the sections of SECTION_ORDER, so a joint classified into any other would have no rows.
+        for package, config_dir in operator_test_support.ROBOT_CONFIGS.items():
+            joints = config_files.read_pd_gains_joint_names(
+                os.path.join(
+                    config_dir, "controller", "joint_pd_gains.textproto"
+                )
+            )
+            self.assertTrue(joints, package)
+            for joint in joints:
+                with self.subTest(package=package, joint=joint):
+                    self.assertIn(
+                        joint_pd_tab.classify_joint_section(joint),
+                        joint_pd_tab.SECTION_ORDER,
+                    )
 
 
 @operator_test_support.requires_display

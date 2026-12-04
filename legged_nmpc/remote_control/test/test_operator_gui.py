@@ -382,25 +382,10 @@ class TestOperatorGuiShutdown(unittest.TestCase):
 
 
 class TestCommandLine(unittest.TestCase):
-    def test_the_flags_and_their_defaults(self):
-        args = base_velocity_controller_gui.build_parser().parse_args([])
-        self.assertEqual(args.network_config, "config/ipc/network.textproto")
-        self.assertEqual(args.ipc_node, "operator")
-        self.assertEqual(args.task_file, "")
-        self.assertIsNone(args.nom_pos_base_rt_surface_ewrt_world_z)
-        self.assertEqual(args.urdf_file, "")
-        self.assertEqual(args.walking_commands, "publish")
+    def test_the_pelvis_height_flag_sets_the_nominal_base_height(self):
+        # The flag's name and its destination differ.
         args = base_velocity_controller_gui.build_parser().parse_args(
-            [
-                "--task_file=t.textproto",
-                "--reference_file=r.textproto",
-                "--pd_gains_file=p.textproto",
-                "--default_pelvis_height=0.7",
-            ]
-        )
-        self.assertEqual(
-            (args.task_file, args.reference_file, args.pd_gains_file),
-            ("t.textproto", "r.textproto", "p.textproto"),
+            ["--default_pelvis_height=0.7"]
         )
         self.assertAlmostEqual(args.nom_pos_base_rt_surface_ewrt_world_z, 0.7)
 

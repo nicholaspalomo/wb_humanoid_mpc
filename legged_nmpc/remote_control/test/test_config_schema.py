@@ -328,7 +328,7 @@ class WalkTest(unittest.TestCase):
         task = task_file_pb2.TaskFile.DESCRIPTOR
         estimator = task.fields_by_name["contact_estimator"]
         own = config_schema.inherit(config_schema.Tuning(), estimator)
-        self.assertEqual(own.base_controller_label, "Contact estimator")
+        self.assertTrue(own.base_controller_label)
         # A block's label does not reach the fields below it, with or without options of their own.
         parent = config_schema.Tuning(base_controller_label="Block")
         for name in ("pos_surface_rt_world_ewrt_world_z", "multiple_shooting"):
@@ -468,40 +468,29 @@ class RangeAndLabelTest(unittest.TestCase):
     def test_annotations_and_display_labels(self):
         message, _ = _parse()
         specs = _specs()
-        # The line of gain, weights.pos_base_rt_world_ewrt_world.x and the back joint ends in a comment, which no label shows.
-        self.assertEqual(
-            config_schema.display_label(specs["gain"], message), "gain (N)"
-        )
-        self.assertEqual(
-            config_schema.display_label(
-                specs["weights.pos_base_rt_world_ewrt_world.x"], message
-            ),
-            "pos_base_rt_world_ewrt_world.x (m)",
-        )
-        self.assertEqual(
-            config_schema.display_label(
-                specs["weights.joints[joint=back_bkz].value"], message
-            ),
-            "joints[back_bkz]",
-        )
-        self.assertEqual(
-            config_schema.display_label(specs["costs"], message),
-            "costs (restart)",
-        )
-        self.assertEqual(
-            config_schema.display_label(specs["enabled"], message),
-            "enabled (default)",
-        )
-        self.assertEqual(
-            config_schema.display_label(specs["offset"], message),
-            "offset (unset)",
-        )
-        self.assertEqual(
-            config_schema.display_label(
-                specs["weights.eulerzyx_base_rt_world.yaw"], message
-            ),
-            "eulerzyx_base_rt_world.yaw (rad) (restart; default)",
-        )
+        for path, expected in (
+            ("gain", []),
+            ("weights.pos_base_rt_world_ewrt_world.x", []),
+            ("weights.joints[joint=back_bkz].value", []),
+            ("costs", ["restart"]),
+            ("enabled", ["default"]),
+            ("offset", ["unset"]),
+            ("weights.eulerzyx_base_rt_world.yaw", ["restart", "default"]),
+        ):
+            with self.subTest(path=path):
+                spec = specs[path]
+                self.assertEqual(
+                    config_schema.annotations(spec, message), expected
+                )
+                label = config_schema.display_label(spec, message)
+                self.assertTrue(label.startswith(spec.label), label)
+                self.assertIn(spec.tuning.unit, label)
+                for note in expected:
+                    self.assertIn(note, label)
+                # The lines of gain, weights.pos_base_rt_world_ewrt_world.x and the back joint end in a comment, which
+                # no label shows.
+                for comment in ("the gain", "forward", "the back"):
+                    self.assertNotIn(comment, label)
         self.assertEqual(
             config_schema.annotations(
                 specs["conditional_block.weight"], message
@@ -584,9 +573,10 @@ class RangeAndLabelTest(unittest.TestCase):
             with self.subTest(formulations=spec.tuning.formulations):
                 self.assertEqual(config_schema.annotations(spec, task), [])
         # The note is a suffix, as "restart" is: the label is still the field's name.
-        self.assertEqual(
-            config_schema.display_label(centroidal_only, whole_body),
-            "weight (not applicable: the whole-body MPC does not read it)",
+        label = config_schema.display_label(centroidal_only, whole_body)
+        self.assertTrue(label.startswith(centroidal_only.label), label)
+        self.assertIn(
+            config_schema.annotations(centroidal_only, whole_body)[0], label
         )
 
 

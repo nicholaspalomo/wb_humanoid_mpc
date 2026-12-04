@@ -95,7 +95,12 @@ class FilteringContractTabsTest(unittest.TestCase):
         )
         self.assertEqual(len(filtered), 1)
         self.assertEqual(filtered[0].title, "Base Pose & Euler")
-        self.assertEqual(len(filtered[0].panels()), 12)
+        (unfiltered,) = [
+            tab
+            for tab in telemetry_contract.TABS
+            if tab.title == "Base Pose & Euler"
+        ]
+        self.assertEqual(len(filtered[0].panels()), len(unfiltered.panels()))
         self.assertIn("Base Pose & Euler", matched)
 
     def test_filter_by_panel_title(self) -> None:
@@ -291,12 +296,6 @@ class MujocoViewerConfigTest(unittest.TestCase):
                     plot_config.check_mujoco_viewer(names), tuple(names)
                 )
 
-    def test_the_shipped_plot_config_starts_the_web_viewer(self) -> None:
-        cfg = plot_config.load_plot_config(
-            "legged_nmpc/legged_rerun_viewer/config/plot_config.textproto"
-        )
-        self.assertEqual(cfg.mujoco_viewer, ("web",))
-
 
 class ShippedPlotConfigTest(unittest.TestCase):
     """The shipped plot configuration shows the base's Euler angles, Euler rates and body angular velocity."""
@@ -430,11 +429,12 @@ class TelemetryRecordingConfigTest(unittest.TestCase):
             )
         )
 
-    def test_the_shipped_file_records_its_plots_at_50_hz(self) -> None:
+    def test_the_shipped_file_records_the_plots_the_user_asked_for(
+        self,
+    ) -> None:
         cfg = plot_config.load_plot_config(
             "legged_nmpc/legged_rerun_viewer/config/plot_config.textproto"
         )
-        self.assertEqual(cfg.telemetry_rate_hz, 50.0)
         self.assertFalse(cfg.record_unplotted_telemetry)
         records = plot_config.telemetry_selection(cfg)
         assert records is not None

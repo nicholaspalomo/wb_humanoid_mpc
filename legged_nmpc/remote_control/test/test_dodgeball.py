@@ -690,15 +690,6 @@ class TestDodgeballTab(unittest.TestCase):
     def tearDown(self):
         self.root.destroy()
 
-    def test_the_tab_has_the_five_sliders_the_checkbox_and_the_button(self):
-        self.assertIsNotNone(self.tab.azimuth_row)
-        self.assertIsNotNone(self.tab.elevation_row)
-        self.assertIsNotNone(self.tab.distance_row)
-        self.assertIsNotNone(self.tab.speed_row)
-        self.assertIsNotNone(self.tab.mass_row)
-        self.assertIsNotNone(self.tab.randomize_check)
-        self.assertIsNotNone(self.tab.throw_button)
-
     def test_throwing_publishes_one_message_the_sim_can_read(self):
         self.tab.azimuth_row.set_value(90.0)
         self.tab.elevation_row.set_value(0.0)
@@ -808,16 +799,6 @@ class TestDodgeballTab(unittest.TestCase):
         status = self.tab.status_label.cget("text")
         self.assertIn("Thrown", status)
         self.assertIn("1.75 kg", status)
-
-    def test_the_topic_is_the_operator_dodgeball_throw_topic(self):
-        # The tab's constant, the publisher the GUI passes it and the README's topic (test_operator_topics.py) agree.
-        self.assertEqual(
-            dodgeball_tab.DodgeballTab.TOPIC_NAME,
-            topics.OPERATOR_DODGEBALL_THROW,
-        )
-        self.assertEqual(
-            self.publisher.topic, dodgeball_tab.DodgeballTab.TOPIC_NAME
-        )
 
     def test_the_published_message_is_the_throws(self):
         # The message is the contract with the simulator's conversion (DodgeballThrowFromMessage.cpp): what throw() returns

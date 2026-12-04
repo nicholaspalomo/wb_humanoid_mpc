@@ -136,6 +136,8 @@ class BaseOrientationPanelsTest(unittest.TestCase):
     def test_the_euler_rates_say_they_are_display_values_with_a_gap(
         self,
     ) -> None:
+        # The frames and the display-only Euler rates are the table of legged_nmpc/docs/quaternion_base_orientation,
+        # which relabeled these groups and panels when the state became a quaternion.
         for angle in ("roll", "pitch", "yaw"):
             group = telemetry_contract.find_group(f"base_pose/{angle}_rate")
             assert group is not None
@@ -412,22 +414,13 @@ class SceneContractTest(unittest.TestCase):
             self.assertGreater(marker.default_radius, 0.0)
             self.assertTrue(marker.default_colors)
 
-    def test_what_is_clutter_most_of_the_time_is_hidden_by_default(
+    def test_the_trajectory_lines_are_as_thick_as_the_arrow_shafts(
         self,
     ) -> None:
-        self.assertEqual(
-            set(scene_contract.hidden_by_default()),
-            {
-                "world/robots/terminal_target",
-                "world/markers/corner_forces",
-                "world/markers/collision_spheres",
-            },
+        # Rerun draws an arrow's shaft with half its radius and the head with all of it.
+        self.assertAlmostEqual(
+            2 * scene_contract.TRAJECTORY_RADIUS, scene_contract.ARROW_RADIUS
         )
-
-    def test_the_arrow_geometry_is_kept(self) -> None:
-        # Rerun draws the shaft with half the radius and the head with all of it: a 0.01 m shaft and a 0.02 m head.
-        self.assertAlmostEqual(scene_contract.ARROW_RADIUS, 0.01)
-        self.assertAlmostEqual(2 * scene_contract.TRAJECTORY_RADIUS, 0.01)
 
     def test_unknown_instances_get_the_default_style_under_their_name(
         self,

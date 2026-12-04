@@ -95,7 +95,13 @@ class ColumnsTest(unittest.TestCase):
         name = mpc_observation_logger.log_file_name(
             datetime.datetime(2026, 10, 1, 9, 30, 5)
         )
-        self.assertEqual(name, "mpc_observation_20261001_093005.csv")
+        # A log a second later gets a file of its own.
+        self.assertNotEqual(
+            name,
+            mpc_observation_logger.log_file_name(
+                datetime.datetime(2026, 10, 1, 9, 30, 6)
+            ),
+        )
         with tempfile.TemporaryDirectory() as directory:
             with open(os.path.join(directory, name), "w", encoding="utf-8"):
                 pass  # An empty log.

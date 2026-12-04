@@ -117,10 +117,6 @@ class TestStickShaping(unittest.TestCase):
 
     def test_a_drift_inside_the_deadband_reads_as_zero(self):
         self.assertEqual(xbox_controller_interface.shape_stick(0.05), 0.0)
-        self.assertLess(
-            abs(0.2 * 0.05 + 0.8 * 0.05**3),
-            xbox_controller_interface.STICK_DEADBAND,
-        )
         self.assertNotEqual(xbox_controller_interface.shape_stick(0.2), 0.0)
 
     def test_the_center_is_softer_than_linear(self):

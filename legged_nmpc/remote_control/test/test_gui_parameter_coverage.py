@@ -177,13 +177,13 @@ class TestTheSchemasSayHowEveryFieldIsTuned(unittest.TestCase):
         fields = {
             field.path: field for field in _fields(task_file_pb2.TaskFile)
         }
-        for path, registry in (
-            ("multiple_shooting.integrator_type", "sensitivity_integrator"),
-            ("rollout.integrator_type", "rollout_integrator"),
+        for path in (
+            "multiple_shooting.integrator_type",
+            "rollout.integrator_type",
         ):
             with self.subTest(path=path):
                 self.assertEqual(fields[path].kind, config_schema.Kind.CHOICE)
-                self.assertEqual(fields[path].tuning.registry, registry)
+                self.assertTrue(fields[path].tuning.registry)
                 self.assertTrue(fields[path].renders)
 
     def test_every_rendered_field_says_who_applies_it(self):

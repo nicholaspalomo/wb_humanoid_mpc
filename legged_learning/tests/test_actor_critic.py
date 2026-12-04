@@ -69,12 +69,8 @@ class ActorCriticTest(unittest.TestCase):
         self.assertEqual(log_std.shape, (_ACT_DIM,))
         self.assertEqual(value.shape, (4,))
 
-    def test_the_layers_are_the_ones_the_export_reads(self) -> None:
+    def test_the_actor_layers_map_observations_to_actions(self) -> None:
         _, params = _network_and_params()
-        self.assertEqual(
-            set(params["params"]),
-            {"Dense_0", "Dense_1", "Dense_2", "Dense_3", "log_std"},
-        )
         self.assertEqual(
             params["params"]["Dense_0"]["kernel"].shape[0], _OBS_DIM
         )

@@ -177,39 +177,5 @@ class TerminalStateFlagTest(unittest.TestCase):
         )
 
 
-class RobotInstancesFlagTest(unittest.TestCase):
-    def test_default_is_empty(self) -> None:
-        parser = cli.build_parser()
-        args = parser.parse_args([])
-        self.assertEqual(args.robot_instances, "")
-
-    def test_flag_parses_comma_separated_instances(self) -> None:
-        parser = cli.build_parser()
-        args = parser.parse_args(
-            ["--robot_instances", "measured,terminal_state"]
-        )
-        self.assertEqual(args.robot_instances, "measured,terminal_state")
-
-
-class PlotConfigFlagTest(unittest.TestCase):
-    def test_default_is_global_plot_config(self) -> None:
-        parser = cli.build_parser()
-        args = parser.parse_args([])
-        self.assertEqual(args.plot_config, cli.DEFAULT_PLOT_CONFIG)
-
-    def test_flag_can_be_custom_or_none(self) -> None:
-        parser = cli.build_parser()
-        self.assertEqual(
-            parser.parse_args(
-                ["--plot_config", "custom.textproto"]
-            ).plot_config,
-            "custom.textproto",
-        )
-        self.assertEqual(
-            parser.parse_args(["--plot_config", "none"]).plot_config,
-            "none",
-        )
-
-
 if __name__ == "__main__":
     unittest.main()

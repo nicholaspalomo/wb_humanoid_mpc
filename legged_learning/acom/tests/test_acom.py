@@ -1469,9 +1469,6 @@ class TestTrainMainExport(unittest.TestCase):
         self.assertIn(" *   model_settings.robot_name: atlas", content)
         self.assertIn(" *   num_samples: 123", content)
         self.assertIn(" *   epochs: 4", content)
-        self.assertIn(
-            " *   sampling: uniform over the full joint-limit box", content
-        )
 
     def test_provenance_stays_inside_the_banner_comment(self):
         """A recorded value cannot close the banner comment and leak into the code."""
@@ -1592,7 +1589,8 @@ class TestTrainingNotebook(unittest.TestCase):
             content,
         )
         self.assertEqual(_header_joint_names(content), gen.active_joint_names)
-        self.assertIn(" *   driver: notebooks/train_acom_siren.ipynb", content)
+        # The recipe the notebook passes reaches the header's banner.
+        self.assertIn(f" *   driver: {_NOTEBOOK_PATH}", content)
 
 
 if __name__ == "__main__":

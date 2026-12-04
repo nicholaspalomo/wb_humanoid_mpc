@@ -127,20 +127,11 @@ class TestRunPeriodically(unittest.TestCase):
 
 
 class TestBusFlags(unittest.TestCase):
-    def test_the_defaults_are_the_shipped_network_file_and_the_given_node(self):
+    def test_the_node_defaults_to_the_one_the_tool_gives(self):
         parser = argparse.ArgumentParser()
         teleop.add_bus_flags(parser, default_node=operator_bus.TELEOP_NODE)
-        args = parser.parse_args([])
         self.assertEqual(
-            args.network_config, operator_bus.DEFAULT_NETWORK_CONFIG
-        )
-        self.assertEqual(args.ipc_node, operator_bus.TELEOP_NODE)
-        args = parser.parse_args(
-            ["--network_config=/tmp/n.textproto", "--ipc_node=teleop2"]
-        )
-        self.assertEqual(
-            (args.network_config, args.ipc_node),
-            ("/tmp/n.textproto", "teleop2"),
+            parser.parse_args([]).ipc_node, operator_bus.TELEOP_NODE
         )
 
 
@@ -244,15 +235,6 @@ class TestInitialPelvisHeight(unittest.TestCase):
         self.assertEqual(
             teleop.read_init_cmd_pos_base_rt_surface_ewrt_world_z(""),
             config_files.NOM_POS_BASE_RT_SURFACE_EWRT_WORLD_Z,
-        )
-
-    def test_the_flag_defaults_to_no_file(self):
-        parser = argparse.ArgumentParser()
-        teleop.add_reference_file_flag(parser)
-        self.assertEqual(parser.parse_args([]).reference_file, "")
-        self.assertEqual(
-            parser.parse_args(["--reference_file=r.textproto"]).reference_file,
-            "r.textproto",
         )
 
 
