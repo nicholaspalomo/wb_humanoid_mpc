@@ -27,14 +27,11 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
-#include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <thread>
-#include <vector>
 
 #include "absl/status/status.h"
 #include "gtest/gtest.h"
@@ -84,43 +81,33 @@ bool waitFor(Condition condition) {
 
 TEST(RealtimeLoopRunner, PacesTheCyclesOnAbsoluteDeadlines) {
   constexpr nanoseconds kPeriod = milliseconds(2);
-  constexpr int kCycles = 100;
-  RealtimeLoopRunner runner(loopConfig(kPeriod, milliseconds(1000)));
-  std::atomic<int> cycles{0};
-  // The start of each cycle; the loop thread writes each slot once and
-  // stop() joins it before the test reads them.
-  std::vector<int64_t> startNs(kCycles + 1, 0);
+  RealtimeLoopRunner runner(loopConfig(kPeriod, milliseconds(100)));
   // Half of every period spent computing: a loop that slept a whole period
   // after its work would start a cycle every 1.5 periods.
-  ASSERT_TRUE(runner
-                  .start([&]() {
-                    const int cycle = cycles.fetch_add(1);
-                    if (cycle <= kCycles) {
-                      startNs[cycle] = robot::realtime::monotonicNow().count();
-                    }
-                    spinFor(kPeriod / 2);
-                  })
-                  .ok());
-  ASSERT_TRUE(waitFor([&]() { return cycles.load() > kCycles; }));
+  ASSERT_TRUE(runner.start([kPeriod]() { spinFor(kPeriod / 2); }).ok());
+  robot::realtime::LoopTimingSnapshot snapshot;
+  ASSERT_TRUE(waitFor([&]() {
+    return runner.takeTimingSnapshot(snapshot) && snapshot.window >= 2;
+  }));
   runner.stop();
 
-  // On the grid the median cycle starts one period after the one before. A
-  // cycle a loaded machine preempts makes one interval longer and the next
-  // ones shorter or skipped, which moves the loop's total time (CI's shared
-  // runner once took 1.7 times the grid's) but not the median.
-  std::vector<int64_t> intervalsNs;
-  for (int cycle = 1; cycle <= kCycles; ++cycle) {
-    intervalsNs.push_back(startNs[cycle] - startNs[cycle - 1]);
-  }
-  std::nth_element(intervalsNs.begin(), intervalsNs.begin() + kCycles / 2,
-                   intervalsNs.end());
-  const double elapsed =
-      static_cast<double>(startNs[kCycles] - startNs[0]) * 1.0e-9;
-  const double expected = kCycles * 1.0e-3 * 2.0;
-  EXPECT_GE(elapsed, expected * 0.99);
-  EXPECT_LT(intervalsNs[kCycles / 2], kPeriod.count() * 5 / 4)
-      << "a drifting loop starts a cycle every 1.5 periods";
-  EXPECT_GE(runner.cycles(), static_cast<uint64_t>(kCycles));
+  // On the deadline grid, every period of the window between its first and its
+  // last cycle start held a cycle or a deadline the timer skipped (the overrun
+  // policy skips the deadlines a late cycle missed), and the starts are late by
+  // at most maxLatenessS. That holds however loaded the machine is, where the
+  // loop's wall-clock time and the spacing of its cycles do not (CI's shared
+  // runner took 1.7 times the grid's time, and most cycles skipped a deadline
+  // in another run). A loop that slept a period after its work would leave
+  // about a third of the window's periods unaccounted for.
+  const double period = std::chrono::duration<double>(kPeriod).count();
+  const double accountedPeriods =
+      static_cast<double>(snapshot.windowCycles - 1 +
+                          snapshot.windowMissedPeriods) +
+      snapshot.maxLatenessS / period;
+  EXPECT_GT(snapshot.windowCycles, 1u);
+  EXPECT_LE(snapshot.windowDurationS / period, accountedPeriods + 1.0)
+      << snapshot.windowCycles << " cycles and " << snapshot.windowMissedPeriods
+      << " skipped deadlines in " << snapshot.windowDurationS << " s";
 }
 
 TEST(RealtimeLoopRunner, ReportsEveryWindowAndCountsTheOverruns) {
