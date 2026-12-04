@@ -106,4 +106,8 @@ std::string viewerStatusJson(const ViewerStatus& status);
  * characters JSON requires escaped. */
 std::string jsonString(absl::string_view text);
 
+/** Returns `value` as a JSON number of nine significant digits, or null for one
+ * JSON cannot spell (NaN, infinity). */
+std::string jsonNumber(double value);
+
 }  // namespace robot::web_viewer

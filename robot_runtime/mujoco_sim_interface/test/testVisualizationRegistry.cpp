@@ -31,6 +31,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <fstream>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/base/nullability.h"
@@ -55,6 +56,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/visualization/TargetContactPatchVisualization.h"
 #include "mujoco_sim_interface/visualization/VisualizationRegistry.h"
 #include "robot_core/ResourcePaths.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 namespace robot::mujoco_sim_interface {
 namespace {
@@ -262,12 +264,9 @@ constexpr char kTwoAlphas[] = R"(
 // then 1.0), so switching it off turned the translucent collision shells opaque
 // for good.
 TEST(MujocoOptionFlagVisualization, TransparencyLeavesTheModelsAlphasAlone) {
-  char error[1000] = "";
-  const MjSpecPtr spec(
-      mj_parseXMLString(kTwoAlphas, /*vfs=*/nullptr, error, sizeof(error)));
-  ASSERT_NE(spec, nullptr) << "mj_parseXMLString: " << error;
-  const MjModelPtr model(mj_compile(spec.get(), /*vfs=*/nullptr));
-  ASSERT_NE(model, nullptr);
+  absl::StatusOr<MjModelPtr> compiled = compileXmlString(kTwoAlphas);
+  ASSERT_TRUE(compiled.ok()) << compiled.status();
+  const MjModelPtr model = *std::move(compiled);
   ASSERT_EQ(model->ngeom, 2);
   std::unique_ptr<MujocoOptionFlagVisualization> transparency =
       MujocoOptionFlagVisualization::transparency();
@@ -308,21 +307,17 @@ constexpr char kOffsetInertia[] = R"(
 // force, 0.05 m/N x 22.5 kN, a kilometer long, from the frame origin, and only
 // in the one frame that held it.
 TEST(ExternalForceVisualization, AHeldPushIsDrawnAtTheCenterOfMassAndClamped) {
-  char error[1000] = "";
-  const MjSpecPtr spec(
-      mj_parseXMLString(kOffsetInertia, /*vfs=*/nullptr, error, sizeof(error)));
-  ASSERT_NE(spec, nullptr) << "mj_parseXMLString: " << error;
-  const MjModelPtr model(mj_compile(spec.get(), /*vfs=*/nullptr));
-  ASSERT_NE(model, nullptr);
+  absl::StatusOr<MjModelPtr> compiled = compileXmlString(kOffsetInertia);
+  ASSERT_TRUE(compiled.ok()) << compiled.status();
+  const MjModelPtr model = *std::move(compiled);
   MjState state(model.get());
   mj_forward(model.get(), state.data);
   const int base = 1;
   state.push = AppliedPush{.bodyId = base,
                            .impulseLinkEwrtWorld = {-11.25, 0.0, 0.0},
                            .simTimeApplied = 0.0};
-  mjvScene scene;
-  mjv_defaultScene(&scene);
-  mjv_makeScene(model.get(), &scene, /*maxgeom=*/16);
+  OwnedScene ownedScene(model.get(), /*maxGeoms=*/16);
+  mjvScene& scene = ownedScene.get();
 
   state.data->time = 0.25 * ExternalForceVisualization::kPushHoldTime;
   ExternalForceVisualization::addArrows(model.get(), state, scene);
@@ -344,7 +339,6 @@ TEST(ExternalForceVisualization, AHeldPushIsDrawnAtTheCenterOfMassAndClamped) {
   state.data->time = 1.5 * ExternalForceVisualization::kPushHoldTime;
   ExternalForceVisualization::addArrows(model.get(), state, scene);
   EXPECT_EQ(scene.ngeom, 0) << "the push outlived its hold time";
-  mjv_freeScene(&scene);
 }
 
 TEST(MetricsOverlay, TextShowsTheRatesAsIntegersAndTheRestToAMillisecond) {

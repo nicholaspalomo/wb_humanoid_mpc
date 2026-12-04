@@ -27,14 +27,12 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
-#include <fstream>
 #include <limits>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/status_matchers.h"
 #include "absl/status/statusor.h"
@@ -48,6 +46,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/MujocoSimInterface.h"
 #include "mujoco_sim_interface/MujocoUtils.h"
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
+#include "mujoco_sim_interface/visualization/VisualizationRegistry.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 /*
  * How the simulator fails to start: MujocoSimInterface::Create() reports every
@@ -64,47 +64,6 @@ using ::absl_testing::StatusIs;
 using ::testing::AllOf;
 using ::testing::HasSubstr;
 
-/** A floating base with an arm on two hinges (the robot description needs at
- * least two joints). */
-constexpr char kHingeUrdf[] = R"(
-<robot name="hinge_robot">
-  <link name="base"/>
-  <link name="arm"/>
-  <link name="hand"/>
-  <joint name="hinge" type="revolute">
-    <parent link="base"/><child link="arm"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="10" velocity="1"/>
-  </joint>
-  <joint name="wrist" type="revolute">
-    <parent link="arm"/><child link="hand"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="10" velocity="1"/>
-  </joint>
-</robot>
-)";
-
-/** The same robot in MuJoCo. */
-constexpr char kHingeScene[] = R"(
-<mujoco>
-  <worldbody>
-    <geom name="floor" type="plane" size="5 5 0.1"/>
-    <body name="base" pos="0 0 1">
-      <freejoint name="root"/>
-      <geom type="box" size="0.1 0.1 0.1" mass="1"/>
-      <body name="arm" pos="0 0 -0.2">
-        <joint name="hinge" type="hinge" axis="0 1 0"/>
-        <geom type="capsule" fromto="0 0 0 0.3 0 0" size="0.02" mass="0.1"/>
-        <body name="hand" pos="0.3 0 0">
-          <joint name="wrist" type="hinge" axis="0 1 0"/>
-          <geom type="sphere" size="0.03" mass="0.05"/>
-        </body>
-      </body>
-    </body>
-  </worldbody>
-  <actuator>
-    <motor name="hinge_motor" joint="hinge"/>
-    <motor name="wrist_motor" joint="wrist"/>
-  </actuator>
-</mujoco>
-)";
-
 /** The scene with a body that already has the name the simulator gives its
  * projectile: it cannot compile with one. */
 constexpr char kSceneWithAProjectileName[] = R"(
@@ -119,31 +78,17 @@ constexpr char kSceneWithAProjectileName[] = R"(
 </mujoco>
 )";
 
-std::string writeTempFile(absl::string_view name,
-                          const char* absl_nonnull content) {
-  const std::string path = absl::StrCat(testing::TempDir(), "/", name);
-  std::ofstream(path) << content;
-  return path;
-}
-
-/** A simulator configuration of the hinge robot without a viewer; the scene has
- * no gantry weld. */
+/** A simulator configuration of the hinge robot without a viewer, with the
+ * default visualizations; the scene has no gantry weld. */
 MujocoSimConfig hingeConfig() {
-  MujocoSimConfig config;
-  config.scenePath = writeTempFile("startup_hinge_scene.xml", kHingeScene);
-  config.viewer.names = {kNoViewerName};
-  config.enableGantry = false;
-  config.gantryHold = "kinematic_teleport";
+  MujocoSimConfig config = hingeSimConfig({kNoViewerName});
+  config.visualizations = defaultVisualizationNames();
   return config;
-}
-
-std::string hingeUrdf() {
-  return writeTempFile("startup_hinge_robot.urdf", kHingeUrdf);
 }
 
 TEST(MujocoSimInterfaceCreate, BuildsASimulatorOfTheScene) {
   const absl::StatusOr<std::unique_ptr<MujocoSimInterface>> sim =
-      MujocoSimInterface::Create(hingeConfig(), hingeUrdf());
+      MujocoSimInterface::Create(hingeConfig(), hingeUrdfPath());
   ASSERT_TRUE(sim.ok()) << sim.status();
   ASSERT_NE(*sim, nullptr);
   EXPECT_EQ((*sim)->getModel()->nu, 2);
@@ -153,13 +98,13 @@ TEST(MujocoSimInterfaceCreate, BuildsASimulatorOfTheScene) {
 TEST(MujocoSimInterfaceCreate, AMissingSceneIsAnInvalidArgumentThatNamesIt) {
   MujocoSimConfig config = hingeConfig();
   config.scenePath = testing::TempDir() + "/no_such_scene.xml";
-  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdf()).status(),
+  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdfPath()).status(),
               StatusIs(absl::StatusCode::kInvalidArgument,
                        HasSubstr("no_such_scene.xml")));
   // With a projectile the scene is parsed rather than loaded, and that fails
   // alike.
   config.projectile = "dodgeball";
-  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdf()).status(),
+  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdfPath()).status(),
               StatusIs(absl::StatusCode::kInvalidArgument,
                        HasSubstr("Could not parse the MuJoCo scene")));
 }
@@ -168,14 +113,14 @@ TEST(MujocoSimInterfaceCreate, AnUnknownProjectileIsRefusedWithTheValidNames) {
   MujocoSimConfig config = hingeConfig();
   config.projectile = "medicine_ball";
   EXPECT_THAT(
-      MujocoSimInterface::Create(config, hingeUrdf()).status(),
+      MujocoSimInterface::Create(config, hingeUrdfPath()).status(),
       StatusIs(absl::StatusCode::kInvalidArgument, HasSubstr("dodgeball")));
 }
 
 TEST(MujocoSimInterfaceCreate, AnUnknownGantryHoldIsRefusedWithTheValidNames) {
   MujocoSimConfig config = hingeConfig();
   config.gantryHold = "crane";
-  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdf()).status(),
+  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdfPath()).status(),
               StatusIs(absl::StatusCode::kInvalidArgument,
                        HasSubstr("weld_constraint")));
 }
@@ -187,7 +132,7 @@ std::string hingeSceneWithEquality(absl::string_view name,
   const std::string scene = absl::StrReplaceAll(
       kHingeScene, {{"</mujoco>", absl::StrCat("<equality>", equality,
                                                "</equality>\n</mujoco>")}});
-  return writeTempFile(name, scene.c_str());
+  return writeTestFile(name, scene);
 }
 
 /** The compiled scene at `path`; null, with a test failure saying why, when it
@@ -265,7 +210,7 @@ TEST(GantryHoldScene, TheSimulatorHoldsByTheWeldOnlyWhereTheSceneDeclaresIt) {
   config.scenePath =
       hingeSceneWithEquality("gantry_weld_sim_scene.xml", kGantryWeld);
   const absl::StatusOr<std::unique_ptr<MujocoSimInterface>> welded =
-      MujocoSimInterface::Create(config, hingeUrdf());
+      MujocoSimInterface::Create(config, hingeUrdfPath());
   ASSERT_TRUE(welded.ok()) << welded.status();
   EXPECT_EQ((*welded)->gantryHold(), GantryHold::kWeldConstraint);
 
@@ -273,7 +218,7 @@ TEST(GantryHoldScene, TheSimulatorHoldsByTheWeldOnlyWhereTheSceneDeclaresIt) {
   // an ERROR saying why.
   config.scenePath = hingeConfig().scenePath;
   const absl::StatusOr<std::unique_ptr<MujocoSimInterface>> fallback =
-      MujocoSimInterface::Create(config, hingeUrdf());
+      MujocoSimInterface::Create(config, hingeUrdfPath());
   ASSERT_TRUE(fallback.ok()) << fallback.status();
   EXPECT_EQ((*fallback)->gantryHold(), GantryHold::kKinematicTeleport);
 
@@ -281,7 +226,7 @@ TEST(GantryHoldScene, TheSimulatorHoldsByTheWeldOnlyWhereTheSceneDeclaresIt) {
   config.scenePath =
       hingeSceneWithEquality("gantry_weld_sim_scene.xml", kGantryWeld);
   const absl::StatusOr<std::unique_ptr<MujocoSimInterface>> teleport =
-      MujocoSimInterface::Create(config, hingeUrdf());
+      MujocoSimInterface::Create(config, hingeUrdfPath());
   ASSERT_TRUE(teleport.ok()) << teleport.status();
   EXPECT_EQ((*teleport)->gantryHold(), GantryHold::kKinematicTeleport)
       << "the named hold, even where the weld exists";
@@ -290,10 +235,10 @@ TEST(GantryHoldScene, TheSimulatorHoldsByTheWeldOnlyWhereTheSceneDeclaresIt) {
 TEST(MujocoSimInterfaceCreate,
      ASceneWithABodyOfTheProjectilesNameIsAnInvalidArgument) {
   MujocoSimConfig config = hingeConfig();
-  config.scenePath = writeTempFile("startup_projectile_name_scene.xml",
+  config.scenePath = writeTestFile("startup_projectile_name_scene.xml",
                                    kSceneWithAProjectileName);
   config.projectile = "dodgeball";
-  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdf()).status(),
+  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdfPath()).status(),
               StatusIs(absl::StatusCode::kInvalidArgument,
                        HasSubstr("already has an element named "
                                  "'sim_projectile'")));
@@ -321,7 +266,7 @@ TEST(MujocoSimInterfaceCreate, AUrdfWithTooFewJointsIsAnInvalidArgument) {
 )";
   EXPECT_THAT(MujocoSimInterface::Create(
                   hingeConfig(),
-                  writeTempFile("startup_one_joint_robot.urdf", kOneJointUrdf))
+                  writeTestFile("startup_one_joint_robot.urdf", kOneJointUrdf))
                   .status(),
               StatusIs(absl::StatusCode::kInvalidArgument,
                        HasSubstr("startup_one_joint_robot.urdf")));
@@ -369,10 +314,9 @@ TEST(MujocoSimInterfaceCreate,
           << replacement.first;
       xml = absl::StrReplaceAll(xml, {{replacement.first, replacement.second}});
     }
-    config.scenePath =
-        writeTempFile("startup_unsupported_scene.xml", xml.c_str());
+    config.scenePath = writeTestFile("startup_unsupported_scene.xml", xml);
     EXPECT_THAT(
-        MujocoSimInterface::Create(config, hingeUrdf()).status(),
+        MujocoSimInterface::Create(config, hingeUrdfPath()).status(),
         StatusIs(absl::StatusCode::kInvalidArgument, HasSubstr(scene.message)))
         << scene.message;
   }
@@ -381,19 +325,19 @@ TEST(MujocoSimInterfaceCreate,
 TEST(MujocoSimInterfaceCreate, NumbersOutOfRangeAreRefusedNamingThem) {
   MujocoSimConfig config = hingeConfig();
   config.ragdollJointDamping = -1.0;
-  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdf()).status(),
+  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdfPath()).status(),
               StatusIs(absl::StatusCode::kInvalidArgument,
                        HasSubstr("sim_ragdoll_joint_damping")));
   config = hingeConfig();
   config.autoResetMinPosBaseRtWorldEwrtWorldZ =
       std::numeric_limits<double>::quiet_NaN();
   EXPECT_THAT(
-      MujocoSimInterface::Create(config, hingeUrdf()).status(),
+      MujocoSimInterface::Create(config, hingeUrdfPath()).status(),
       StatusIs(absl::StatusCode::kInvalidArgument,
                HasSubstr("sim_auto_reset_min_pos_base_rt_world_ewrt_world_z")));
   config = hingeConfig();
   config.dt = 0.0;
-  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdf()).status(),
+  EXPECT_THAT(MujocoSimInterface::Create(config, hingeUrdfPath()).status(),
               StatusIs(absl::StatusCode::kInvalidArgument, HasSubstr("dt")));
 }
 

@@ -34,6 +34,20 @@ cc_library(
     ],
 )
 
+# What the tests share: a biped URDF and a writer of test files (test/RobotModelTestSupport.h).
+cc_library(
+    name = "test_support",
+    testonly = True,
+    srcs = ["test/RobotModelTestSupport.cpp"],
+    hdrs = ["test/RobotModelTestSupport.h"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@googletest//:gtest",
+    ],
+)
+
 # RobotDescription: Create()'s errors, the joints numbered in name order, the lookups by name and by index.
 cc_test(
     name = "test_robot_description",
@@ -61,6 +75,7 @@ cc_test(
     srcs = ["test/testUrdfContinuousJoints.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":test_support",
         ":robot_model",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -76,6 +91,7 @@ cc_test(
     srcs = ["test/testRobotState.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":test_support",
         "//robot_runtime/robot_core",
         ":robot_model",
         "@abseil-cpp//absl/log:check",
@@ -90,6 +106,7 @@ cc_test(
     srcs = ["test/testContactEstimator.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":test_support",
         ":robot_model",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status:statusor",
@@ -103,6 +120,7 @@ cc_test(
     srcs = ["test/testContactEstimatorRegistry.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":test_support",
         ":robot_model",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status:statusor",

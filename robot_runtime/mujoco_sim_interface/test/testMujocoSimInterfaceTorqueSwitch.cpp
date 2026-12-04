@@ -30,7 +30,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
@@ -38,10 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "absl/base/nullability.h"
-#include "absl/log/absl_check.h"
 #include "absl/status/statusor.h"
-#include "absl/strings/str_cat.h"
-#include "absl/strings/string_view.h"
 #include "gtest/gtest.h"
 #include "mujoco/mujoco.h"
 
@@ -50,6 +46,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
 #include "robot_core/Types.h"
 #include "robot_model/RobotJointAction.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 /*
  * The simulator's torque switch and its hand-overs with the control thread,
@@ -67,29 +64,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace robot::mujoco_sim_interface {
 namespace {
 
-constexpr char kAtlasScene[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.xml";
-constexpr char kAtlasUrdf[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
-
-/** A floating base with an arm on two hinges (the robot description needs at
- * least two joints). */
-constexpr char kHingeUrdf[] = R"(
-<robot name="hinge_robot">
-  <link name="base"/>
-  <link name="arm"/>
-  <link name="hand"/>
-  <joint name="hinge" type="revolute">
-    <parent link="base"/><child link="arm"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="10" velocity="1"/>
-  </joint>
-  <joint name="wrist" type="revolute">
-    <parent link="arm"/><child link="hand"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="10" velocity="1"/>
-  </joint>
-</robot>
-)";
-
-/** The same robot in MuJoCo, with an unnamed hinge motor and an unnamed arm
- * body: mj_id2name returns null for both. */
+/** The hinge robot (kHingeUrdf) in MuJoCo, with an unnamed hinge motor and an
+ * unnamed arm body: mj_id2name returns null for both. */
 constexpr char kUnnamedActuatorScene[] = R"(
 <mujoco>
   <worldbody>
@@ -114,23 +90,13 @@ constexpr char kUnnamedActuatorScene[] = R"(
 </mujoco>
 )";
 
-std::string writeTempFile(absl::string_view name,
-                          const char* absl_nonnull content) {
-  const std::string path = absl::StrCat(testing::TempDir(), "/", name);
-  std::ofstream(path) << content;
-  return path;
-}
-
 std::unique_ptr<MujocoSimInterface> makeSim() {
   MujocoSimConfig config;
-  config.scenePath = kAtlasScene;
+  config.scenePath = kAtlasScenePath;
   config.viewer.names = {kNoViewerName};
   config.isGantryLocked = true;
   config.gantryHold = "weld_constraint";
-  absl::StatusOr<std::unique_ptr<MujocoSimInterface>> sim =
-      MujocoSimInterface::Create(config, kAtlasUrdf);
-  ABSL_CHECK_OK(sim);
-  return *std::move(sim);
+  return createSimOrDie(config, kAtlasUrdfPath);
 }
 
 /** Applies a pure feedforward joint torque of `jointTorque` on every joint, as
@@ -224,17 +190,17 @@ TEST(SimTorqueSwitch,
   constexpr int kErrorSize = 1000;
   char error[kErrorSize] = "";
   const MjModelPtr scene(
-      mj_loadXML(kAtlasScene, /*vfs=*/nullptr, error, kErrorSize));
+      mj_loadXML(kAtlasScenePath, /*vfs=*/nullptr, error, kErrorSize));
   ASSERT_NE(scene, nullptr) << error;
   const std::vector<double> sceneDamping(scene->dof_damping,
                                          scene->dof_damping + scene->nv);
 
   MujocoSimConfig config;
-  config.scenePath = kAtlasScene;
+  config.scenePath = kAtlasScenePath;
   config.viewer.names = {kNoViewerName};
   config.ragdollJointDamping = 7.5;
   absl::StatusOr<std::unique_ptr<MujocoSimInterface>> created =
-      MujocoSimInterface::Create(config, kAtlasUrdf);
+      MujocoSimInterface::Create(config, kAtlasUrdfPath);
   ASSERT_TRUE(created.ok()) << created.status();
   MujocoSimInterface& sim = **created;
   ASSERT_EQ(sim.getModel()->nv, scene->nv);
@@ -261,7 +227,7 @@ TEST(SimTorqueSwitch,
 absl::StatusOr<std::unique_ptr<MujocoSimInterface>> makeHingeSim() {
   MujocoSimConfig config;
   config.scenePath =
-      writeTempFile("unnamed_actuator_scene.xml", kUnnamedActuatorScene);
+      writeTestFile("unnamed_actuator_scene.xml", kUnnamedActuatorScene);
   config.viewer.names = {kNoViewerName};
   config.verbose = true;  // logs the MuJoCo body of every resolved contact
                           // point, which here has no name
@@ -270,8 +236,7 @@ absl::StatusOr<std::unique_ptr<MujocoSimInterface>> makeHingeSim() {
   config.contactFrameNames = {"arm_contact"};
   config.contactParentJointNames = {
       "hinge"};  // resolved to the unnamed body the hinge drives
-  return MujocoSimInterface::Create(
-      config, writeTempFile("unnamed_actuator_robot.urdf", kHingeUrdf));
+  return MujocoSimInterface::Create(config, hingeUrdfPath());
 }
 
 TEST(SimActuators,

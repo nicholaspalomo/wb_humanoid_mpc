@@ -48,8 +48,10 @@ namespace {
 
 // The test domains: away from domain 0 of the shipped network file, and within
 // the ports of NetworkConfig.
+// LINT.IfChange(test_domains)
 constexpr int kFirstTestDomain = 100;
 constexpr int kTestDomains = 100;
+// LINT.ThenChange(//robot_runtime/robot_ipc/python/robot_ipc/isolated_network.py:test_domains)
 
 struct ProcessDomain {
   int domainId = 0;
@@ -63,7 +65,9 @@ const ProcessDomain& processDomain() {
     const int64_t pid = ::getpid();
     return ProcessDomain{
         .domainId = kFirstTestDomain + static_cast<int>(draw % kTestDomains),
+        // LINT.IfChange(test_domain_tag)
         .tag = absl::StrCat("robot_ipc_test_", pid, "_", absl::Hex(draw))};
+    // LINT.ThenChange(//robot_runtime/robot_ipc/python/robot_ipc/isolated_network.py:test_domain_tag)
   }());
   return *kDomain;
 }

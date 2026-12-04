@@ -169,6 +169,7 @@ vector2_t tiltFromSplit(const TwistSwingSplit& split) {
   return tiltScale(split.swingXy.norm(), split.swingW) * split.swingXy;
 }
 
+// LINT.IfChange(twist_heading)
 /** The heading psi_h in (-pi, pi], from the twist coefficients brought to the
  * hemisphere z_w >= 0. */
 scalar_t headingFromCoefficients(scalar_t z, scalar_t w) {
@@ -182,6 +183,7 @@ scalar_t headingFromCoefficients(scalar_t z, scalar_t w) {
   // the zero positive.
   return 2.0 * std::atan2(z, std::abs(w));
 }
+// LINT.ThenChange(//robot_runtime/mujoco_sim_interface/src/MujocoContactUtils.cpp:twist_heading)
 
 /**
  * The 3 x 4 ambient gradients [grad psi_h; grad tau_y; grad tau_x] at xi_hat,

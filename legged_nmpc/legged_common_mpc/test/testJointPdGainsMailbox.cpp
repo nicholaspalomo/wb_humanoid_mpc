@@ -44,7 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "legged_common_mpc/mrt/JointPdGains.h"
 #include "legged_common_mpc/mrt/JointPdGainsMailbox.h"
-#include "legged_state_estimation/legged_state_estimator/test/AllocationCounter.h"
+#include "robot_runtime/robot_realtime/test/AllocationCounter.h"
 
 /*
  * The hand-over of joint PD gains to the realtime control thread: the control
@@ -66,7 +66,7 @@ class JointPdGainsMailboxTestPeer {
 
 namespace {
 
-using ::ocs2::legged::estimation::heapAllocationCount;
+using ::robot::realtime::heapAllocationCount;
 
 const absl::NoDestructor<std::vector<std::string>> kMpcJoints(
     std::vector<std::string>{"a", "b", "c"});

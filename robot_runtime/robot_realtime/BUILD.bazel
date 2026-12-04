@@ -34,7 +34,7 @@ cc_library(
     ],
 )
 
-# Counts every heap allocation of the process by interposing glibc's allocation functions, for the allocation test
+# Counts every heap allocation of the process by interposing glibc's allocation functions, for the allocation tests
 # only. Linked statically, so that the interposer is part of the executable.
 cc_library(
     name = "allocation_counter",
@@ -94,6 +94,7 @@ cc_test(
     srcs = ["test/testRealtimeThread.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//robot_runtime/robot_core:test_support",
         ":robot_realtime",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",

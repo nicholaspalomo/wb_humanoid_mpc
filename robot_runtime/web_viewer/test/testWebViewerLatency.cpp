@@ -58,6 +58,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
 
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/web_viewer/test/WebViewerTestSupport.h"
 #include "web_viewer/EncodedFrame.h"
 #include "web_viewer/ViewerFrameMailbox.h"
@@ -419,8 +420,8 @@ TEST(WebViewerLatencyTest, AClientThatStopsReadingNeverBlocksThePublisher) {
                       test->server->port(),
                       HttpRequest{.method = "GET", .target = "/stream.mjpg"}))
                   .ok());
-  ASSERT_TRUE(test_support::waitUntil(
-      [mailbox] { return mailbox->activeClients() == 1; }, absl::Seconds(2)));
+  ASSERT_TRUE(waitUntil([mailbox] { return mailbox->activeClients() == 1; },
+                        absl::Seconds(2)));
   // Stuck: its socket buffers are full and the server's write waits. Destroying
   // the server must not wait longer than the 2 s write timeout and a margin.
   absl::SleepFor(absl::Seconds(1));
@@ -464,12 +465,12 @@ TEST(WebViewerLatencyTest, TheServerDropsAStuckClientAfterTheWriteTimeout) {
                       test->server->port(),
                       HttpRequest{.method = "GET", .target = "/stream.mjpg"}))
                   .ok());
-  ASSERT_TRUE(test_support::waitUntil(
-      [mailbox] { return mailbox->activeClients() == 1; }, absl::Seconds(2)));
+  ASSERT_TRUE(waitUntil([mailbox] { return mailbox->activeClients() == 1; },
+                        absl::Seconds(2)));
   // The stream's request thread and client slot come back once a write has
   // waited 2 s.
-  EXPECT_TRUE(test_support::waitUntil(
-      [mailbox] { return mailbox->activeClients() == 0; }, absl::Seconds(6)));
+  EXPECT_TRUE(waitUntil([mailbox] { return mailbox->activeClients() == 0; },
+                        absl::Seconds(6)));
   // Meanwhile the server serves everyone else.
   absl::StatusOr<HttpReply> state = test_support::fetch(
       test->server->port(), HttpRequest{.method = "GET", .target = "/state"});

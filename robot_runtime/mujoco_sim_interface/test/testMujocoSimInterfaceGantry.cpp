@@ -34,7 +34,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "absl/base/nullability.h"
@@ -49,6 +48,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/MujocoUtils.h"
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
 #include "robot_model/RobotJointAction.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 /*
  * The virtual gantry and the simulator's own resets, headless, on the shipped
@@ -69,11 +69,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace robot::mujoco_sim_interface {
 namespace {
 
-constexpr char kAtlasScene[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.xml";
-constexpr char kAtlasUrdf[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
-
 /** A shipped scene that declares the gantry weld, and its robot. */
 struct WeldedScene {
   std::string scene;
@@ -83,7 +78,7 @@ struct WeldedScene {
 /** Every shipped scene: each declares the gantry weld. */
 std::vector<WeldedScene> weldedScenes() {
   return {
-      {.scene = kAtlasScene, .urdf = kAtlasUrdf},
+      {.scene = kAtlasScenePath, .urdf = kAtlasUrdfPath},
       {.scene = "robot_models/engineai_sa01/engineai_sa01_description/urdf/"
                 "zq_sa01.xml",
        .urdf = "robot_models/engineai_sa01/engineai_sa01_description/urdf/"
@@ -119,14 +114,12 @@ std::unique_ptr<MujocoSimInterface> makeSimOf(
   // A render snapshot after every step, so readLatestMjState shows the state of
   // the step just taken.
   config.renderFrequencyHz = 1.0e6;
-  absl::StatusOr<std::unique_ptr<MujocoSimInterface>> sim =
-      MujocoSimInterface::Create(config, robot.urdf);
-  ABSL_CHECK_OK(sim);
-  return *std::move(sim);
+  return createSimOrDie(config, robot.urdf);
 }
 
 std::unique_ptr<MujocoSimInterface> makeSim(bool gantryLocked) {
-  return makeSimOf({.scene = kAtlasScene, .urdf = kAtlasUrdf}, gantryLocked);
+  return makeSimOf({.scene = kAtlasScenePath, .urdf = kAtlasUrdfPath},
+                   gantryLocked);
 }
 
 int baseBody(const mjModel* absl_nonnull model) {
@@ -191,14 +184,6 @@ std::array<double, 7> baseQpos(double posBaseRtWorldEwrtWorldX,
 }
 
 constexpr std::array<double, 6> kAtRest{0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-
-void step(MujocoSimInterface& sim, int steps) {
-  for (int i = 0; i < steps; ++i) sim.simulationStep();
-}
-
-int stepsFor(const MujocoSimInterface& sim, double seconds) {
-  return static_cast<int>(std::ceil(seconds / sim.getModel()->opt.timestep));
-}
 
 /** A joint of the robot description and where the scene keeps its position and
  * velocity. */

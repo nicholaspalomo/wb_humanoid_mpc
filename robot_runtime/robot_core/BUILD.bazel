@@ -40,6 +40,20 @@ cc_library(
     ],
 )
 
+# What the tests of robot_runtime and its dependents share: polling a condition and the calling thread's allowed cores
+# (test/TestSupport.h).
+cc_library(
+    name = "test_support",
+    testonly = True,
+    srcs = ["test/TestSupport.cpp"],
+    hdrs = ["test/TestSupport.h"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        "@abseil-cpp//absl/functional:function_ref",
+        "@abseil-cpp//absl/time",
+    ],
+)
+
 cc_test(
     name = "triple_buffer_test",
     srcs = ["test/TripleBufferTest.cpp"],

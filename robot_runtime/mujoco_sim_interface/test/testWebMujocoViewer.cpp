@@ -64,8 +64,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
 #include "mujoco_sim_interface/viewer/WebMujocoViewer.h"
 #include "mujoco_sim_interface/viewer/WebViewerOptions.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 #include "robot_runtime/mujoco_sim_interface/test/ViewerTestSupport.h"
 #include "robot_runtime/mujoco_sim_interface/test/WebViewerTestClient.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "web_viewer/EncodedFrame.h"
 #include "web_viewer/JpegDecoder.h"
 #include "web_viewer/ViewerThreadPriority.h"
@@ -164,16 +166,6 @@ std::string awaitState(int port,
     absl::SleepFor(absl::Milliseconds(20));
   }
   return body;
-}
-
-/** Polls `condition` every 10 ms until it holds (true) or 3 s pass (false). */
-bool eventually(absl::FunctionRef<bool()> condition) {
-  const absl::Time deadline = absl::Now() + absl::Seconds(3);
-  while (absl::Now() < deadline) {
-    if (condition()) return true;
-    absl::SleepFor(absl::Milliseconds(10));
-  }
-  return condition();
 }
 
 web_viewer::JpegDecoder::Image decode(absl::string_view jpeg) {
@@ -450,7 +442,7 @@ TEST(WebMujocoViewer, ARenderFailureStopsServingFrames) {
   EXPECT_EQ(next.status, 503) << next.body;
   EXPECT_THAT(next.body, HasSubstr("stopped"));
   EXPECT_LT(absl::Now() - start, absl::Seconds(1));
-  EXPECT_TRUE(eventually([&viewer] { return !viewer->ok(); }));
+  EXPECT_TRUE(waitUntil([&viewer] { return !viewer->ok(); }, absl::Seconds(3)));
   EXPECT_EQ(jsonNumberField(httpGet(port, "/state").body, "measuredFps"), 0.0);
 }
 

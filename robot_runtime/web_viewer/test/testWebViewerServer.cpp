@@ -48,6 +48,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
 
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/web_viewer/test/WebViewerTestSupport.h"
 #include "web_viewer/JpegDecoder.h"
 #include "web_viewer/ViewerFrameMailbox.h"
@@ -415,9 +416,8 @@ TEST(WebViewerServerTest, CountsTheViewersByTheirPagesAndStreams) {
     EXPECT_TRUE(absl::StrContains(get(port, "/state").body, R"("viewers":1,)"))
         << get(port, "/state").body;
   }
-  EXPECT_TRUE(test_support::waitUntil(
-      [&test] { return test->mailbox->activeClients() == 0; },
-      absl::Seconds(2)));
+  EXPECT_TRUE(waitUntil([&test] { return test->mailbox->activeClients() == 0; },
+                        absl::Seconds(2)));
   absl::SleepFor(ViewerFrameMailbox::kDemandLease + absl::Milliseconds(200));
   EXPECT_TRUE(absl::StrContains(get(port, "/state").body, R"("viewers":0,)"))
       << get(port, "/state").body;
@@ -464,9 +464,8 @@ TEST(WebViewerServerTest, StreamsPartsWithIncreasingSequences) {
       EXPECT_EQ(image->width, 160);
     }
   }
-  EXPECT_TRUE(test_support::waitUntil(
-      [&test] { return test->mailbox->activeClients() == 0; },
-      absl::Seconds(2)));
+  EXPECT_TRUE(waitUntil([&test] { return test->mailbox->activeClients() == 0; },
+                        absl::Seconds(2)));
 }
 
 TEST(WebViewerServerTest, AFifthClientIsRefused) {
@@ -490,9 +489,8 @@ TEST(WebViewerServerTest, AFifthClientIsRefused) {
   EXPECT_TRUE(absl::StrContains(longPoll.body, "too many viewers (4)"))
       << longPoll.body;
   streams.pop_back();
-  ASSERT_TRUE(test_support::waitUntil(
-      [&test] { return test->mailbox->activeClients() == 3; },
-      absl::Seconds(3)));
+  ASSERT_TRUE(waitUntil([&test] { return test->mailbox->activeClients() == 3; },
+                        absl::Seconds(3)));
   absl::StatusOr<OpenStream> again = openStream(port);
   ASSERT_TRUE(again.ok()) << again.status();
   EXPECT_EQ(again->head.status, 200);
@@ -524,12 +522,12 @@ TEST(WebViewerServerTest, AClientLeavingMidPartLeavesTheOthersServed) {
   const std::vector<MjpegPart> parts =
       readParts(*staying, /*count=*/5, absl::Seconds(10));
   EXPECT_EQ(parts.size(), 5U);
-  EXPECT_TRUE(test_support::waitUntil(
-      [mailbox] { return mailbox->activeClients() == 1; }, absl::Seconds(1)));
+  EXPECT_TRUE(waitUntil([mailbox] { return mailbox->activeClients() == 1; },
+                        absl::Seconds(1)));
   staying->reader.reset();
   staying->connection.reset();
-  EXPECT_TRUE(test_support::waitUntil(
-      [mailbox] { return mailbox->activeClients() == 0; }, absl::Seconds(1)));
+  EXPECT_TRUE(waitUntil([mailbox] { return mailbox->activeClients() == 0; },
+                        absl::Seconds(1)));
   done.store(true);
   publisher.join();
 }

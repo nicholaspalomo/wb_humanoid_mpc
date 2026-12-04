@@ -28,10 +28,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
 #include <cstddef>
-#include <filesystem>
-#include <fstream>
 #include <optional>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -45,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotJointAction.h"
 #include "robot_model/RobotState.h"
+#include "robot_runtime/robot_model/test/RobotModelTestSupport.h"
 
 namespace robot::model {
 namespace {
@@ -82,16 +80,9 @@ constexpr char kUrdf[] = R"(<?xml version="1.0"?>
 
 /** The biped of kUrdf, read from a file in the test's temporary directory. */
 RobotDescription bipedDescription() {
-  const std::filesystem::path urdfPath =
-      std::filesystem::temp_directory_path() /
-      "robot_model_robot_state_test.urdf";
-  std::ofstream(urdfPath) << kUrdf;
   absl::StatusOr<RobotDescription> description =
-      // NOLINTNEXTLINE(build/include_what_you_use): path::string()
-      RobotDescription::Create(urdfPath.string());
+      RobotDescription::Create(writeTestFile("biped.urdf", kUrdf));
   CHECK_OK(description.status());
-  std::error_code ec;
-  std::filesystem::remove(urdfPath, ec);
   return *std::move(description);
 }
 

@@ -67,11 +67,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/types/span.h"
 #include "ocs2_core/Types.h"
 
-#include "legged_state_estimation/legged_state_estimator/test/AllocationCounter.h"
 #include "legged_state_estimator/KalmanFilter.h"
+#include "robot_runtime/robot_realtime/test/AllocationCounter.h"
 
 namespace ocs2::legged::estimation {
 namespace {
+
+using ::robot::realtime::heapAllocationCount;
 
 using Clock = std::chrono::steady_clock;
 

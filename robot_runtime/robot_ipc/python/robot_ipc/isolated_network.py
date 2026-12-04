@@ -34,12 +34,16 @@ import secrets
 from robot_ipc import network_config
 
 # The test domains: away from domain 0 of the shipped network file, and within the ports of the network file.
+# LINT.IfChange(test_domains)
 _FIRST_TEST_DOMAIN = 100
 _TEST_DOMAINS = 100
+# LINT.ThenChange(//robot_runtime/robot_ipc/test/TestNetwork.cpp:test_domains)
 # Drawn once per process (module import), so that every bus of a test process shares one domain.
 _DRAW = secrets.randbits(64)
 _DOMAIN_ID = _FIRST_TEST_DOMAIN + _DRAW % _TEST_DOMAINS
+# LINT.IfChange(test_domain_tag)
 _DOMAIN_TAG = f"robot_ipc_test_{os.getpid()}_{_DRAW:x}"
+# LINT.ThenChange(//robot_runtime/robot_ipc/test/TestNetwork.cpp:test_domain_tag)
 
 
 def isolated_test_network(

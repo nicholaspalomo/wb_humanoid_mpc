@@ -27,10 +27,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
-#include <filesystem>
-#include <fstream>
 #include <memory>
-#include <system_error>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -40,51 +37,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotState.h"
 #include "robot_model/RobotStateContactEstimator.h"
+#include "robot_runtime/robot_model/test/RobotModelTestSupport.h"
 
 namespace robot::model {
 namespace {
 
-class RobotStateContactEstimatorTest : public ::testing::Test {
- protected:
-  void SetUp() override {
-    tempDir_ = std::filesystem::temp_directory_path() /
-               "robot_model_contact_estimator_test";
-    std::filesystem::create_directories(tempDir_);
-    urdfPath_ = tempDir_ / "robot.urdf";
-    std::ofstream urdfFile(urdfPath_);
-    urdfFile << R"(<?xml version="1.0"?>
-        <robot name="biped">
-            <link name="base_link"/>
-            <link name="foot_l"/>
-            <link name="foot_r"/>
-            <joint name="hip_l" type="revolute">
-                <parent link="base_link"/>
-                <child link="foot_l"/>
-                <axis xyz="0 1 0"/>
-                <limit lower="-1.57" upper="1.57" effort="100" velocity="2.0"/>
-            </joint>
-            <joint name="hip_r" type="revolute">
-                <parent link="base_link"/>
-                <child link="foot_r"/>
-                <axis xyz="0 1 0"/>
-                <limit lower="-1.57" upper="1.57" effort="100" velocity="2.0"/>
-            </joint>
-        </robot>)";
-  }
-
-  void TearDown() override {
-    std::error_code ec;
-    std::filesystem::remove_all(tempDir_, ec);
-  }
-
-  std::filesystem::path tempDir_;
-  std::filesystem::path urdfPath_;
-};
-
-TEST_F(RobotStateContactEstimatorTest, reportsTheFlagsOfTheRobotState) {
+TEST(RobotStateContactEstimatorTest, reportsTheFlagsOfTheRobotState) {
   const absl::StatusOr<RobotDescription> description =
-      // NOLINTNEXTLINE(build/include_what_you_use): path::string()
-      RobotDescription::Create(urdfPath_.string());
+      RobotDescription::Create(writeTestFile("biped.urdf", kBipedUrdf));
   ASSERT_TRUE(description.ok()) << description.status();
   RobotState state(*description, /*contactSize=*/2);
   RobotStateContactEstimator estimator;

@@ -36,7 +36,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <fstream>
 #include <ios>
 #include <memory>
-#include <string>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -60,81 +59,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/viewer/WebViewerOptions.h"
 
 namespace robot::mujoco_sim_interface {
-namespace {
-
-constexpr char kHingeUrdf[] = R"(
-<robot name="hinge_robot">
-  <link name="base"/>
-  <link name="arm"/>
-  <link name="hand"/>
-  <joint name="hinge" type="revolute">
-    <parent link="base"/><child link="arm"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="10" velocity="1"/>
-  </joint>
-  <joint name="wrist" type="revolute">
-    <parent link="arm"/><child link="hand"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="10" velocity="1"/>
-  </joint>
-</robot>
-)";
-
-/** The hinge robot in MuJoCo, colored so that every part of it stands out from
- * the floor and the sky. */
-constexpr char kHingeScene[] = R"(
-<mujoco>
-  <worldbody>
-    <light pos="0 0 3" dir="0 0 -1"/>
-    <geom name="floor" type="plane" size="5 5 0.1" rgba="0.3 0.3 0.3 1"/>
-    <body name="base" pos="0 0 1">
-      <freejoint name="root"/>
-      <geom type="box" size="0.1 0.1 0.1" mass="1" rgba="0.9 0.2 0.2 1"/>
-      <body name="arm" pos="0 0 -0.2">
-        <joint name="hinge" type="hinge" axis="0 1 0"/>
-        <geom type="capsule" fromto="0 0 0 0.3 0 0" size="0.02" mass="0.1" rgba="0.2 0.9 0.2 1"/>
-        <body name="hand" pos="0.3 0 0">
-          <joint name="wrist" type="hinge" axis="0 1 0"/>
-          <geom type="sphere" size="0.03" mass="0.05" rgba="0.2 0.2 0.9 1"/>
-        </body>
-      </body>
-    </body>
-  </worldbody>
-  <actuator>
-    <motor name="hinge_motor" joint="hinge"/>
-    <motor name="wrist_motor" joint="wrist"/>
-  </actuator>
-</mujoco>
-)";
-
-}  // namespace
-
-std::string writeTestFile(absl::string_view name, absl::string_view content) {
-  const std::string path = absl::StrCat(testing::TempDir(), "/", name);
-  std::ofstream(path) << content;
-  return path;
-}
-
-std::string hingeUrdfPath() {
-  return writeTestFile("viewer_hinge_robot.urdf", kHingeUrdf);
-}
-
-MujocoSimConfig hingeSimConfig(std::vector<std::string> viewerNames) {
-  MujocoSimConfig config;
-  config.scenePath = writeTestFile("viewer_hinge_scene.xml", kHingeScene);
-  config.viewer.names = std::move(viewerNames);
-  config.enableGantry = false;
-  config.gantryHold = "kinematic_teleport";
-  config.visualizations = {};
-  return config;
-}
-
-MujocoSimConfig atlasSimConfig(std::vector<std::string> viewerNames,
-                               std::vector<std::string> visualizations) {
-  MujocoSimConfig config;
-  config.scenePath = kAtlasScenePath;
-  config.viewer.names = std::move(viewerNames);
-  config.gantryHold = "weld_constraint";
-  config.contactFrameNames = {"l_foot", "r_foot"};
-  config.visualizations = std::move(visualizations);
-  return config;
-}
 
 std::vector<int> processThreadIds() {
   std::vector<int> ids;
@@ -143,6 +67,7 @@ std::vector<int> processThreadIds() {
        !error && entry != std::filesystem::directory_iterator();
        entry.increment(error)) {
     int id = 0;
+    // NOLINTNEXTLINE(build/include_what_you_use): path::string()
     if (absl::SimpleAtoi(entry->path().filename().string(), &id)) {
       ids.push_back(id);
     }

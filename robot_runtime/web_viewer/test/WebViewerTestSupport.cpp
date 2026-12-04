@@ -47,7 +47,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-#include "absl/functional/function_ref.h"
 #include "absl/memory/memory.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -119,15 +118,6 @@ EncodedFrame opaqueFrame(int64_t bytes) {
                       .simTime = 0.0,
                       .publishTime = absl::UnixEpoch(),
                       .jpeg = std::string(static_cast<size_t>(bytes), 'j')};
-}
-
-bool waitUntil(absl::FunctionRef<bool()> condition, absl::Duration timeout) {
-  const absl::Time deadline = absl::Now() + timeout;
-  while (!condition()) {
-    if (absl::Now() >= deadline) return false;
-    absl::SleepFor(absl::Milliseconds(5));
-  }
-  return true;
 }
 
 WebViewerServerOptions testServerOptions() {

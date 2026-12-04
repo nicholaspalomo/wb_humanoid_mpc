@@ -31,7 +31,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cstdint>
 #include <memory>
-#include <string>
 #include <vector>
 
 #include "absl/base/nullability.h"
@@ -47,35 +46,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/viewer/WebViewerOptions.h"
 
 /*
- * Scenes, simulators and an offscreen renderer shared by the viewer tests of
- * this package.
+ * Thread ids, image comparisons and an offscreen renderer shared by the viewer
+ * tests of this package. Their scenes and simulators are SimTestSupport.h's.
  */
 
 namespace robot::mujoco_sim_interface {
-
-inline constexpr char kAtlasScenePath[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.xml";
-inline constexpr char kAtlasUrdfPath[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
-
-/** Writes `content` to `name` in the test's temporary directory and returns its
- * path. */
-std::string writeTestFile(absl::string_view name, absl::string_view content);
-
-/** The URDF of the hinge robot: a floating base with an arm on two hinges. */
-std::string hingeUrdfPath();
-
-/** A simulator configuration of the hinge robot's scene (no gantry weld, no
- * contact points) with the viewers `viewerNames`. */
-MujocoSimConfig hingeSimConfig(std::vector<std::string> viewerNames);
-
-/**
- * A simulator configuration of the shipped Atlas scene, contact detection on
- * both feet (so the contact timeline draws), held by the gantry weld, with the
- * viewers `viewerNames` and the visualizations `visualizations`.
- */
-MujocoSimConfig atlasSimConfig(std::vector<std::string> viewerNames,
-                               std::vector<std::string> visualizations);
 
 /** The ids of this process's threads, from /proc/self/task, sorted. */
 std::vector<int> processThreadIds();

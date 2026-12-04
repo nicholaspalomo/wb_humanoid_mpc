@@ -212,7 +212,7 @@ cc_test(
         ":legged_mpc_ipc",
         ":policy_test_data",
         "//legged_nmpc/legged_mpc_msgs:messages_cc_proto",
-        "//legged_state_estimation/legged_state_estimator:allocation_counter",
+        "//robot_runtime/robot_realtime:allocation_counter",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_mpc",
         "//lib/ocs2:ocs2_oc",

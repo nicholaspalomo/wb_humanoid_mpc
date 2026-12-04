@@ -95,9 +95,8 @@ status code of the first step that failed and lists every step that failed. `loc
 | `:test_realtime_allocations` | no heap allocation in `tryPush`/`tryPop`, `waitForNextPeriod`, `addCycle` or a complete realtime cycle |
 
 `:allocation_counter` (testonly) interposes glibc's `malloc`, `calloc`, `realloc`, `aligned_alloc`, `memalign` and
-`posix_memalign` to count every heap allocation of a test binary. It began as a copy of the state estimator's counter
-(`legged_state_estimation/legged_state_estimator/test/AllocationCounter.h`) and also counts aligned allocations.
-A binary can link only one of the two. `heapAllocationCount()` counts all threads in the process;
+`posix_memalign` to count every heap allocation of a test binary. It is the repository's only allocation counter: the
+state estimator's and legged_nmpc's allocation tests link it too. `heapAllocationCount()` counts all threads in the process;
 `heapAllocationCountOnThisThread()` counts the calling thread's allocations alone, for a call on a realtime thread while
 other threads of the process (a bus's IO thread, a solver) allocate beside it, as
 `//legged_nmpc/legged_mpc_ipc:test_remote_mpc_link_allocations` does.

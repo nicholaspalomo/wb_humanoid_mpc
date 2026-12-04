@@ -45,6 +45,7 @@ from robot_ipc_test import test_event_pb2
 from robot_ipc_test import test_sample_pb2
 import zenoh
 
+import ipc_polling
 import robot_ipc
 from robot_ipc import envelope
 from robot_ipc import key_exprs
@@ -55,16 +56,6 @@ PUBLISHER = "publisher"
 SUBSCRIBER = "subscriber"
 PROBE_TOPIC = "test/probe"
 POLICY_BYTES = 768 * 1024
-
-
-def wait_for(condition: Callable[[], bool], timeout: float = TIMEOUT) -> bool:
-    """Polls `condition` until it holds or `timeout` seconds pass."""
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(0.001)
-    return condition()
 
 
 def isolated_network(
@@ -272,7 +263,10 @@ class BusTestCase(unittest.TestCase):
             time.sleep(0.005)
             return subscriber.topic_statistics(PROBE_TOPIC).received > before
 
-        self.assertTrue(wait_for(connected), "the subscriber never matched")
+        self.assertTrue(
+            ipc_polling.wait_for(connected, TIMEOUT),
+            "the subscriber never matched",
+        )
 
     def connected_pair(self, **options) -> tuple[robot_ipc.Bus, robot_ipc.Bus]:
         publisher = self.publisher(**options)
@@ -387,14 +381,20 @@ class CreateTest(BusTestCase):
         publisher = self.publisher(network)
         publisher.start()
         self.assertTrue(
-            wait_for(matched_writers(subscriber, "test/declared", 1))
+            ipc_polling.wait_for(
+                matched_writers(subscriber, "test/declared", 1), TIMEOUT
+            )
         )
         self.assertTrue(
-            wait_for(matched_readers(publisher, "test/declared", 1))
+            ipc_polling.wait_for(
+                matched_readers(publisher, "test/declared", 1), TIMEOUT
+            )
         )
         self.assertEqual(publisher.topic_statistics("test/declared").written, 0)
         publisher.publish("test/declared", make_sample(1))
-        self.assertTrue(wait_for(lambda: collector.contains(1)))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: collector.contains(1), TIMEOUT)
+        )
 
     def test_publishing_on_a_closed_bus_is_refused(self) -> None:
         bus = self.publisher()
@@ -521,8 +521,10 @@ class LifecycleTest(BusTestCase):
         bus.start()
         self.wait_until_connected(bus, bus)
         bus.publish("test/stop", make_sample(1))
-        self.assertTrue(wait_for(lambda: bool(calls)))
-        self.assertTrue(wait_for(lambda: not bus.is_running()))
+        self.assertTrue(ipc_polling.wait_for(lambda: bool(calls), TIMEOUT))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: not bus.is_running(), TIMEOUT)
+        )
         bus.stop()
         bus.start()
         self.assertTrue(bus.is_running())
@@ -544,7 +546,7 @@ class LifecycleTest(BusTestCase):
 
         bus.add_periodic_callback(0.005, close)
         bus.start()
-        self.assertTrue(wait_for(lambda: bool(outcomes)))
+        self.assertTrue(ipc_polling.wait_for(lambda: bool(outcomes), TIMEOUT))
         self.assertEqual(outcomes, ["refused"])
         self.assertTrue(bus.is_running())
 
@@ -574,7 +576,9 @@ class LifecycleTest(BusTestCase):
         entered.wait()
         stopper = threading.Thread(target=bus.stop)
         stopper.start()
-        self.assertTrue(wait_for(lambda: not bus.is_running()))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: not bus.is_running(), TIMEOUT)
+        )
         go.set()
         stopper.join(timeout=2.0)
         self.assertFalse(
@@ -598,7 +602,7 @@ class LifecycleTest(BusTestCase):
 
         bus.add_periodic_callback(period, callback)
         bus.start()
-        self.assertTrue(wait_for(lambda: len(starts) >= 3))
+        self.assertTrue(ipc_polling.wait_for(lambda: len(starts) >= 3, TIMEOUT))
         bus.stop()
         self.assertGreaterEqual(starts[1] - ends[0], 0.005)
         self.assertLess(starts[1] - ends[0], period + 0.015)
@@ -628,7 +632,9 @@ class DeliveryTest(BusTestCase):
         with self.assertRaises(robot_ipc.BusError):
             bus.publish_from_io_thread("test/pong", make_sample(0))
         bus.publish("test/ping", make_sample(7))
-        self.assertTrue(wait_for(lambda: pongs.size() == 1))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: pongs.size() == 1, TIMEOUT)
+        )
         self.assertEqual(pongs.samples()[0].sequence, 7)
         self.assertEqual(pongs.samples()[0].origin, "pong")
         self.assertTrue(all(on_io_thread))
@@ -645,7 +651,9 @@ class DeliveryTest(BusTestCase):
         publisher.publish("test/a", make_sample(1))
         publisher.publish("test/a/b", make_sample(101))
         publisher.publish("test/a", make_sample(2))
-        self.assertTrue(wait_for(lambda: collector.contains(2)))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: collector.contains(2), TIMEOUT)
+        )
         self.assertEqual(
             [sample.sequence for sample in collector.samples()], [1, 2]
         )
@@ -670,17 +678,25 @@ class DeliveryTest(BusTestCase):
         )
         self.start_and_connect(publisher, subscriber)
         publisher.publish("test/latest", make_sample(0))
-        self.assertTrue(wait_for(lambda: latest.contains(0)))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: latest.contains(0), TIMEOUT)
+        )
 
         subscriber.stop()
         for sequence in range(1, burst + 1):
             publisher.publish("test/latest", make_sample(sequence))
             publisher.publish("test/all", make_sample(sequence))
-        self.assertTrue(wait_for(written(publisher, "test/all", burst)))
+        self.assertTrue(
+            ipc_polling.wait_for(written(publisher, "test/all", burst), TIMEOUT)
+        )
         time.sleep(0.3)
         subscriber.start()
-        self.assertTrue(wait_for(lambda: everything.size() == burst))
-        self.assertTrue(wait_for(lambda: latest.contains(burst)))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: everything.size() == burst, TIMEOUT)
+        )
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: latest.contains(burst), TIMEOUT)
+        )
 
         self.assertEqual(
             [sample.sequence for sample in everything.samples()],
@@ -711,10 +727,14 @@ class DeliveryTest(BusTestCase):
         subscriber.stop()
         publisher.publish("test/latest", make_sample(42))
         publisher.publish("test/latest", test_event_pb2.TestEvent(name="event"))
-        self.assertTrue(wait_for(written(publisher, "test/latest", 2)))
+        self.assertTrue(
+            ipc_polling.wait_for(written(publisher, "test/latest", 2), TIMEOUT)
+        )
         time.sleep(0.05)
         subscriber.start()
-        self.assertTrue(wait_for(lambda: latest.size() == 1))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: latest.size() == 1, TIMEOUT)
+        )
         self.assertEqual(latest.samples()[0].sequence, 42)
         statistics = subscriber.topic_statistics("test/latest")
         self.assertEqual(
@@ -754,7 +774,9 @@ class DeliveryTest(BusTestCase):
         for worker in workers:
             worker.join()
         self.assertTrue(
-            wait_for(lambda: collector.size() == threads * per_thread)
+            ipc_polling.wait_for(
+                lambda: collector.size() == threads * per_thread, TIMEOUT
+            )
         )
         next_sequence = [0] * threads
         for sample in collector.samples():
@@ -798,14 +820,14 @@ class DeliveryTest(BusTestCase):
                 sample.sequence == probe for sample in collector.samples()
             )
 
-        self.assertTrue(wait_for(probed))
+        self.assertTrue(ipc_polling.wait_for(probed, TIMEOUT))
 
         def all_received() -> bool:
             return (
                 subscriber.topic_statistics("test/typed").received == sequence
             )
 
-        self.assertTrue(wait_for(all_received))
+        self.assertTrue(ipc_polling.wait_for(all_received, TIMEOUT))
         probes = collector.size()
         put(
             version,
@@ -823,7 +845,11 @@ class DeliveryTest(BusTestCase):
             "test/typed", raw_envelope(version, sequence, sample_type, b"")[:-1]
         )
         put(version, sample_type, make_sample(5).SerializeToString())
-        self.assertTrue(wait_for(lambda: collector.size() == probes + 1))
+        self.assertTrue(
+            ipc_polling.wait_for(
+                lambda: collector.size() == probes + 1, TIMEOUT
+            )
+        )
         self.assertEqual(collector.samples()[-1].sequence, 5)
         statistics = subscriber.topic_statistics("test/typed")
         # A rejected envelope that decodes counts in its writer's sequence; the two of other versions and the
@@ -853,7 +879,7 @@ class DeliveryTest(BusTestCase):
             received.extend(envelope.decode(data) for data in raw.taken())
             return len(received) >= 2
 
-        self.assertTrue(wait_for(two_received))
+        self.assertTrue(ipc_polling.wait_for(two_received, TIMEOUT))
         for sample in received:
             self.assertEqual(
                 sample.protocol_version, robot_ipc.WIRE_PROTOCOL_VERSION
@@ -894,10 +920,14 @@ class DeliveryTest(BusTestCase):
             ("c", 1),
         ):
             publisher.publish(f"test/{topic}", make_sample(sequence))
-        self.assertTrue(wait_for(written(publisher, "test/c", 2)))
+        self.assertTrue(
+            ipc_polling.wait_for(written(publisher, "test/c", 2), TIMEOUT)
+        )
         time.sleep(0.3)
         subscriber.start()
-        self.assertTrue(wait_for(lambda: len(log.entries()) == 5))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: len(log.entries()) == 5, TIMEOUT)
+        )
         self.assertEqual(log.entries(), ["a:0", "c:0", "b:1", "a:1", "c:1"])
         self.assertEqual(subscriber.topic_statistics("test/b").superseded, 1)
         self.assertTrue(accounted_for(subscriber.topic_statistics("test/b")))
@@ -920,14 +950,20 @@ class DeliveryTest(BusTestCase):
         )
         publisher.start()
         subscriber.start()
-        self.assertTrue(wait_for(matched_writers(subscriber, "test/policy", 1)))
+        self.assertTrue(
+            ipc_polling.wait_for(
+                matched_writers(subscriber, "test/policy", 1), TIMEOUT
+            )
+        )
         text = "".join(
             chr(ord("a") + index % 26) for index in range(POLICY_BYTES)
         )
         publisher.publish(
             "test/policy", test_sample_pb2.TestSample(sequence=9, text=text)
         )
-        self.assertTrue(wait_for(lambda: collector.size() == 1))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: collector.size() == 1, TIMEOUT)
+        )
         self.assertEqual(collector.samples()[0].text, text)
 
     def test_a_raising_callback_is_counted_and_the_bus_carries_on(self) -> None:
@@ -945,7 +981,9 @@ class DeliveryTest(BusTestCase):
         self.start_and_connect(publisher, subscriber)
         publisher.publish("test/raises", make_sample(0))
         publisher.publish("test/raises", make_sample(1))
-        self.assertTrue(wait_for(lambda: collector.size() == 1))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: collector.size() == 1, TIMEOUT)
+        )
         statistics = subscriber.topic_statistics("test/raises")
         self.assertEqual(statistics.handler_errors, 1)
         self.assertEqual(statistics.delivered, 2)
@@ -973,7 +1011,9 @@ class DeliveryTest(BusTestCase):
         publisher.add_periodic_callback(0.002, tick)
         publisher.add_periodic_callback(0.005, fail)
         self.start_and_connect(publisher, subscriber)
-        self.assertTrue(wait_for(lambda: collector.size() >= 10))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: collector.size() >= 10, TIMEOUT)
+        )
         self.assertTrue(all(calls))
         self.assertGreater(publisher.periodic_callback_errors, 0)
 
@@ -999,7 +1039,7 @@ class DeliveryTest(BusTestCase):
             with lock:
                 return {"test/one", "test/two"} <= {entry[0] for entry in seen}
 
-        self.assertTrue(wait_for(both_seen))
+        self.assertTrue(ipc_polling.wait_for(both_seen, TIMEOUT))
         with lock:
             by_topic = {
                 topic: (type_name, payload)
@@ -1031,7 +1071,9 @@ class ConnectionTest(BusTestCase):
         publisher.start()
         self.wait_until_connected(publisher, subscriber)
         publisher.publish("test/late", make_sample(3))
-        self.assertTrue(wait_for(lambda: collector.contains(3)))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: collector.contains(3), TIMEOUT)
+        )
 
     def test_a_restarted_publisher_is_matched_again_and_its_gone_writer_unmatched(
         self,
@@ -1043,19 +1085,27 @@ class ConnectionTest(BusTestCase):
         )
         self.start_and_connect(publisher, subscriber)
         publisher.publish("test/restart", make_sample(1))
-        self.assertTrue(wait_for(lambda: collector.contains(1)))
         self.assertTrue(
-            wait_for(matched_writers(subscriber, "test/restart", 1))
+            ipc_polling.wait_for(lambda: collector.contains(1), TIMEOUT)
+        )
+        self.assertTrue(
+            ipc_polling.wait_for(
+                matched_writers(subscriber, "test/restart", 1), TIMEOUT
+            )
         )
         publisher.close()
         self.assertTrue(
-            wait_for(matched_writers(subscriber, "test/restart", 0))
+            ipc_polling.wait_for(
+                matched_writers(subscriber, "test/restart", 0), TIMEOUT
+            )
         )
         restarted = self.publisher()
         restarted.start()
         self.wait_until_connected(restarted, subscriber)
         restarted.publish("test/restart", make_sample(2))
-        self.assertTrue(wait_for(lambda: collector.contains(2)))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: collector.contains(2), TIMEOUT)
+        )
         self.assertEqual(subscriber.topic_statistics("test/restart").missed, 0)
 
     def test_the_publish_queue_drops_at_capacity_counts_and_sends_the_rest_on_start(
@@ -1073,7 +1123,11 @@ class ConnectionTest(BusTestCase):
             published - capacity,
         )
         publisher.start()
-        self.assertTrue(wait_for(written(publisher, "test/queue", capacity)))
+        self.assertTrue(
+            ipc_polling.wait_for(
+                written(publisher, "test/queue", capacity), TIMEOUT
+            )
+        )
 
 
 class DecodeTest(unittest.TestCase):

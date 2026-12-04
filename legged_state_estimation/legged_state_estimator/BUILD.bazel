@@ -174,7 +174,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     linkstatic = True,
     deps = [
-        ":allocation_counter",
+        "//robot_runtime/robot_realtime:allocation_counter",
         ":state_estimator",
         ":walking_trajectory",
         "//lib/ocs2:ocs2_core_types",
@@ -204,19 +204,6 @@ cc_test(
     ],
 )
 
-# Counts every heap allocation of the process by interposing glibc's malloc, for the allocation test and the benchmark
-# only. Linked statically into them, so that the interposer is part of the executable.
-cc_library(
-    name = "allocation_counter",
-    testonly = True,
-    srcs = ["test/AllocationCounter.cpp"],
-    hdrs = ["test/AllocationCounter.h"],
-    copts = FIRST_PARTY_COPTS,
-    linkstatic = True,
-    alwayslink = True,
-    deps = ["@abseil-cpp//absl/base:nullability"],
-)
-
 # The real-time property: once the workspace is sized, a step makes no heap allocation. A target of its own, because the
 # allocation counter replaces malloc for the binary.
 cc_test(
@@ -226,7 +213,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     linkstatic = True,
     deps = [
-        ":allocation_counter",
+        "//robot_runtime/robot_realtime:allocation_counter",
         ":kalman_filter",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
@@ -246,7 +233,7 @@ cc_binary(
     srcs = ["benchmark/benchmarkKalmanFilter.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
-        ":allocation_counter",
+        "//robot_runtime/robot_realtime:allocation_counter",
         ":kalman_filter",
         "//lib/ocs2:ocs2_core_types",
         "@abseil-cpp//absl/base:nullability",

@@ -232,10 +232,10 @@ cc_test(
         ":robot_ipc",
         ":test_messages_cc_proto",
         ":test_network",
+        "//robot_runtime/robot_core:test_support",
         "@abseil-cpp//absl/base:core_headers",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/functional:any_invocable",
-        "@abseil-cpp//absl/functional:function_ref",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
@@ -277,6 +277,14 @@ py_test(
     deps = [":robot_ipc_py"],
 )
 
+# Polling a condition, for the Python bus tests (test/ipc_polling.py).
+py_library(
+    name = "ipc_polling_py",
+    testonly = True,
+    srcs = ["test/ipc_polling.py"],
+    imports = ["test"],
+)
+
 py_test(
     name = "bus_py_test",
     size = "small",
@@ -284,6 +292,7 @@ py_test(
     env = {"ZENOH_CONFIG": "/no_such_directory/zenoh.json5"},
     main = "test/test_bus.py",
     deps = [
+        ":ipc_polling_py",
         ":robot_ipc_py",
         ":test_messages_py_proto",
         requirement("eclipse-zenoh"),
@@ -300,6 +309,7 @@ py_test(
     env = {"BUS_ECHO": "$(rootpath :bus_echo)"},
     main = "test/test_cross_language.py",
     deps = [
+        ":ipc_polling_py",
         ":robot_ipc_py",
         ":test_messages_py_proto",
     ],

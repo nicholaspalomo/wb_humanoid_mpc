@@ -148,7 +148,6 @@ cc_library(
         ":viewer_thread_priority",
         ":web_viewer",
         "@abseil-cpp//absl/base:nullability",
-        "@abseil-cpp//absl/functional:function_ref",
         "@abseil-cpp//absl/memory",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -252,6 +251,7 @@ cc_test(
     srcs = ["test/testThreadPlacement.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//robot_runtime/robot_core:test_support",
         ":viewer_thread_priority",
         ":web_viewer",
         "@abseil-cpp//absl/status",
@@ -268,6 +268,7 @@ cc_test(
     srcs = ["test/testWebViewerServer.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//robot_runtime/robot_core:test_support",
         ":jpeg_decoder",
         ":web_viewer",
         ":web_viewer_test_support",
@@ -289,6 +290,7 @@ cc_test(
     srcs = ["test/testWebViewerServerLifecycle.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//robot_runtime/robot_core:test_support",
         ":web_viewer",
         ":web_viewer_test_support",
         "@abseil-cpp//absl/log",
@@ -330,6 +332,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     tags = ["exclusive"],
     deps = [
+        "//robot_runtime/robot_core:test_support",
         ":web_viewer",
         ":web_viewer_test_support",
         "@abseil-cpp//absl/base:core_headers",

@@ -33,8 +33,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "absl/base/nullability.h"
+#include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "mujoco/mujoco.h"
 
@@ -42,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/visualization/HideCollisionGeomsVisualization.h"
 #include "mujoco_sim_interface/visualization/MujocoVisualization.h"
 #include "mujoco_sim_interface/visualization/VisualizationRegistry.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 namespace robot::mujoco_sim_interface {
 namespace {
@@ -74,12 +77,9 @@ constexpr char kScene[] = R"(
 )";
 
 MjModelPtr compileScene() {
-  char error[1000] = "";
-  const MjSpecPtr spec(
-      mj_parseXMLString(kScene, /*vfs=*/nullptr, error, sizeof(error)));
-  EXPECT_NE(spec, nullptr) << "mj_parseXMLString: " << error;
-  if (spec == nullptr) return nullptr;
-  return MjModelPtr(mj_compile(spec.get(), /*vfs=*/nullptr));
+  absl::StatusOr<MjModelPtr> model = compileXmlString(kScene);
+  EXPECT_TRUE(model.ok()) << model.status();
+  return model.ok() ? *std::move(model) : nullptr;
 }
 
 int geomId(const mjModel& model, const char* absl_nonnull name) {
@@ -121,9 +121,8 @@ TEST(HideCollisionGeoms, RemovesThemFromTheSceneAndKeepsTheRest) {
   mjv_defaultOption(&options);
   mjvCamera camera;
   mjv_defaultCamera(&camera);
-  mjvScene scene;
-  mjv_defaultScene(&scene);
-  mjv_makeScene(model.get(), &scene, /*maxgeom=*/100);
+  OwnedScene ownedScene(model.get(), /*maxGeoms=*/100);
+  mjvScene& scene = ownedScene.get();
   mjv_updateScene(model.get(), state.data, &options, /*pert=*/nullptr, &camera,
                   mjCAT_ALL, &scene);
   for (int geom = 0; geom < model->ngeom; ++geom) {
@@ -152,7 +151,6 @@ TEST(HideCollisionGeoms, RemovesThemFromTheSceneAndKeepsTheRest) {
   }
   EXPECT_EQ(scene.geoms[scene.ngeom - 1].objtype, mjOBJ_UNKNOWN)
       << "the decor geom stays, at the end";
-  mjv_freeScene(&scene);
 }
 
 TEST(HideCollisionGeoms, IsOnByDefault) {

@@ -27,9 +27,9 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
-#include <string>
+#include <utility>
 
-#include "absl/base/nullability.h"
+#include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "gtest/gtest.h"
 #include "mujoco/mujoco.h"
@@ -37,6 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/MujocoUtils.h"
 #include "mujoco_sim_interface/visualization/ContactForceVisualization.h"
 #include "mujoco_sim_interface/visualization/MujocoVisualization.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 namespace robot::mujoco_sim_interface {
 namespace {
@@ -71,32 +72,12 @@ constexpr char kSphereOnAWorldBox[] = R"(
 </mujoco>
 )";
 
-/** An mjvScene of up to `maxGeoms` geoms, freed with the object. Not copyable.
- */
-class OwnedScene {
- public:
-  OwnedScene(const mjModel* absl_nonnull model, int maxGeoms) {
-    mjv_defaultScene(&scene_);
-    mjv_makeScene(model, &scene_, maxGeoms);
-  }
-  OwnedScene(const OwnedScene&) = delete;
-  OwnedScene& operator=(const OwnedScene&) = delete;
-  ~OwnedScene() { mjv_freeScene(&scene_); }
-  mjvScene& get() { return scene_; }
-
- private:
-  mjvScene scene_ = {};
-};
-
 /** Settles the free body of `xml` on its support and expects every contact
  * arrow to point up, the support's push. */
 void expectArrowsPointUp(absl::string_view xml, int expectedFirstGeomBody) {
-  char error[1000] = "";
-  const MjSpecPtr spec(mj_parseXMLString(
-      std::string(xml).c_str(), /*vfs=*/nullptr, error, sizeof(error)));
-  ASSERT_NE(spec, nullptr) << "mj_parseXMLString: " << error;
-  const MjModelPtr model(mj_compile(spec.get(), /*vfs=*/nullptr));
-  ASSERT_NE(model, nullptr);
+  absl::StatusOr<MjModelPtr> compiled = compileXmlString(xml);
+  ASSERT_TRUE(compiled.ok()) << compiled.status();
+  const MjModelPtr model = *std::move(compiled);
   MjState state(model.get());
   ASSERT_NE(state.data, nullptr);
   for (int step = 0; step < 500; ++step) mj_step(model.get(), state.data);
@@ -167,12 +148,9 @@ constexpr char kBallAgainstARobot[] = R"(
 // draws no arrow (it used to draw its weight).
 TEST(ContactForceVisualization,
      TheArrowsAreTheForcesOnTheRobotWhicheverGeomComesFirst) {
-  char error[1000] = "";
-  const MjSpecPtr spec(mj_parseXMLString(kBallAgainstARobot, /*vfs=*/nullptr,
-                                         error, sizeof(error)));
-  ASSERT_NE(spec, nullptr) << "mj_parseXMLString: " << error;
-  const MjModelPtr model(mj_compile(spec.get(), /*vfs=*/nullptr));
-  ASSERT_NE(model, nullptr);
+  absl::StatusOr<MjModelPtr> compiled = compileXmlString(kBallAgainstARobot);
+  ASSERT_TRUE(compiled.ok()) << compiled.status();
+  const MjModelPtr model = *std::move(compiled);
   MjState state(model.get());
   ASSERT_NE(state.data, nullptr);
   mj_forward(model.get(), state.data);

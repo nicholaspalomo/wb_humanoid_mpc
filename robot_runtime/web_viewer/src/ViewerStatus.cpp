@@ -49,12 +49,6 @@ constexpr size_t kJsonStringQuotes = 2;
 // this.
 constexpr int kJsonControlCharacterEnd = 0x20;
 
-// A JSON number, or null for one JSON cannot spell (NaN, infinity).
-std::string jsonNumber(double value) {
-  if (!std::isfinite(value)) return "null";
-  return absl::StrFormat("%.9g", value);
-}
-
 absl::string_view jsonBool(bool value) {
   return value ? "true" : "false";
 }
@@ -121,6 +115,11 @@ std::string jsonString(absl::string_view text) {
   }
   json += '"';
   return json;
+}
+
+std::string jsonNumber(double value) {
+  if (!std::isfinite(value)) return "null";
+  return absl::StrFormat("%.9g", value);
 }
 
 std::string viewerStatusJson(const ViewerStatus& status) {

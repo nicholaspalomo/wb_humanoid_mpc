@@ -515,7 +515,7 @@ cc_test(
     deps = [
         ":legged_wb_mpc",
         "//legged_nmpc/legged_mpc_config:config_nproto",
-        "//legged_state_estimation/legged_state_estimator:allocation_counter",
+        "//robot_runtime/robot_realtime:allocation_counter",
         "//lib/ocs2:ocs2_mpc_test_support",
         "//robot_runtime/robot_core:resource_paths",
         "//robot_runtime/robot_model",

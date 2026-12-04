@@ -30,7 +30,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <fstream>
 #include <limits>
 #include <string>
 #include <vector>
@@ -45,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mujoco_sim_interface/MujocoUtils.h"
 #include "mujoco_sim_interface/Projectile.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 namespace robot::mujoco_sim_interface {
 namespace {
@@ -93,13 +93,6 @@ constexpr char kShippedScene[] = R"(
   </worldbody>
 </mujoco>
 )";
-
-std::string writeTempFile(absl::string_view name, absl::string_view content) {
-  const std::string path = absl::StrCat(testing::TempDir(), "/", name);
-  std::ofstream out(path);
-  out << content;
-  return path;
-}
 
 /** RAII around a compiled model, with or without a projectile appended. */
 struct Scene {
@@ -396,7 +389,7 @@ TEST(ProjectileContact, TheTimeConstantKeepsTheStiffnessAtEveryRestitution) {
  * ==========================================*/
 
 TEST(AddProjectileToSpec, AppendsAFreeSphereWithTheRightMassSizeAndContact) {
-  const std::string path = writeTempFile("projectile_scene.xml", kScene);
+  const std::string path = writeTestFile("projectile_scene.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene plain(path);
   const Scene withBall(path, &ball);
@@ -450,7 +443,7 @@ TEST(AddProjectileToSpec, TheBallIsLastAndTheRobotIsStillTheFirstFreeBody) {
   // tracking camera and every read of qpos[3..6] as the base quaternion all
   // take the FIRST free-joint body to be the robot. A ball inserted ahead of it
   // would be read as the robot.
-  const std::string path = writeTempFile("projectile_order.xml", kScene);
+  const std::string path = writeTestFile("projectile_order.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -475,7 +468,7 @@ TEST(AddProjectileToSpec, TheBallIsLastAndTheRobotIsStillTheFirstFreeBody) {
 
 TEST(AddProjectileToSpec,
      TheBallIsCompiledCollidingParkedAboveTheSceneAndGravityCompensated) {
-  const std::string path = writeTempFile("projectile_parked.xml", kScene);
+  const std::string path = writeTestFile("projectile_parked.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -506,7 +499,7 @@ TEST(AddProjectileToSpec, AParkedBallStaysWhereItWasParked) {
   // The regression: a ball compiled without gravcomp free-falls from its
   // parking spot for the whole session, and after about twelve hours its
   // position overflows and MuJoCo resets the entire simulation.
-  const std::string path = writeTempFile("projectile_stays.xml", kScene);
+  const std::string path = writeTestFile("projectile_stays.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -533,7 +526,7 @@ TEST(AddProjectileToSpec, AParkedBallStaysWhereItWasParked) {
 
 TEST(AddProjectileToSpec,
      RejectsANonsensicalBallANeverLookedUpBallAndANullSpec) {
-  const std::string path = writeTempFile("projectile_broken.xml", kScene);
+  const std::string path = writeTestFile("projectile_broken.xml", kScene);
   char error[1000] = {0};
   mjSpec* absl_nullable spec =
       mj_parseXML(path.c_str(), /*vfs=*/nullptr, error, sizeof(error));
@@ -574,7 +567,7 @@ TEST(AddProjectileToSpec, RejectsASceneWithAnElementOfOneOfTheBallsNames) {
   }};
   for (const Clash& clash : clashes) {
     const std::string path =
-        writeTempFile("projectile_clash.xml",
+        writeTestFile("projectile_clash.xml",
                       absl::StrCat("<mujoco><worldbody>", clash.element,
                                    "</worldbody></mujoco>"));
     char error[1000] = {0};
@@ -600,7 +593,7 @@ TEST(ProjectileContact,
   // (0.004, 1.0), giving a bounce of about 0.25 whatever the ball was
   // configured with. The shipped scenes' floor parameters are in kShippedScene.
   const std::string path =
-      writeTempFile("projectile_restitution.xml", kShippedScene);
+      writeTestFile("projectile_restitution.xml", kShippedScene);
   const Projectile ball = dodgeball();
   for (const double timestep : {0.0005, 0.001}) {
     const Scene scene(path, &ball);
@@ -624,7 +617,7 @@ TEST(ProjectileContact,
 // is off by more than the speed itself.
 TEST(ProjectileContact, OneBounceKeepsTheFractionESquaredOfTheEnergy) {
   const std::string path =
-      writeTempFile("projectile_energy_ratio.xml", kShippedScene);
+      writeTestFile("projectile_energy_ratio.xml", kShippedScene);
   for (const double timestep : {0.00025, 0.0005}) {
     for (const double restitution : {0.3, 0.6, 0.8, 0.9, 0.95}) {
       Projectile ball = dodgeball();
@@ -650,7 +643,7 @@ TEST(ProjectileContact, TheContactDoesNotAddEnergyAtTheSimulatorsTimesteps) {
   // Whatever else changes, a bounce must never come back faster than it went
   // in.
   const std::string path =
-      writeTempFile("projectile_energy.xml", kShippedScene);
+      writeTestFile("projectile_energy.xml", kShippedScene);
   const Projectile ball = dodgeball();
   for (const double timestep : {0.00025, 0.0005, 0.001}) {
     const Scene scene(path, &ball);
@@ -667,7 +660,7 @@ TEST(ProjectileContact,
   // With condim 3 a sphere rolling on a plane keeps 5/7 of its speed forever,
   // and a ball that is never slow is never parked. The rolling friction has to
   // bring it to rest, so that it is the at-rest rule that parks it.
-  const std::string path = writeTempFile("projectile_roll.xml", kShippedScene);
+  const std::string path = writeTestFile("projectile_roll.xml", kShippedScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -698,7 +691,7 @@ TEST(ProjectileContact,
 
 TEST(SetProjectileCollisionEnabled,
      ClearsAndRestoresTheGeomFlagsAndTheBodyAggregates) {
-  const std::string path = writeTempFile("projectile_arming.xml", kScene);
+  const std::string path = writeTestFile("projectile_arming.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -722,7 +715,7 @@ TEST(SetProjectileCollisionEnabled,
 }
 
 TEST(SetProjectileCollisionEnabled, ToleratesAModelWithNoProjectileInIt) {
-  const std::string path = writeTempFile("projectile_absent.xml", kScene);
+  const std::string path = writeTestFile("projectile_absent.xml", kScene);
   const Scene scene(path);
   ASSERT_NE(scene.model, nullptr);
   setProjectileCollisionEnabled(
@@ -740,7 +733,7 @@ TEST(SetProjectileCollisionEnabled, ABallParkedAndThenThrownStillCollides) {
   // so clearing ONLY the geom flags while parked and restoring them on the
   // throw leaves the body pruned for the rest of the session: the ball flies
   // through the robot and nothing anywhere reports an error.
-  const std::string path = writeTempFile("projectile_broadphase.xml", kScene);
+  const std::string path = writeTestFile("projectile_broadphase.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -773,7 +766,7 @@ TEST(ClampProjectileMass, HoldsTheSliderRangeAndMapsNanToTheMinimum) {
 }
 
 TEST(SetProjectileMass, SetsTheMassAndTheInertiaOfASolidSphere) {
-  const std::string path = writeTempFile("projectile_mass.xml", kScene);
+  const std::string path = writeTestFile("projectile_mass.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -794,7 +787,7 @@ TEST(SetProjectileMass, LeavesTheModelExactlyAsAFreshCompileAtThatMassWould) {
   // The closed-form constants are only a valid replacement for mj_setConst if
   // they are what the compiler produces. Compare every mass-derived field
   // against a scene compiled from scratch with the ball at the new mass.
-  const std::string path = writeTempFile("projectile_fresh.xml", kScene);
+  const std::string path = writeTestFile("projectile_fresh.xml", kScene);
   const Projectile ball = dodgeball();
   Projectile heavy = dodgeball();
   heavy.mass = 3.7;
@@ -838,7 +831,7 @@ TEST(SetProjectileMass, LeavesTheScenesStatisticOverrideAlone) {
   // includes the parked ball - and discard the scene's own <statistic extent
   // center>, moving the viewer's near clip plane from 1.5 cm to half a meter.
   const std::string path =
-      writeTempFile("projectile_statistic.xml", kShippedScene);
+      writeTestFile("projectile_statistic.xml", kShippedScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -856,7 +849,7 @@ TEST(SetProjectileMass, RestitutionDoesNotChangeWithTheMass) {
   // to the CONTACT, so a heavy ball and a light one dropped from the same
   // height rebound alike. This fails if body_invweight0 is left stale.
   const std::string path =
-      writeTempFile("projectile_restitution_mass.xml", kShippedScene);
+      writeTestFile("projectile_restitution_mass.xml", kShippedScene);
   const Projectile ball = dodgeball();
   std::vector<double> restitutions;
   for (const double mass :
@@ -880,7 +873,7 @@ TEST(SetProjectileMass, RestitutionDoesNotChangeWithTheMass) {
 }
 
 TEST(SetProjectileMass, ClampsToTheSliderRangeInTheMassAndTheInertia) {
-  const std::string path = writeTempFile("projectile_clamp.xml", kScene);
+  const std::string path = writeTestFile("projectile_clamp.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -907,7 +900,7 @@ TEST(SetProjectileMass, ClampsToTheSliderRangeInTheMassAndTheInertia) {
 }
 
 TEST(SetProjectileMass, RejectsAnythingThatIsNotAProjectileWithoutTouchingIt) {
-  const std::string path = writeTempFile("projectile_mass_bad.xml", kScene);
+  const std::string path = writeTestFile("projectile_mass_bad.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -940,7 +933,7 @@ TEST(SetProjectileMass, RejectsASphereThatIsNotCenteredOrNotItsOwnTree) {
   // The closed-form constants hold only for a centered sphere on its own free
   // joint under the world; anything else has cross terms. Build both
   // counterexamples and require a refusal.
-  const std::string path = writeTempFile("projectile_not_centered.xml", R"(
+  const std::string path = writeTestFile("projectile_not_centered.xml", R"(
 <mujoco>
   <worldbody>
     <body name="offcenter" pos="0 0 1">
@@ -975,7 +968,7 @@ TEST(SetProjectileMass, RejectsASphereThatIsNotCenteredOrNotItsOwnTree) {
 }
 
 TEST(SetProjectileMass, TheBallStillCollidesAndStillIsNotTheGroundAfterwards) {
-  const std::string path = writeTempFile("projectile_mass_contact.xml", kScene);
+  const std::string path = writeTestFile("projectile_mass_contact.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -1003,7 +996,7 @@ TEST(SetProjectileMass, TheBallStillCollidesAndStillIsNotTheGroundAfterwards) {
 TEST(RobotJointDamping, SetsTheRobotsJointsAndLeavesTheRootAndTheBallAlone) {
   // 20 N s/m on the ball's free joint brings a throw to a 0.2 m/s terminal
   // speed within centimeters of its start.
-  const std::string path = writeTempFile("projectile_damping.xml", kScene);
+  const std::string path = writeTestFile("projectile_damping.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -1065,7 +1058,7 @@ void expectOnThePath(const ProjectileLaunch& requested,
 }  // namespace
 
 TEST(ClearProjectileLaunch, AClearSpawnIsLeftExactlyAsRequested) {
-  const std::string path = writeTempFile("projectile_clear.xml", kScene);
+  const std::string path = writeTestFile("projectile_clear.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -1085,7 +1078,7 @@ TEST(ClearProjectileLaunch, AClearSpawnIsLeftExactlyAsRequested) {
 TEST(ClearProjectileLaunch, ASpawnInsideTheRobotIsMovedBackAlongItsApproach) {
   // A short throw from the side that starts inside the torso: MuJoCo would fire
   // it out at tens of m/s.
-  const std::string path = writeTempFile("projectile_inside.xml", kScene);
+  const std::string path = writeTestFile("projectile_inside.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -1107,7 +1100,7 @@ TEST(ClearProjectileLaunch, ASpawnInsideTheRobotIsMovedBackAlongItsApproach) {
 TEST(ClearProjectileLaunch, ASpawnUnderTheFloorIsMovedForwardAlongItsClimb) {
   // A negative elevation from far away starts below the floor plane, which
   // collides as a half-space.
-  const std::string path = writeTempFile("projectile_under.xml", kScene);
+  const std::string path = writeTestFile("projectile_under.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -1127,7 +1120,7 @@ TEST(ClearProjectileLaunch, ASpawnUnderTheFloorIsMovedForwardAlongItsClimb) {
 
 TEST(ClearProjectileLaunch,
      ReportsAThrowThatCannotBeClearedAndRejectsNonsense) {
-  const std::string path = writeTempFile("projectile_hopeless.xml", kScene);
+  const std::string path = writeTestFile("projectile_hopeless.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -1233,7 +1226,7 @@ TEST(GroundTruthContactMask, ABallStrikingAFootIsNotThatFootBeingPlanted) {
   // The mask feeds the RobotState's contact flags and the cheater_sim
   // estimator, so a ball against a SWING foot would tell the MPC that foot is
   // planted.
-  const std::string path = writeTempFile("projectile_contact.xml", kScene);
+  const std::string path = writeTestFile("projectile_contact.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -1260,7 +1253,7 @@ TEST(GroundTruthContactMask, ABallStrikingAFootIsNotThatFootBeingPlanted) {
 TEST(GroundTruthContactMask, ExcludingTheBallLeavesRealGroundContactAlone) {
   // The exclusion must be narrow: a foot on the floor still reads as planted
   // while a ball is in the scene.
-  const std::string path = writeTempFile("projectile_ground.xml", kScene);
+  const std::string path = writeTestFile("projectile_ground.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);
@@ -1281,7 +1274,7 @@ TEST(GroundReaction, ABallStrikingTheRobotIsNotAGroundReaction) {
   // The ZMP marker is "the zero moment point of the physical ground reaction";
   // at 25 m/s a ball's contact force alone exceeds the robot's weight and would
   // throw the marker meters from the feet.
-  const std::string path = writeTempFile("projectile_zmp.xml", kScene);
+  const std::string path = writeTestFile("projectile_zmp.xml", kScene);
   const Projectile ball = dodgeball();
   const Scene scene(path, &ball);
   ASSERT_NE(scene.model, nullptr);

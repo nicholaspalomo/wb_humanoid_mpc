@@ -27,52 +27,41 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
-#include "legged_state_estimation/legged_state_estimator/test/AllocationCounter.h"
+#pragma once
 
-#include <atomic>
-#include <cstddef>
-#include <cstdlib>  // glibc's declarations of the functions this file defines.
+#include <string>
 
-#include "absl/base/nullability.h"
+#include "absl/strings/string_view.h"
 
-namespace {
+/*
+ * A URDF and a file writer shared by the tests of this package.
+ */
 
-// Constant-initialized, so that it is ready before the first allocation of
-// static initialization.
-constinit std::atomic<size_t> allocations_since_start{0};
+namespace robot::model {
 
-}  // namespace
+/** A biped of two revolute hips, hip_l and hip_r, on base_link: joint ids 0 and
+ * 1. */
+inline constexpr char kBipedUrdf[] = R"(<?xml version="1.0"?>
+    <robot name="biped">
+        <link name="base_link"/>
+        <link name="foot_l"/>
+        <link name="foot_r"/>
+        <joint name="hip_l" type="revolute">
+            <parent link="base_link"/>
+            <child link="foot_l"/>
+            <axis xyz="0 1 0"/>
+            <limit lower="-1.57" upper="1.57" effort="100" velocity="2.0"/>
+        </joint>
+        <joint name="hip_r" type="revolute">
+            <parent link="base_link"/>
+            <child link="foot_r"/>
+            <axis xyz="0 1 0"/>
+            <limit lower="-1.57" upper="1.57" effort="100" velocity="2.0"/>
+        </joint>
+    </robot>)";
 
-// glibc's own entry points. Defining malloc, calloc and realloc in the binary
-// interposes them on every caller in the process; free needs no counting and
-// stays glibc's. The parameters use the C library's names (nmemb, ptr):
-// glibc declares them as __nmemb and __ptr, and a definition must not name them
-// differently (readability-inconsistent-declaration-parameter-name).
-extern "C" {
-void* absl_nullable __libc_malloc(size_t size);
-void* absl_nullable __libc_calloc(size_t nmemb, size_t size);
-void* absl_nullable __libc_realloc(void* absl_nullable ptr, size_t size);
+/** Writes `content` to `name` in the test's temporary directory and returns its
+ * path. */
+std::string writeTestFile(absl::string_view name, absl::string_view content);
 
-void* absl_nullable malloc(size_t size) noexcept {
-  ++allocations_since_start;
-  return __libc_malloc(size);
-}
-
-void* absl_nullable calloc(size_t nmemb, size_t size) noexcept {
-  ++allocations_since_start;
-  return __libc_calloc(nmemb, size);
-}
-
-void* absl_nullable realloc(void* absl_nullable ptr, size_t size) noexcept {
-  ++allocations_since_start;
-  return __libc_realloc(ptr, size);
-}
-}
-
-namespace ocs2::legged::estimation {
-
-size_t heapAllocationCount() {
-  return allocations_since_start.load();
-}
-
-}  // namespace ocs2::legged::estimation
+}  // namespace robot::model

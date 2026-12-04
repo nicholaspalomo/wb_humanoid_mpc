@@ -36,7 +36,6 @@ the C++ bus, which proves it reads the envelope's type name. Policy-sized sample
 on the reliable_latest profile.
 """
 
-from collections.abc import Callable
 import functools
 import os
 import queue
@@ -49,6 +48,7 @@ import unittest
 from robot_ipc_test import test_event_pb2
 from robot_ipc_test import test_sample_pb2
 
+import ipc_polling
 import robot_ipc
 
 TIMEOUT = 60.0
@@ -67,15 +67,6 @@ POLICY_BYTES = 768 * 1024
 LISTEN_PORT = re.compile(
     r'"listen":\{"endpoints":\["tcp/127\.0\.0\.1:([0-9]+)"\]'
 )
-
-
-def wait_for(condition: Callable[[], bool], timeout: float = TIMEOUT) -> bool:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(0.001)
-    return condition()
 
 
 def make_sample(sequence: int) -> test_sample_pb2.TestSample:
@@ -233,7 +224,10 @@ class CrossLanguageTestCase(unittest.TestCase):
             with self.lock:
                 return 0 in self.echoes and bool(self.envelopes)
 
-        self.assertTrue(wait_for(answered), "the C++ echo never answered")
+        self.assertTrue(
+            ipc_polling.wait_for(answered, TIMEOUT),
+            "the C++ echo never answered",
+        )
 
 
 class CrossLanguageTest(CrossLanguageTestCase):
@@ -261,7 +255,11 @@ class CrossLanguageTest(CrossLanguageTestCase):
         }
         for sample in sent.values():
             self.assertTrue(self.bus.publish(TO_CPP, sample))
-        self.assertTrue(wait_for(lambda: all(self.has_echo(s) for s in sent)))
+        self.assertTrue(
+            ipc_polling.wait_for(
+                lambda: all(self.has_echo(s) for s in sent), TIMEOUT
+            )
+        )
 
         with self.lock:
             echoes = dict(self.echoes)
@@ -296,7 +294,9 @@ class CrossLanguageTest(CrossLanguageTestCase):
         )
         # One writer keeps its order on a reliable topic: once this echo is in, the event has reached the C++ bus.
         self.assertTrue(self.bus.publish(TO_CPP, make_sample(SAMPLES + 1)))
-        self.assertTrue(wait_for(lambda: self.has_echo(SAMPLES + 1)))
+        self.assertTrue(
+            ipc_polling.wait_for(lambda: self.has_echo(SAMPLES + 1), TIMEOUT)
+        )
         code, stats = self.echo.finish()
         self.assertEqual(code, 0)
         self.assertEqual(stats[TO_CPP]["rejected"], 1)
@@ -315,7 +315,9 @@ class PolicyTest(CrossLanguageTestCase):
             self.assertTrue(self.bus.publish(POLICY_TO_CPP, policy))
             # One at a time: the echo's latest subscription keeps the newest, and a backlog is not what this checks.
             self.assertTrue(
-                wait_for(functools.partial(self.has_policy, sequence)),
+                ipc_polling.wait_for(
+                    functools.partial(self.has_policy, sequence), TIMEOUT
+                ),
                 f"policy {sequence} never came back",
             )
             with self.lock:

@@ -66,13 +66,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_mpc_config/joint_pd_gains_file.nproto.h"
 #include "legged_mpc_config/task_file.nproto.h"
-#include "legged_state_estimation/legged_state_estimator/test/AllocationCounter.h"
 #include "legged_wb_mpc/common/WBAccelMpcRobotModel.h"
 #include "legged_wb_mpc/mrt/WBMpcMrtJointController.h"
 #include "robot_core/ResourcePaths.h"
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotJointAction.h"
 #include "robot_model/RobotState.h"
+#include "robot_runtime/robot_realtime/test/AllocationCounter.h"
 
 /*
  * The joint PD gains of WBMpcMrtJointController, set from other threads (see
@@ -88,7 +88,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace ocs2::legged {
 namespace {
 
-using ::ocs2::legged::estimation::heapAllocationCount;
+using ::robot::realtime::heapAllocationCount;
 
 constexpr scalar_t kControlPeriod = 0.01;  // [s]
 

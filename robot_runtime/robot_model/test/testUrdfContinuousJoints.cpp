@@ -34,15 +34,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "pinocchio/fwd.hpp"  // forward declarations must be included first.
 
-#include <filesystem>
-#include <fstream>
 #include <limits>
 #include <string>
 #include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "absl/strings/string_view.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "pinocchio/multibody/fwd.hpp"
@@ -52,6 +49,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "urdfdom/urdf_parser/urdf_parser.h"
 
 #include "robot_model/UrdfContinuousJoints.h"
+#include "robot_runtime/robot_model/test/RobotModelTestSupport.h"
 
 namespace robot::model {
 namespace {
@@ -128,20 +126,9 @@ TEST(UrdfContinuousJointsTest, AUrdfWithoutContinuousJointsIsUnchanged) {
   EXPECT_EQ(model->getJoint("knee_joint")->limits->upper, 1.0);
 }
 
-/** Writes `content` to a file of the test's temporary directory named
- * `name`, and returns its path. */
-std::string writeTemporaryFile(absl::string_view name,
-                               absl::string_view content) {
-  const std::filesystem::path path =
-      std::filesystem::path(::testing::TempDir()) / std::string(name);
-  std::ofstream file(path);
-  file << content;
-  return path.string();
-}
-
 TEST(UrdfContinuousJointsTest, PinocchioBuildsAWheelWithOneCoordinate) {
   const absl::StatusOr<urdf::ModelInterfaceSharedPtr> tree =
-      parseUrdfFileForPinocchio(writeTemporaryFile("wheel.urdf", kWheelUrdf));
+      parseUrdfFileForPinocchio(writeTestFile("wheel.urdf", kWheelUrdf));
   ASSERT_TRUE(tree.ok()) << tree.status();
   pinocchio::Model model;
   pinocchio::urdf::buildModel(*tree, model);
@@ -162,7 +149,7 @@ TEST(UrdfContinuousJointsTest, PinocchioBuildsAWheelWithOneCoordinate) {
 
 TEST(UrdfContinuousJointsTest, AFileThatIsNotAUrdfIsInvalidArgumentNamingIt) {
   const std::string path =
-      writeTemporaryFile("not_a_urdf.urdf", "This is not a URDF");
+      writeTestFile("not_a_urdf.urdf", "This is not a URDF");
   const absl::StatusOr<urdf::ModelInterfaceSharedPtr> tree =
       parseUrdfFileForPinocchio(path);
   EXPECT_EQ(tree.status().code(), absl::StatusCode::kInvalidArgument);

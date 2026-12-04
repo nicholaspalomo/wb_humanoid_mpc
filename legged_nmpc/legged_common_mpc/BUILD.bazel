@@ -1094,7 +1094,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":legged_common_mpc",
-        "//legged_state_estimation/legged_state_estimator:allocation_counter",
+        "//robot_runtime/robot_realtime:allocation_counter",
         "//lib/ocs2:ocs2_core_types",
         "@abseil-cpp//absl/base:no_destructor",
         "@abseil-cpp//absl/base:nullability",

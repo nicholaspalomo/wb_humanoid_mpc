@@ -31,18 +31,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <array>
 #include <cmath>
 #include <memory>
-#include <string>
-#include <utility>
 
 #include "absl/base/nullability.h"
-#include "absl/log/absl_check.h"
-#include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "mujoco/mujoco.h"
 
 #include "mujoco_sim_interface/MujocoSimInterface.h"
 #include "mujoco_sim_interface/Projectile.h"
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 /*
  * The dodgeball through MuJoCo, headless, on the shipped Atlas
@@ -55,15 +52,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace robot::mujoco_sim_interface {
 namespace {
 
-constexpr char kAtlasScene[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.xml";
-constexpr char kAtlasUrdf[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
 constexpr double kGravityMagnitude = 9.81;
 
 std::unique_ptr<MujocoSimInterface> makeSim(bool gantryLocked) {
   MujocoSimConfig config;
-  config.scenePath = kAtlasScene;
+  config.scenePath = kAtlasScenePath;
   config.viewer.names = {kNoViewerName};
   config.projectile = "dodgeball";
   config.isGantryLocked = gantryLocked;
@@ -71,10 +64,7 @@ std::unique_ptr<MujocoSimInterface> makeSim(bool gantryLocked) {
   // A render snapshot after every step, so readLatestMjState shows the state of
   // the step just taken.
   config.renderFrequencyHz = 1.0e6;
-  absl::StatusOr<std::unique_ptr<MujocoSimInterface>> sim =
-      MujocoSimInterface::Create(config, kAtlasUrdf);
-  ABSL_CHECK_OK(sim);
-  return *std::move(sim);
+  return createSimOrDie(config, kAtlasUrdfPath);
 }
 
 // Atlas with no ball compiled in, at the default render rate: a throw is an
@@ -82,15 +72,12 @@ std::unique_ptr<MujocoSimInterface> makeSim(bool gantryLocked) {
 // published every renderPublishInterval steps.
 std::unique_ptr<MujocoSimInterface> makeSimWithoutABall() {
   MujocoSimConfig config;
-  config.scenePath = kAtlasScene;
+  config.scenePath = kAtlasScenePath;
   config.viewer.names = {kNoViewerName};
   config.projectile = "";
   config.isGantryLocked = true;
   config.gantryHold = "weld_constraint";
-  absl::StatusOr<std::unique_ptr<MujocoSimInterface>> sim =
-      MujocoSimInterface::Create(config, kAtlasUrdf);
-  ABSL_CHECK_OK(sim);
-  return *std::move(sim);
+  return createSimOrDie(config, kAtlasUrdfPath);
 }
 
 int firstFreeBody(const mjModel* absl_nonnull model) {
@@ -166,14 +153,6 @@ MujocoSimInterface::DodgeballThrow aimedThrow(
   command.flightTime = flightTime;
   command.mass = mass;
   return command;
-}
-
-void step(MujocoSimInterface& sim, int steps) {
-  for (int i = 0; i < steps; ++i) sim.simulationStep();
-}
-
-int stepsFor(const MujocoSimInterface& sim, double seconds) {
-  return static_cast<int>(std::ceil(seconds / sim.getModel()->opt.timestep));
 }
 
 }  // namespace

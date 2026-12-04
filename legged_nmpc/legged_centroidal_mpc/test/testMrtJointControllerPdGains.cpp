@@ -59,10 +59,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/mrt/JointPdGains.h"
 #include "legged_common_mpc/reference_manager/ProceduralMpcMotionManager.h"
 #include "legged_mpc_config/joint_pd_gains_file.nproto.h"
-#include "legged_state_estimation/legged_state_estimator/test/AllocationCounter.h"
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotJointAction.h"
 #include "robot_model/RobotState.h"
+#include "robot_runtime/robot_realtime/test/AllocationCounter.h"
 #include "support/AtlasReferenceStack.h"
 
 /*
@@ -93,7 +93,7 @@ const robot::model::JointAction& jointAction(
   return *slot;
 }
 
-using ::ocs2::legged::estimation::heapAllocationCount;
+using ::robot::realtime::heapAllocationCount;
 
 constexpr scalar_t kControlPeriod = 0.01;  // [s]
 

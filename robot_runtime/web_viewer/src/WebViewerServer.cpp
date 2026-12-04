@@ -39,7 +39,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <atomic>
 #include <cerrno>
 #include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -61,7 +60,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/strings/match.h"
 #include "absl/strings/numbers.h"
 #include "absl/strings/str_cat.h"
-#include "absl/strings/str_format.h"
 #include "absl/strings/str_split.h"
 #include "absl/strings/string_view.h"
 #include "absl/synchronization/notification.h"
@@ -406,10 +404,6 @@ int64_t frameAgeMilliseconds(const EncodedFrame& frame) {
       std::chrono::steady_clock::now() - frame.publishSteadyTime));
 }
 
-std::string jsonNumber(double value) {
-  return std::isfinite(value) ? absl::StrFormat("%.9g", value) : "null";
-}
-
 }  // namespace
 
 /**
@@ -488,6 +482,11 @@ class WebViewerServer::Core {
   // fails or the server stops.
   bool writeInPieces(absl::string_view bytes, httplib::DataSink& sink) const;
   void answerUnavailable(httplib::Response& response) const;
+  // Takes a client slot for a GET /frame.jpg or /stream.mjpg and counts the
+  // request; the caller releases the slot (ViewerFrameMailbox::releaseClient).
+  // Answers 503 and returns false, taking no slot, when the server has stopped
+  // or every slot is taken.
+  bool admitFrameClient(httplib::Response& response) const;
 
   const WebViewerServerOptions options_;
   const BindAddress address_;
@@ -776,6 +775,22 @@ void WebViewerServer::Core::answerUnavailable(
   answer(response, kServiceUnavailable, "the viewer has stopped");
 }
 
+bool WebViewerServer::Core::admitFrameClient(
+    httplib::Response& response) const {
+  if (stopped()) {
+    answerUnavailable(response);
+    return false;
+  }
+  if (!mailbox_->tryAcquireClient()) {
+    answer(response, kServiceUnavailable,
+           absl::StrCat("too many viewers (", mailbox_->maxClients(),
+                        "): close another viewer tab or stream"));
+    return false;
+  }
+  mailbox_->noteFrameRequest();
+  return true;
+}
+
 std::optional<EncodedFrame> WebViewerServer::Core::waitForFrame(
     int64_t afterSequence, absl::Duration timeout) const {
   const absl::Time deadline = absl::Now() + timeout;
@@ -852,23 +867,13 @@ void WebViewerServer::Core::serveFrame(const httplib::Request& request,
       return;
     }
   }
-  if (stopped()) {
-    answerUnavailable(response);
-    return;
-  }
-  if (!mailbox_->tryAcquireClient()) {
-    answer(response, kServiceUnavailable,
-           absl::StrCat("too many viewers (", mailbox_->maxClients(),
-                        "): close another viewer tab or stream"));
-    return;
-  }
+  if (!admitFrameClient(response)) return;
   // A page counts as a viewer from its request on and for the lease after its
   // answer, also after a 2 s long poll.
   absl::Cleanup release = [this, &viewerId] {
     if (viewerId.has_value()) mailbox_->noteViewer(*viewerId);
     mailbox_->releaseClient();
   };
-  mailbox_->noteFrameRequest();
   if (viewerId.has_value()) mailbox_->noteViewer(*viewerId);
   std::optional<EncodedFrame> frame =
       after.has_value() ? frameAfter(*after) : freshFrame();
@@ -931,17 +936,7 @@ bool WebViewerServer::Core::writeInPieces(absl::string_view bytes,
 }
 
 void WebViewerServer::Core::serveStream(httplib::Response& response) const {
-  if (stopped()) {
-    answerUnavailable(response);
-    return;
-  }
-  if (!mailbox_->tryAcquireClient()) {
-    answer(response, kServiceUnavailable,
-           absl::StrCat("too many viewers (", mailbox_->maxClients(),
-                        "): close another viewer tab or stream"));
-    return;
-  }
-  mailbox_->noteFrameRequest();
+  if (!admitFrameClient(response)) return;
   openStreams_.fetch_add(1);
   response.set_header("Cache-Control", "no-store");
   // The releaser runs once, when cpp-httplib destroys the response: after the

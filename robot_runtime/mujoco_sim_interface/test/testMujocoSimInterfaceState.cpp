@@ -30,7 +30,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <fstream>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -43,7 +42,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
-#include "absl/strings/string_view.h"
 #include "gtest/gtest.h"
 #include "mujoco/mujoco.h"
 
@@ -54,6 +52,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotJointAction.h"
 #include "robot_model/RobotState.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 /*
  * What the simulator passes to the controller and takes from it, against
@@ -66,28 +65,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace robot::mujoco_sim_interface {
 namespace {
 
-/** A floating base with an arm on two hinges (the robot description needs at
- * least two joints). */
-constexpr char kHingeUrdf[] = R"(
-<robot name="hinge_robot">
-  <link name="base"/>
-  <link name="arm"/>
-  <link name="hand"/>
-  <joint name="hinge" type="revolute">
-    <parent link="base"/><child link="arm"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="10" velocity="1"/>
-  </joint>
-  <joint name="wrist" type="revolute">
-    <parent link="arm"/><child link="hand"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="10" velocity="1"/>
-  </joint>
-</robot>
-)";
-
 /**
- * The robot in zero gravity, with nothing to touch. Between its two joints the
- * scene has one the robot description does not know, with the first actuator of
- * the scene on it, so neither the description's joints nor its actuators are at
- * the addresses of a compacted list; and the base's center of mass is off its
- * frame's origin.
+ * The hinge robot (kHingeUrdf) in zero gravity, with nothing to touch. Between
+ * its two joints the scene has one the robot description does not know, with
+ * the first actuator of the scene on it, so neither the description's joints
+ * nor its actuators are at the addresses of a compacted list; and the base's
+ * center of mass is off its frame's origin.
  */
 constexpr char kScene[] = R"(
 <mujoco>
@@ -120,13 +103,6 @@ constexpr char kScene[] = R"(
 
 constexpr double kTimestep = 0.0005;
 
-std::string writeTempFile(absl::string_view name,
-                          const char* absl_nonnull content) {
-  const std::string path = absl::StrCat(testing::TempDir(), "/", name);
-  std::ofstream(path) << content;
-  return path;
-}
-
 /** The simulator of kScene, without a gantry, the ragdoll damping or a
  * projectile, publishing every step to the viewer. */
 std::unique_ptr<MujocoSimInterface> makeSim(
@@ -135,7 +111,7 @@ std::unique_ptr<MujocoSimInterface> makeSim(
     double accelerometerWindow = 0.0) {
   MujocoSimConfig config;
   config.accelerometerWindow = accelerometerWindow;
-  config.scenePath = writeTempFile("state_scene.xml", scene);
+  config.scenePath = writeTestFile("state_scene.xml", scene);
   config.viewer.names = {kNoViewerName};
   config.enableGantry = false;
   config.gantryHold = "kinematic_teleport";
@@ -144,8 +120,7 @@ std::unique_ptr<MujocoSimInterface> makeSim(
   config.ragdollJointDamping = 0.0;
   config.initialState = std::move(initialState);
   absl::StatusOr<std::unique_ptr<MujocoSimInterface>> sim =
-      MujocoSimInterface::Create(config,
-                                 writeTempFile("state_robot.urdf", kHingeUrdf));
+      MujocoSimInterface::Create(config, hingeUrdfPath());
   EXPECT_TRUE(sim.ok()) << sim.status();
   return sim.ok() ? *std::move(sim) : nullptr;
 }
@@ -418,14 +393,13 @@ TEST(SimFreeJoint, TheAccelerometerWindowReadsTheMeanOverItsSteps) {
 
 TEST(SimFreeJoint, ANegativeAccelerometerWindowIsRefused) {
   MujocoSimConfig config;
-  config.scenePath = writeTempFile("state_scene.xml", kScene);
+  config.scenePath = writeTestFile("state_scene.xml", kScene);
   config.viewer.names = {kNoViewerName};
   config.enableGantry = false;
   config.gantryHold = "kinematic_teleport";
   config.accelerometerWindow = -0.01;
   const absl::StatusOr<std::unique_ptr<MujocoSimInterface>> sim =
-      MujocoSimInterface::Create(config,
-                                 writeTempFile("state_robot.urdf", kHingeUrdf));
+      MujocoSimInterface::Create(config, hingeUrdfPath());
   ASSERT_FALSE(sim.ok());
   EXPECT_NE(sim.status().message().find("accelerometer window"),
             std::string::npos)

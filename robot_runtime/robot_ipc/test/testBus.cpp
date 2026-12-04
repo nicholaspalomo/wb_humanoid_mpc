@@ -50,7 +50,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/base/nullability.h"
 #include "absl/base/thread_annotations.h"
 #include "absl/functional/any_invocable.h"
-#include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
@@ -75,6 +74,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_ipc/WireProtocol.h"
 #include "robot_ipc_test/test_event.pb.h"
 #include "robot_ipc_test/test_sample.pb.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 namespace robot::ipc {
@@ -87,19 +87,6 @@ constexpr absl::Duration kTimeout = absl::Seconds(20);
 constexpr char kPublisherNode[] = "publisher";
 constexpr char kSubscriberNode[] = "subscriber";
 constexpr char kProbeTopic[] = "test/probe";
-
-// Polls `condition` until it holds or `timeout` passes.
-bool waitFor(absl::FunctionRef<bool()> condition,
-             absl::Duration timeout = kTimeout) {
-  const absl::Time deadline = absl::Now() + timeout;
-  while (absl::Now() < deadline) {
-    if (condition()) {
-      return true;
-    }
-    absl::SleepFor(absl::Milliseconds(1));
-  }
-  return condition();
-}
 
 NetworkConfig testNetwork() {
   return isolatedTestNetwork({kPublisherNode, kSubscriberNode});
@@ -142,11 +129,13 @@ bool waitUntilConnected(Bus& publisher, const Bus& subscriber) {
   const uint64_t before = subscriber.topicStatistics(kProbeTopic).received;
   TestEvent probe;
   probe.set_name("probe");
-  return waitFor([&]() {
-    EXPECT_TRUE(publisher.publish(kProbeTopic, probe).ok());
-    absl::SleepFor(absl::Milliseconds(5));
-    return subscriber.topicStatistics(kProbeTopic).received > before;
-  });
+  return waitUntil(
+      [&]() {
+        EXPECT_TRUE(publisher.publish(kProbeTopic, probe).ok());
+        absl::SleepFor(absl::Milliseconds(5));
+        return subscriber.topicStatistics(kProbeTopic).received > before;
+      },
+      kTimeout);
 }
 
 TestSample makeSample(uint64_t sequence, uint32_t publisherIndex = 0) {
@@ -431,16 +420,21 @@ TEST(BusCreateTest, ANodeCreatesTheWritersOfItsTopicsUpFront) {
   ASSERT_NE(publisher, nullptr);
   ASSERT_TRUE(publisher->start().ok());
 
-  EXPECT_TRUE(waitFor([&]() {
-    return subscriber->topicStatistics("test/declared").matchedWriters == 1u;
-  }));
-  EXPECT_TRUE(waitFor([&]() {
-    return publisher->topicStatistics("test/declared").matchedReaders == 1u;
-  }));
+  EXPECT_TRUE(waitUntil(
+      [&]() {
+        return subscriber->topicStatistics("test/declared").matchedWriters ==
+               1u;
+      },
+      kTimeout));
+  EXPECT_TRUE(waitUntil(
+      [&]() {
+        return publisher->topicStatistics("test/declared").matchedReaders == 1u;
+      },
+      kTimeout));
   EXPECT_EQ(publisher->topicStatistics("test/declared").written, 0u);
   ASSERT_TRUE(
       publisher->publish("test/declared", makeSample(/*sequence=*/1)).ok());
-  EXPECT_TRUE(waitFor([&]() { return collector.contains(1); }));
+  EXPECT_TRUE(waitUntil([&]() { return collector.contains(1); }, kTimeout));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -537,8 +531,8 @@ TEST(BusLifecycleTest, StopFromAHandlerEndsTheLoopAndALaterStopJoins) {
   ASSERT_TRUE(bus->start().ok());
   ASSERT_TRUE(waitUntilConnected(*bus, *bus));
   ASSERT_TRUE(bus->publish("test/stop", makeSample(/*sequence=*/1)).ok());
-  ASSERT_TRUE(waitFor([&]() { return calls.load() > 0; }));
-  EXPECT_TRUE(waitFor([&]() { return !bus->isRunning(); }));
+  ASSERT_TRUE(waitUntil([&]() { return calls.load() > 0; }, kTimeout));
+  EXPECT_TRUE(waitUntil([&]() { return !bus->isRunning(); }, kTimeout));
   bus->stop();
   ASSERT_TRUE(bus->start().ok());
   EXPECT_TRUE(bus->isRunning());
@@ -581,7 +575,7 @@ TEST(BusLifecycleTest,
     stopped.Notify();
   });
   // stop() asks the loop to end only once it holds the lifecycle lock.
-  ASSERT_TRUE(waitFor([&]() { return !bus->isRunning(); }));
+  ASSERT_TRUE(waitUntil([&]() { return !bus->isRunning(); }, kTimeout));
   go.Notify();
   EXPECT_TRUE(stopped.WaitForNotificationWithTimeout(absl::Seconds(2)));
   if (!stopped.HasBeenNotified()) {
@@ -620,10 +614,12 @@ TEST(BusLifecycleTest,
                                        })
                   .ok());
   ASSERT_TRUE(bus->start().ok());
-  ASSERT_TRUE(waitFor([&]() {
-    absl::MutexLock lock(mutex);
-    return starts.size() >= 3;
-  }));
+  ASSERT_TRUE(waitUntil(
+      [&]() {
+        absl::MutexLock lock(mutex);
+        return starts.size() >= 3;
+      },
+      kTimeout));
   bus->stop();
   absl::MutexLock lock(mutex);
   // The deadline it overran is skipped: the next call waits for the next
@@ -663,7 +659,7 @@ TEST(BusDeliveryTest,
       bus->publishFromIoThread("test/pong", makeSample(/*sequence=*/0)).code(),
       absl::StatusCode::kFailedPrecondition);
   ASSERT_TRUE(bus->publish("test/ping", makeSample(/*sequence=*/7)).ok());
-  ASSERT_TRUE(waitFor([&]() { return pongs.size() == 1; }));
+  ASSERT_TRUE(waitUntil([&]() { return pongs.size() == 1; }, kTimeout));
   EXPECT_EQ(pongs.samples()[0].sequence(), 7u);
   EXPECT_EQ(pongs.samples()[0].origin(), "pong");
 }
@@ -688,7 +684,7 @@ TEST(BusDeliveryTest, EveryTopicIsAKeyExpressionOfItsOwn) {
   ASSERT_TRUE(
       publisher->publish("test/a/b", makeSample(/*sequence=*/101)).ok());
   ASSERT_TRUE(publisher->publish("test/a", makeSample(/*sequence=*/2)).ok());
-  ASSERT_TRUE(waitFor([&]() { return collector.contains(2); }));
+  ASSERT_TRUE(waitUntil([&]() { return collector.contains(2); }, kTimeout));
 
   const std::vector<TestSample> samples = collector.samples();
   ASSERT_EQ(samples.size(), 2u);
@@ -727,7 +723,7 @@ TEST(BusDeliveryTest,
   // missed.
   ASSERT_TRUE(
       publisher->publish("test/latest", makeSample(/*sequence=*/0)).ok());
-  ASSERT_TRUE(waitFor([&]() { return latest.contains(0); }));
+  ASSERT_TRUE(waitUntil([&]() { return latest.contains(0); }, kTimeout));
 
   // With the subscriber's IO thread stopped, the burst piles up in its
   // subscriptions' queues, so that the next drain holds several samples of each
@@ -737,14 +733,16 @@ TEST(BusDeliveryTest,
     ASSERT_TRUE(publisher->publish("test/latest", makeSample(sequence)).ok());
     ASSERT_TRUE(publisher->publish("test/all", makeSample(sequence)).ok());
   }
-  ASSERT_TRUE(waitFor([&]() {
-    return publisher->topicStatistics("test/all").written == kBurst;
-  }));
+  ASSERT_TRUE(waitUntil(
+      [&]() {
+        return publisher->topicStatistics("test/all").written == kBurst;
+      },
+      kTimeout));
   absl::SleepFor(absl::Milliseconds(300));
   ASSERT_TRUE(subscriber->start().ok());
 
-  ASSERT_TRUE(waitFor([&]() { return all.size() == kBurst; }));
-  ASSERT_TRUE(waitFor([&]() { return latest.contains(kBurst); }));
+  ASSERT_TRUE(waitUntil([&]() { return all.size() == kBurst; }, kTimeout));
+  ASSERT_TRUE(waitUntil([&]() { return latest.contains(kBurst); }, kTimeout));
 
   // kAll: every message, in order.
   const std::vector<TestSample> allSamples = all.samples();
@@ -803,13 +801,13 @@ TEST(BusDeliveryTest,
   TestEvent event;
   event.set_name("event");
   ASSERT_TRUE(publisher->publish("test/latest", event).ok());
-  ASSERT_TRUE(waitFor([&]() {
-    return publisher->topicStatistics("test/latest").written == 2u;
-  }));
+  ASSERT_TRUE(waitUntil(
+      [&]() { return publisher->topicStatistics("test/latest").written == 2u; },
+      kTimeout));
   absl::SleepFor(absl::Milliseconds(50));
   ASSERT_TRUE(subscriber->start().ok());
 
-  ASSERT_TRUE(waitFor([&]() { return latest.size() == 1u; }));
+  ASSERT_TRUE(waitUntil([&]() { return latest.size() == 1u; }, kTimeout));
   EXPECT_EQ(latest.samples()[0].sequence(), 42u);
   const TopicStatistics stats = subscriber->topicStatistics("test/latest");
   EXPECT_EQ(stats.received, 2u);
@@ -852,8 +850,8 @@ TEST(BusDeliveryTest, PublishingFromSeveralThreadsKeepsTheOrderOfEachThread) {
     thread.join();
   }
 
-  ASSERT_TRUE(
-      waitFor([&]() { return collector.size() == kThreads * kPerThread; }));
+  ASSERT_TRUE(waitUntil(
+      [&]() { return collector.size() == kThreads * kPerThread; }, kTimeout));
   std::vector<uint64_t> nextSequence(kThreads, 0);
   for (const TestSample& sample : collector.samples()) {
     ASSERT_LT(sample.publisher(), kThreads);
@@ -883,19 +881,24 @@ TEST(BusDeliveryTest,
   uint64_t sequence = 0;
   // Valid samples until one arrives: the sessions have met.
   constexpr uint64_t kProbeSequence = 100;
-  ASSERT_TRUE(waitFor([&]() {
-    EXPECT_TRUE(
-        raw.put("test/typed",
-                rawEnvelope(kWireProtocolVersion, ++sequence, sampleType,
-                            makeSample(kProbeSequence).SerializeAsString())));
-    absl::SleepFor(absl::Milliseconds(5));
-    return collector.contains(kProbeSequence);
-  }));
-  ASSERT_TRUE(waitFor([&]() {
-    const TopicStatistics statistics =
-        subscriber->topicStatistics("test/typed");
-    return statistics.received == sequence && statistics.delivered == sequence;
-  }));
+  ASSERT_TRUE(waitUntil(
+      [&]() {
+        EXPECT_TRUE(raw.put(
+            "test/typed",
+            rawEnvelope(kWireProtocolVersion, ++sequence, sampleType,
+                        makeSample(kProbeSequence).SerializeAsString())));
+        absl::SleepFor(absl::Milliseconds(5));
+        return collector.contains(kProbeSequence);
+      },
+      kTimeout));
+  ASSERT_TRUE(waitUntil(
+      [&]() {
+        const TopicStatistics statistics =
+            subscriber->topicStatistics("test/typed");
+        return statistics.received == sequence &&
+               statistics.delivered == sequence;
+      },
+      kTimeout));
   const size_t probes = collector.size();
 
   TestEvent event;
@@ -927,7 +930,8 @@ TEST(BusDeliveryTest,
       raw.put("test/typed",
               rawEnvelope(kWireProtocolVersion, ++sequence, sampleType,
                           makeSample(/*sequence=*/5).SerializeAsString())));
-  ASSERT_TRUE(waitFor([&]() { return collector.size() == probes + 1; }));
+  ASSERT_TRUE(
+      waitUntil([&]() { return collector.size() == probes + 1; }, kTimeout));
 
   EXPECT_EQ(collector.samples().back().sequence(), 5u);
   const TopicStatistics statistics = subscriber->topicStatistics("test/typed");
@@ -951,24 +955,27 @@ TEST(BusDeliveryTest, TheBusWritesTheEnvelopeOfItsWireProtocol) {
   ASSERT_TRUE(publisher->start().ok());
 
   std::vector<std::pair<EnvelopeHeader, TestSample>> received;
-  ASSERT_TRUE(waitFor([&]() {
-    EXPECT_TRUE(
-        publisher->publish("test/version", makeSample(/*sequence=*/3)).ok());
-    absl::SleepFor(absl::Milliseconds(5));
-    for (const std::string& bytes : raw.taken()) {
-      const std::optional<EnvelopeView> envelope = decodeEnvelope(bytes);
-      EXPECT_TRUE(envelope.has_value());
-      if (!envelope.has_value()) continue;
-      EXPECT_EQ(envelope->header.protocolVersion, kWireProtocolVersion);
-      EXPECT_EQ(envelope->typeName, TestSample::descriptor()->full_name());
-      TestSample parsed;
-      EXPECT_TRUE(
-          parsed.ParseFromArray(envelope->payload.data(),
-                                static_cast<int>(envelope->payload.size())));
-      received.emplace_back(envelope->header, parsed);
-    }
-    return received.size() >= 2;
-  }));
+  ASSERT_TRUE(waitUntil(
+      [&]() {
+        EXPECT_TRUE(
+            publisher->publish("test/version", makeSample(/*sequence=*/3))
+                .ok());
+        absl::SleepFor(absl::Milliseconds(5));
+        for (const std::string& bytes : raw.taken()) {
+          const std::optional<EnvelopeView> envelope = decodeEnvelope(bytes);
+          EXPECT_TRUE(envelope.has_value());
+          if (!envelope.has_value()) continue;
+          EXPECT_EQ(envelope->header.protocolVersion, kWireProtocolVersion);
+          EXPECT_EQ(envelope->typeName, TestSample::descriptor()->full_name());
+          TestSample parsed;
+          EXPECT_TRUE(parsed.ParseFromArray(
+              envelope->payload.data(),
+              static_cast<int>(envelope->payload.size())));
+          received.emplace_back(envelope->header, parsed);
+        }
+        return received.size() >= 2;
+      },
+      kTimeout));
   // The writer's sequence numbers count every sample it wrote, from 1, and its
   // timestamps increase; the raw subscriber may have met it after the first.
   for (size_t index = 1; index < received.size(); ++index) {
@@ -1034,12 +1041,14 @@ TEST(BusDeliveryTest, OneDrainDispatchesInWriteOrderAcrossTopics) {
   ASSERT_TRUE(publisher->publish("test/b", makeSample(/*sequence=*/1)).ok());
   ASSERT_TRUE(publisher->publish("test/a", makeSample(/*sequence=*/1)).ok());
   ASSERT_TRUE(publisher->publish("test/c", makeSample(/*sequence=*/1)).ok());
-  ASSERT_TRUE(waitFor(
-      [&]() { return publisher->topicStatistics("test/c").written == 2u; }));
+  ASSERT_TRUE(waitUntil(
+      [&]() { return publisher->topicStatistics("test/c").written == 2u; },
+      kTimeout));
   absl::SleepFor(absl::Milliseconds(300));
   ASSERT_TRUE(subscriber->start().ok());
 
-  ASSERT_TRUE(waitFor([&]() { return log.entries().size() == 5u; }));
+  ASSERT_TRUE(
+      waitUntil([&]() { return log.entries().size() == 5u; }, kTimeout));
   // b:0 is superseded by b:1, which is dispatched where it was written: after
   // c:0, before a:1.
   EXPECT_EQ(log.entries(),
@@ -1074,12 +1083,16 @@ TEST(BusDeliveryTest, AStalledSubscriberGetsTheNewestLatestValueNotABacklog) {
   for (uint64_t sequence = 1; sequence <= kStallMessages; ++sequence) {
     ASSERT_TRUE(publisher->publish("test/stall", makeSample(sequence)).ok());
   }
-  ASSERT_TRUE(waitFor([&]() {
-    return publisher->topicStatistics("test/stall").written == kStallMessages;
-  }));
+  ASSERT_TRUE(waitUntil(
+      [&]() {
+        return publisher->topicStatistics("test/stall").written ==
+               kStallMessages;
+      },
+      kTimeout));
   absl::SleepFor(absl::Milliseconds(100));
   ASSERT_TRUE(subscriber->start().ok());
-  ASSERT_TRUE(waitFor([&]() { return collector.contains(kStallMessages); }));
+  ASSERT_TRUE(waitUntil([&]() { return collector.contains(kStallMessages); },
+                        kTimeout));
   EXPECT_EQ(collector.size(), 1u)
       << "one drain takes what the queue kept and delivers its newest";
   EXPECT_LE(subscriber->topicStatistics("test/stall").received,
@@ -1106,9 +1119,11 @@ TEST(BusDeliveryTest, APolicySizedSampleArrivesWhole) {
                   .ok());
   ASSERT_TRUE(publisher->start().ok());
   ASSERT_TRUE(subscriber->start().ok());
-  ASSERT_TRUE(waitFor([&]() {
-    return subscriber->topicStatistics("test/policy").matchedWriters == 1u;
-  }));
+  ASSERT_TRUE(waitUntil(
+      [&]() {
+        return subscriber->topicStatistics("test/policy").matchedWriters == 1u;
+      },
+      kTimeout));
 
   TestSample policy = makeSample(/*sequence=*/9);
   std::string text(kPolicyBytes, 'x');
@@ -1117,7 +1132,7 @@ TEST(BusDeliveryTest, APolicySizedSampleArrivesWhole) {
   }
   policy.set_text(text);
   ASSERT_TRUE(publisher->publish("test/policy", policy).ok());
-  ASSERT_TRUE(waitFor([&]() { return collector.size() == 1u; }));
+  ASSERT_TRUE(waitUntil([&]() { return collector.size() == 1u; }, kTimeout));
   EXPECT_EQ(collector.samples()[0].text(), text);
 }
 
@@ -1148,7 +1163,7 @@ TEST(BusDeliveryTest, AThrowingHandlerIsCountedAndTheBusCarriesOn) {
       publisher->publish("test/throws", makeSample(/*sequence=*/0)).ok());
   ASSERT_TRUE(
       publisher->publish("test/throws", makeSample(/*sequence=*/1)).ok());
-  ASSERT_TRUE(waitFor([&]() { return collector.size() == 1; }));
+  ASSERT_TRUE(waitUntil([&]() { return collector.size() == 1; }, kTimeout));
   const TopicStatistics statistics = subscriber->topicStatistics("test/throws");
   EXPECT_EQ(statistics.handlerErrors, 1u);
   EXPECT_EQ(statistics.delivered, 2u);
@@ -1190,8 +1205,9 @@ TEST(BusDeliveryTest, PeriodicCallbacksRunOnTheIoThreadAndMayPublish) {
   ASSERT_TRUE(waitUntilConnected(*publisher, *subscriber));
 
   const uint64_t callsBefore = calls.load();
-  ASSERT_TRUE(waitFor([&]() { return calls.load() >= callsBefore + 20; }));
-  ASSERT_TRUE(waitFor([&]() { return collector.size() >= 10; }));
+  ASSERT_TRUE(
+      waitUntil([&]() { return calls.load() >= callsBefore + 20; }, kTimeout));
+  ASSERT_TRUE(waitUntil([&]() { return collector.size() >= 10; }, kTimeout));
   // The callback that throws on every call has not ended the IO thread.
   EXPECT_TRUE(publisher->isRunning());
 }
@@ -1219,10 +1235,12 @@ TEST(BusConnectionTest,
   ASSERT_TRUE(publisher->start().ok());
   ASSERT_TRUE(waitUntilConnected(*publisher, *subscriber));
   ASSERT_TRUE(publisher->publish("test/late", makeSample(/*sequence=*/3)).ok());
-  EXPECT_TRUE(waitFor([&]() { return collector.contains(3); }));
-  EXPECT_TRUE(waitFor([&]() {
-    return subscriber->topicStatistics("test/late").matchedWriters == 1u;
-  }));
+  EXPECT_TRUE(waitUntil([&]() { return collector.contains(3); }, kTimeout));
+  EXPECT_TRUE(waitUntil(
+      [&]() {
+        return subscriber->topicStatistics("test/late").matchedWriters == 1u;
+      },
+      kTimeout));
 }
 
 TEST(BusConnectionTest,
@@ -1242,23 +1260,27 @@ TEST(BusConnectionTest,
   ASSERT_TRUE(waitUntilConnected(*publisher, *subscriber));
   ASSERT_TRUE(
       publisher->publish("test/restart", makeSample(/*sequence=*/1)).ok());
-  ASSERT_TRUE(waitFor([&]() { return collector.contains(1); }));
-  EXPECT_TRUE(waitFor([&]() {
-    return subscriber->topicStatistics("test/restart").matchedWriters == 1u;
-  }));
+  ASSERT_TRUE(waitUntil([&]() { return collector.contains(1); }, kTimeout));
+  EXPECT_TRUE(waitUntil(
+      [&]() {
+        return subscriber->topicStatistics("test/restart").matchedWriters == 1u;
+      },
+      kTimeout));
 
   // The bus goes (its publishers and tokens with it) and comes back.
   publisher.reset();
-  EXPECT_TRUE(waitFor([&]() {
-    return subscriber->topicStatistics("test/restart").matchedWriters == 0u;
-  }));
+  EXPECT_TRUE(waitUntil(
+      [&]() {
+        return subscriber->topicStatistics("test/restart").matchedWriters == 0u;
+      },
+      kTimeout));
   publisher = createPublisher();
   ASSERT_NE(publisher, nullptr);
   ASSERT_TRUE(publisher->start().ok());
   ASSERT_TRUE(waitUntilConnected(*publisher, *subscriber));
   ASSERT_TRUE(
       publisher->publish("test/restart", makeSample(/*sequence=*/2)).ok());
-  EXPECT_TRUE(waitFor([&]() { return collector.contains(2); }));
+  EXPECT_TRUE(waitUntil([&]() { return collector.contains(2); }, kTimeout));
   // A new writer starts its sequence numbers anew: no gap is counted between
   // the two.
   EXPECT_EQ(subscriber->topicStatistics("test/restart").missed, 0u);
@@ -1289,9 +1311,11 @@ TEST(BusConnectionTest,
   EXPECT_EQ(publisher->topicStatistics("test/queue").written, 0u);
 
   ASSERT_TRUE(publisher->start().ok());
-  EXPECT_TRUE(waitFor([&]() {
-    return publisher->topicStatistics("test/queue").written == kCapacity;
-  }));
+  EXPECT_TRUE(waitUntil(
+      [&]() {
+        return publisher->topicStatistics("test/queue").written == kCapacity;
+      },
+      kTimeout));
   EXPECT_EQ(publisher->statistics().count("test/queue"), 1u);
 }
 

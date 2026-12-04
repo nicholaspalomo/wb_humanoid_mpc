@@ -1566,7 +1566,7 @@ cc_test(
     deps = [
         ":legged_centroidal_mpc",
         ":reference_stack_support",
-        "//legged_state_estimation/legged_state_estimator:allocation_counter",
+        "//robot_runtime/robot_realtime:allocation_counter",
         "//robot_runtime/robot_model",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",

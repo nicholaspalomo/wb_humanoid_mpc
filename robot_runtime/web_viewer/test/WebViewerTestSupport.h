@@ -37,7 +37,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "absl/base/nullability.h"
-#include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
@@ -62,10 +61,6 @@ EncodedFrame gradientFrame(int width, int height, int phase, double simTime);
 /** Returns a frame of `bytes` arbitrary bytes, for the tests that only move
  * frames (the server never decodes them). */
 EncodedFrame opaqueFrame(int64_t bytes);
-
-/** Returns true as soon as `condition` holds, polling every 5 ms; false when
- * `timeout` passes first. */
-bool waitUntil(absl::FunctionRef<bool()> condition, absl::Duration timeout);
 
 // A server on its own mailbox and input queue. The members are destroyed in
 // reverse order: the server first.

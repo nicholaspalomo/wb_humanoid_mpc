@@ -51,8 +51,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mujoco_sim_interface/MujocoSimInterface.h"
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
-#include "robot_runtime/mujoco_sim_interface/test/ViewerTestSupport.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 #include "robot_runtime/mujoco_sim_interface/test/WebViewerTestClient.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
 /*
  * The web viewer does not slow the simulation down. The Atlas simulator runs in
@@ -98,17 +99,6 @@ struct Phase {
   int64_t frames = 0;
   int64_t droppedTimelineSamples = 0;
 };
-
-std::vector<int> allowedCores() {
-  cpu_set_t set;
-  CPU_ZERO(&set);
-  std::vector<int> cores;
-  if (sched_getaffinity(/*pid=*/0, sizeof(set), &set) != 0) return cores;
-  for (int core = 0; core < CPU_SETSIZE; ++core) {
-    if (CPU_ISSET(core, &set)) cores.push_back(core);
-  }
-  return cores;
-}
 
 bool pin(pthread_t thread, absl::Span<const int> cores) {
   cpu_set_t set;

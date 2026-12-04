@@ -29,8 +29,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cmath>
 #include <numbers>
+#include <utility>
 
-#include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "gtest/gtest.h"
@@ -38,6 +38,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "mujoco_sim_interface/MujocoUtils.h"
 #include "mujoco_sim_interface/visualization/BaseVelocityVisualization.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 namespace robot::mujoco_sim_interface {
 namespace {
@@ -60,23 +61,6 @@ constexpr char kScene[] = R"(
 </mujoco>
 )";
 
-/** An mjvScene of up to `maxGeoms` geoms, freed with the object. Not copyable.
- */
-class OwnedScene {
- public:
-  OwnedScene(const mjModel* absl_nonnull model, int maxGeoms) {
-    mjv_defaultScene(&scene_);
-    mjv_makeScene(model, &scene_, maxGeoms);
-  }
-  OwnedScene(const OwnedScene&) = delete;
-  OwnedScene& operator=(const OwnedScene&) = delete;
-  ~OwnedScene() { mjv_freeScene(&scene_); }
-  mjvScene& get() { return scene_; }
-
- private:
-  mjvScene scene_ = {};
-};
-
 /** The world direction an arrow of mjv_connector() points along: the z axis of
  * its frame. */
 void expectPointsAlong(const mjvGeom& arrow,
@@ -97,12 +81,9 @@ void expectPointsAlong(const mjvGeom& arrow,
 // as large as the heading.
 TEST(BaseVelocityVisualization,
      AYawedRobotTrackingItsCommandDrawsBothArrowsAlongTheSameWorldDirection) {
-  char error[1000] = "";
-  const MjSpecPtr spec(
-      mj_parseXMLString(kScene, /*vfs=*/nullptr, error, sizeof(error)));
-  ASSERT_NE(spec, nullptr) << "mj_parseXMLString: " << error;
-  const MjModelPtr model(mj_compile(spec.get(), /*vfs=*/nullptr));
-  ASSERT_NE(model, nullptr);
+  absl::StatusOr<MjModelPtr> compiled = compileXmlString(kScene);
+  ASSERT_TRUE(compiled.ok()) << compiled.status();
+  const MjModelPtr model = *std::move(compiled);
   absl::StatusOr<MjDataPtr> dataOrStatus = makeMjData(model.get());
   ASSERT_TRUE(dataOrStatus.ok()) << dataOrStatus.status();
   mjData& data = **dataOrStatus;
@@ -145,12 +126,9 @@ TEST(BaseVelocityVisualization,
 // tilted base z.
 TEST(BaseVelocityVisualization,
      APitchedBaseDrawsTheCommandAlongTheGroundAndTheYawRatesAlongTheVertical) {
-  char error[1000] = "";
-  const MjSpecPtr spec(
-      mj_parseXMLString(kScene, /*vfs=*/nullptr, error, sizeof(error)));
-  ASSERT_NE(spec, nullptr) << "mj_parseXMLString: " << error;
-  const MjModelPtr model(mj_compile(spec.get(), /*vfs=*/nullptr));
-  ASSERT_NE(model, nullptr);
+  absl::StatusOr<MjModelPtr> compiled = compileXmlString(kScene);
+  ASSERT_TRUE(compiled.ok()) << compiled.status();
+  const MjModelPtr model = *std::move(compiled);
   absl::StatusOr<MjDataPtr> dataOrStatus = makeMjData(model.get());
   ASSERT_TRUE(dataOrStatus.ok()) << dataOrStatus.status();
   mjData& data = **dataOrStatus;

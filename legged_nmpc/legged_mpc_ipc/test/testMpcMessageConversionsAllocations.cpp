@@ -54,12 +54,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/system_observation.pb.h"
 #include "legged_mpc_msgs/target_trajectories.pb.h"
 #include "legged_nmpc/legged_mpc_ipc/test/PolicyTestData.h"
-#include "legged_state_estimation/legged_state_estimator/test/AllocationCounter.h"
+#include "robot_runtime/robot_realtime/test/AllocationCounter.h"
 
 namespace ocs2::legged::ipc {
 namespace {
 
-using estimation::heapAllocationCount;
+using ::robot::realtime::heapAllocationCount;
 using test_data::PolicyShape;
 
 constexpr std::array<ControllerType, 2> kControllerTypes = {

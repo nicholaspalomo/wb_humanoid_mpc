@@ -27,7 +27,6 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
-#include <pthread.h>
 #include <sched.h>
 
 #include <algorithm>
@@ -39,25 +38,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/types/span.h"
 #include "gtest/gtest.h"
 
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "web_viewer/ThreadPlacement.h"
 #include "web_viewer/ViewerThreadPriority.h"
 
 namespace robot::web_viewer {
 namespace {
-
-// The CPUs the calling thread may run on.
-std::vector<int> allowedCores() {
-  cpu_set_t set;
-  CPU_ZERO(&set);
-  std::vector<int> cores;
-  if (pthread_getaffinity_np(pthread_self(), sizeof(set), &set) != 0) {
-    return cores;
-  }
-  for (int core = 0; core < CPU_SETSIZE; ++core) {
-    if (CPU_ISSET(core, &set)) cores.push_back(core);
-  }
-  return cores;
-}
 
 // What a thread reports about itself after placing itself: its scheduling
 // policies are sched_getscheduler()'s.

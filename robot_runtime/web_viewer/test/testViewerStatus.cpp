@@ -79,6 +79,14 @@ TEST(ViewerStatusTest, NumbersJsonCannotSpellAreNull) {
   EXPECT_NE(json.find(R"("mode":"tracking")"), std::string::npos) << json;
 }
 
+TEST(ViewerStatusTest, NumbersHaveNineSignificantDigitsAndNullForNonFinite) {
+  EXPECT_EQ(jsonNumber(0.0), "0");
+  EXPECT_EQ(jsonNumber(-2.5), "-2.5");
+  EXPECT_EQ(jsonNumber(1.0 / 3.0), "0.333333333");
+  EXPECT_EQ(jsonNumber(std::numeric_limits<double>::quiet_NaN()), "null");
+  EXPECT_EQ(jsonNumber(-std::numeric_limits<double>::infinity()), "null");
+}
+
 TEST(ViewerStatusTest, EscapesStrings) {
   EXPECT_EQ(jsonString("plain"), R"("plain")");
   EXPECT_EQ(jsonString(R"(a "quoted" \ path)"), R"("a \"quoted\" \\ path")");

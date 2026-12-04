@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/time/time.h"
 #include "gtest/gtest.h"
 
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/web_viewer/test/WebViewerTestSupport.h"
 #include "web_viewer/ViewerFrameMailbox.h"
 #include "web_viewer/ViewerInputQueue.h"
@@ -219,9 +220,8 @@ TEST(WebViewerServerLifecycleTest, DestroyingTheServerEndsOpenStreams) {
                       port, HttpRequest{.method = "GET",
                                         .target = "/frame.jpg?after=1"}))
                   .ok());
-  ASSERT_TRUE(test_support::waitUntil(
-      [&test] { return test->mailbox->activeClients() == 2; },
-      absl::Seconds(2)));
+  ASSERT_TRUE(waitUntil([&test] { return test->mailbox->activeClients() == 2; },
+                        absl::Seconds(2)));
   const absl::Time stopping = absl::Now();
   test->server.reset();
   EXPECT_LT(absl::Now() - stopping, absl::Seconds(1));

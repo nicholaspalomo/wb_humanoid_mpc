@@ -47,6 +47,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "mujoco_sim_interface/viewer/GlCapabilities.h"
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
 #include "mujoco_sim_interface/viewer/WebViewerOptions.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 #include "robot_runtime/mujoco_sim_interface/test/ViewerTestSupport.h"
 
 /*

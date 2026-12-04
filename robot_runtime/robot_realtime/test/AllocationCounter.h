@@ -41,13 +41,9 @@ namespace robot::realtime {
  * each to glibc's own implementation after counting it. That catches every
  * allocation, including Eigen's, which calls std::malloc directly rather than
  * operator new, and operator new's for over-aligned types. Only for test and
- * benchmark binaries, and only with glibc.
- *
- * Copied from
- * legged_state_estimation/legged_state_estimator/test/AllocationCounter.h,
- * which counts the first three only, so that robot_runtime does not depend on
- * the estimator; the estimator's binaries can move to this target. A binary
- * must link only one of the two, since both define malloc.
+ * benchmark binaries, and only with glibc. Every allocation test of the
+ * repository links this one target; a second interposer in the same binary
+ * would define malloc twice.
  */
 size_t heapAllocationCount();
 

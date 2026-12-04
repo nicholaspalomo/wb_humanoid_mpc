@@ -33,11 +33,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "absl/base/nullability.h"
+#include "absl/status/statusor.h"
+#include "absl/strings/string_view.h"
 #include "gtest/gtest.h"
 #include "mujoco/mujoco.h"
 
 #include "mujoco_sim_interface/MjRuntimeModelFields.h"
 #include "mujoco_sim_interface/MujocoUtils.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 #include "robot_runtime/robot_realtime/test/AllocationCounter.h"
 
 /*
@@ -86,15 +89,10 @@ constexpr char kOtherScene[] = R"(
 </mujoco>
 )";
 
-MjModelPtr compile(const char* absl_nonnull xml) {
-  char error[1000] = "";
-  const MjSpecPtr spec(
-      mj_parseXMLString(xml, /*vfs=*/nullptr, error, sizeof(error)));
-  EXPECT_NE(spec, nullptr) << error;
-  if (spec == nullptr) return nullptr;
-  MjModelPtr model(mj_compile(spec.get(), /*vfs=*/nullptr));
-  EXPECT_NE(model, nullptr);
-  return model;
+MjModelPtr compile(absl::string_view xml) {
+  absl::StatusOr<MjModelPtr> model = compileXmlString(xml);
+  EXPECT_TRUE(model.ok()) << model.status();
+  return model.ok() ? *std::move(model) : nullptr;
 }
 
 MjModelPtr copyOf(const mjModel* absl_nonnull model) {

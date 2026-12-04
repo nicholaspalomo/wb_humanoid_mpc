@@ -465,6 +465,7 @@ bool isFootForceSensor(const mjModel* absl_nonnull model, int sensorId) {
          model->sensor_objtype[sensorId] == mjOBJ_SITE;
 }
 
+// LINT.IfChange(twist_heading)
 VerticalTwist verticalTwistFromQuaternion(double w, double z) {
   // The hemisphere w > 0, or w = 0 <= z, as BaseOrientation's
   // headingFromCoefficients() takes it. |w| keeps a negative zero from turning
@@ -482,5 +483,6 @@ double yawOf(double w, double z) {
   const VerticalTwist quatHeadingRtWorld = verticalTwistFromQuaternion(w, z);
   return 2.0 * std::atan2(quatHeadingRtWorld.z, quatHeadingRtWorld.w);
 }
+// LINT.ThenChange(//legged_nmpc/legged_common_mpc/src/orientation/BaseOrientation.cpp:twist_heading)
 
 }  // namespace robot::mujoco_sim_interface

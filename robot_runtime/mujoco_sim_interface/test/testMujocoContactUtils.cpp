@@ -31,7 +31,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <fstream>
 #include <memory>
 #include <numbers>
 #include <random>
@@ -49,6 +48,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Dimensions.h"
 
 #include "mujoco_sim_interface/MujocoUtils.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 namespace robot::mujoco_sim_interface {
 namespace {
@@ -118,12 +118,12 @@ constexpr char kUrdf[] = R"(
 </robot>
 )";
 
-std::string writeTempFile(absl::string_view name,
-                          const char* absl_nonnull content) {
-  const std::string path = absl::StrCat(testing::TempDir(), "/", name);
-  std::ofstream out(path);
-  out << content;
-  return path;
+/** The compiled MJCF `xml`; throws with MuJoCo's message when it does not
+ * compile. */
+MjModelPtr compileOrThrow(absl::string_view xml) {
+  absl::StatusOr<MjModelPtr> model = compileXmlString(xml);
+  if (!model.ok()) throw std::runtime_error(model.status().ToString());
+  return *std::move(model);
 }
 
 struct Scene {
@@ -131,7 +131,7 @@ struct Scene {
   Scene& operator=(const Scene&) = delete;
   Scene() {
     char error[1000] = "";
-    model = mj_loadXML(writeTempFile("contact_scene.xml", kScene).c_str(),
+    model = mj_loadXML(writeTestFile("contact_scene.xml", kScene).c_str(),
                        /*vfs=*/nullptr, error, sizeof(error));
     if (model == nullptr) {
       throw std::runtime_error(std::string("mj_loadXML: ") + error);
@@ -233,7 +233,7 @@ TEST(MujocoContactUtils, ContactWithAForeignBodyCountsAndSelfContactDoesNot) {
 
 TEST(MujocoContactUtils, ResolvesContactFramesThroughFixedJointsOnly) {
   Scene scene;
-  const std::string urdf = writeTempFile("contact_robot.urdf", kUrdf);
+  const std::string urdf = writeTestFile("contact_robot.urdf", kUrdf);
   std::vector<std::string> errors;
   const std::vector<int> ids =
       resolveContactBodies(scene.model, urdf,
@@ -281,7 +281,7 @@ TEST(MujocoContactUtils, ParentJointNamesResolveFramesThatExistNowhere) {
 
   // A joint name the scene does not know falls back to the frame name (and
   // reports it); shorter or empty entries are simply not used.
-  const std::string urdf = writeTempFile("contact_robot.urdf", kUrdf);
+  const std::string urdf = writeTestFile("contact_robot.urdf", kUrdf);
   errors.clear();
   const std::vector<int> fallback =
       resolveContactBodies(scene.model, urdf, {"foot_l_contact", "r_foot"},
@@ -355,7 +355,7 @@ TEST(MujocoContactUtils,
      ARollingContactIsItsWheelWhichTouchesTheGroundAsItRolls) {
   char error[1000] = "";
   const MjModelPtr model(
-      mj_loadXML(writeTempFile("wheel_scene.xml", kWheelScene).c_str(),
+      mj_loadXML(writeTestFile("wheel_scene.xml", kWheelScene).c_str(),
                  /*vfs=*/nullptr, error, sizeof(error)));
   ASSERT_NE(model, nullptr) << error;
   absl::StatusOr<MjDataPtr> dataOrStatus = makeMjData(model.get());
@@ -368,7 +368,7 @@ TEST(MujocoContactUtils,
   // joints: each resolves to its wheel body. A frame at a wheel center on a
   // fixed child of the wheel link resolves through the URDF, and a wheel link
   // on its continuous joint resolves by its body name.
-  const std::string urdf = writeTempFile("wheel_cart.urdf", kWheelUrdf);
+  const std::string urdf = writeTestFile("wheel_cart.urdf", kWheelUrdf);
   std::vector<std::string> errors;
   const std::vector<int> bodies = resolveContactBodies(
       model.get(), urdf,
@@ -594,13 +594,7 @@ constexpr char kBallScene[] = R"(
 )";
 
 MjModelPtr compileBallScene() {
-  char error[1000] = "";
-  const MjSpecPtr spec(
-      mj_parseXMLString(kBallScene, /*vfs=*/nullptr, error, sizeof(error)));
-  if (spec == nullptr) {
-    throw std::runtime_error(std::string("mj_parseXMLString: ") + error);
-  }
-  return MjModelPtr(mj_compile(spec.get(), /*vfs=*/nullptr));
+  return compileOrThrow(kBallScene);
 }
 
 TEST(MujocoUtils, MakeMjDataOwnsTheDataOfTheModel) {
@@ -677,13 +671,7 @@ MjModelPtr compileFootSensorScene(absl::string_view yawDegrees) {
   </sensor>
 </mujoco>
 )");
-  char error[1000] = "";
-  const MjSpecPtr spec(
-      mj_parseXMLString(xml.c_str(), /*vfs=*/nullptr, error, sizeof(error)));
-  if (spec == nullptr) {
-    throw std::runtime_error(std::string("mj_parseXMLString: ") + error);
-  }
-  return MjModelPtr(mj_compile(spec.get(), /*vfs=*/nullptr));
+  return compileOrThrow(xml);
 }
 
 TEST(MujocoUtils, TheFootForceIsTheWorldFrameForceTheFootCarries) {

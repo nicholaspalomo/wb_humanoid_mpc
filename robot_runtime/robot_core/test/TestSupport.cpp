@@ -27,21 +27,41 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
-#pragma once
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
-#include <cstddef>
+#include <pthread.h>
+#include <sched.h>
 
-namespace ocs2::legged::estimation {
+#include <vector>
 
-/**
- * The number of heap allocations this process has made so far.
- *
- * Linking this library into a binary interposes malloc, calloc and realloc for
- * the process, forwarding each to glibc's own implementation after
- * counting it. That catches every allocation, including Eigen's, which calls
- * std::malloc directly rather than operator new. Only for test and benchmark
- * binaries, and only with glibc.
- */
-size_t heapAllocationCount();
+#include "absl/functional/function_ref.h"
+#include "absl/time/clock.h"
+#include "absl/time/time.h"
 
-}  // namespace ocs2::legged::estimation
+namespace robot {
+
+bool waitUntil(absl::FunctionRef<bool()> condition,
+               absl::Duration timeout,
+               absl::Duration pollPeriod) {
+  const absl::Time deadline = absl::Now() + timeout;
+  while (!condition()) {
+    if (absl::Now() >= deadline) return false;
+    absl::SleepFor(pollPeriod);
+  }
+  return true;
+}
+
+std::vector<int> allowedCores() {
+  cpu_set_t set;
+  CPU_ZERO(&set);
+  std::vector<int> cores;
+  if (pthread_getaffinity_np(pthread_self(), sizeof(set), &set) != 0) {
+    return cores;
+  }
+  for (int core = 0; core < CPU_SETSIZE; ++core) {
+    if (CPU_ISSET(core, &set)) cores.push_back(core);
+  }
+  return cores;
+}
+
+}  // namespace robot

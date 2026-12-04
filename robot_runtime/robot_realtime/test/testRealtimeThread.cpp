@@ -50,6 +50,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "gtest/gtest.h"
 
 #include "robot_realtime/RealtimeThread.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
 namespace robot::realtime {
 namespace {
@@ -66,22 +67,6 @@ std::string currentThreadName() {
   char name[kMaxThreadNameLength + 1] = {};
   pthread_getname_np(pthread_self(), name, sizeof(name));
   return std::string(name);
-}
-
-// The cores the calling thread may run on.
-std::vector<int> allowedCores() {
-  cpu_set_t set;
-  CPU_ZERO(&set);
-  std::vector<int> cores;
-  if (pthread_getaffinity_np(pthread_self(), sizeof(cpu_set_t), &set) != 0) {
-    return cores;
-  }
-  for (int core = 0; core < CPU_SETSIZE; ++core) {
-    if (CPU_ISSET(core, &set)) {
-      cores.push_back(core);
-    }
-  }
-  return cores;
 }
 
 int64_t minorPageFaultsOfThisThread() {

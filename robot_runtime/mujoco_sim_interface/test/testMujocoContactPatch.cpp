@@ -30,17 +30,18 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <fstream>
 #include <numbers>
 #include <stdexcept>
-#include <string>
+#include <utility>
 #include <vector>
 
-#include "absl/base/nullability.h"
+#include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "mujoco/mujoco.h"
 
 #include "mujoco_sim_interface/MujocoContactPatch.h"
+#include "mujoco_sim_interface/MujocoUtils.h"
+#include "robot_runtime/mujoco_sim_interface/test/SimTestSupport.h"
 
 namespace robot::mujoco_sim_interface {
 namespace {
@@ -54,28 +55,19 @@ constexpr char kScene[] = R"(
 </mujoco>
 )";
 
-/** An abstract scene with room for `maxgeom` geoms. No OpenGL context is needed
- * to fill a scene. */
+MjModelPtr compileScene() {
+  absl::StatusOr<MjModelPtr> model = compileXmlString(kScene);
+  if (!model.ok()) throw std::runtime_error(model.status().ToString());
+  return *std::move(model);
+}
+
+/** An abstract scene of kScene with room for `maxgeom` geoms. No OpenGL context
+ * is needed to fill a scene. Not copyable, as its OwnedScene is not. */
 struct SceneFixture {
-  SceneFixture(const SceneFixture&) = delete;
-  SceneFixture& operator=(const SceneFixture&) = delete;
-  explicit SceneFixture(int maxgeom) {
-    const std::string path = testing::TempDir() + "/patch_scene.xml";
-    std::ofstream(path) << kScene;
-    char error[1000] = "";
-    model = mj_loadXML(path.c_str(), /*vfs=*/nullptr, error, sizeof(error));
-    if (model == nullptr) {
-      throw std::runtime_error(std::string("mj_loadXML: ") + error);
-    }
-    mjv_defaultScene(&scene);
-    mjv_makeScene(model, &scene, maxgeom);
-  }
-  ~SceneFixture() {
-    mjv_freeScene(&scene);
-    mj_deleteModel(model);
-  }
-  mjModel* absl_nullable model = nullptr;
-  mjvScene scene{};
+  explicit SceneFixture(int maxgeom)
+      : model(compileScene()), scene(model.get(), maxgeom) {}
+  MjModelPtr model;
+  OwnedScene scene;
 };
 
 /** A patch at (1, 2, 0.1) turned by 90 degrees: the contact frame's x axis
@@ -133,14 +125,14 @@ TEST(MujocoContactPatch, DrawsSlabOutlineAndArrowAsDecorGeoms) {
   style.rgba = {0.1f, 0.2f, 0.3f, 0.4f};
   style.emission = 0.7f;
 
-  ASSERT_EQ(addContactPatchGeoms(&fixture.scene, patch,
+  ASSERT_EQ(addContactPatchGeoms(&fixture.scene.get(), patch,
                                  kPosCornersRtFootEwrtFootXy, style),
             6);
-  ASSERT_EQ(fixture.scene.ngeom, 6);
+  ASSERT_EQ(fixture.scene.get().ngeom, 6);
 
   // The slab: a thin box centered on the patch, its x axis (first column)
   // turned to world y.
-  const mjvGeom& slab = fixture.scene.geoms[0];
+  const mjvGeom& slab = fixture.scene.get().geoms[0];
   EXPECT_EQ(slab.type, mjGEOM_BOX);
   EXPECT_NEAR(slab.size[0], 0.12, kTol);
   EXPECT_NEAR(slab.size[1], 0.05, kTol);
@@ -163,7 +155,7 @@ TEST(MujocoContactPatch, DrawsSlabOutlineAndArrowAsDecorGeoms) {
   const std::vector<std::array<double, 3>> posCornersRtWorldEwrtWorld =
       computePosCornersRtWorldEwrtWorld(patch, kPosCornersRtFootEwrtFootXy);
   for (size_t i = 0; i < kPosCornersRtFootEwrtFootXy.size(); ++i) {
-    const mjvGeom& edge = fixture.scene.geoms[1 + i];
+    const mjvGeom& edge = fixture.scene.get().geoms[1 + i];
     EXPECT_EQ(edge.type, mjGEOM_CAPSULE) << "edge " << i;
     const std::array<double, 3>& a = posCornersRtWorldEwrtWorld[i];
     const std::array<double, 3>& b =
@@ -180,14 +172,14 @@ TEST(MujocoContactPatch, DrawsSlabOutlineAndArrowAsDecorGeoms) {
 
   // The arrow starts at the origin and points along the patch's x axis (world y
   // here); its z axis is the direction.
-  const mjvGeom& arrow = fixture.scene.geoms[5];
+  const mjvGeom& arrow = fixture.scene.get().geoms[5];
   EXPECT_EQ(arrow.type, mjGEOM_ARROW);
   EXPECT_NEAR(arrow.mat[2], 0.0, kTol);
   EXPECT_NEAR(arrow.mat[5], 1.0, kTol);
   EXPECT_NEAR(arrow.mat[8], 0.0, kTol);
 
-  for (int i = 0; i < fixture.scene.ngeom; ++i) {
-    const mjvGeom& geom = fixture.scene.geoms[i];
+  for (int i = 0; i < fixture.scene.get().ngeom; ++i) {
+    const mjvGeom& geom = fixture.scene.get().geoms[i];
     EXPECT_EQ(geom.category, mjCAT_DECOR) << "geom " << i;
     EXPECT_EQ(geom.objid, -1)
         << "geom " << i << " is not tied to a model object";
@@ -202,21 +194,22 @@ TEST(MujocoContactPatch, StyleSelectsSlabAndArrow) {
   ContactPatchStyle outlineOnly;
   outlineOnly.fill = false;
   outlineOnly.arrow = false;
-  EXPECT_EQ(addContactPatchGeoms(&fixture.scene, makePatch(),
+  EXPECT_EQ(addContactPatchGeoms(&fixture.scene.get(), makePatch(),
                                  kPosCornersRtFootEwrtFootXy, outlineOnly),
             4);
-  EXPECT_EQ(fixture.scene.ngeom, 4);
+  EXPECT_EQ(fixture.scene.get().ngeom, 4);
   for (int i = 0; i < 4; ++i) {
-    EXPECT_EQ(fixture.scene.geoms[i].type, mjGEOM_CAPSULE);
+    EXPECT_EQ(fixture.scene.get().geoms[i].type, mjGEOM_CAPSULE);
   }
 
   // A triangle is a polygon too; its slab covers the bounds.
   const ContactPatchCorners triangle = {{0.0, 0.0}, {0.2, 0.0}, {0.0, 0.1}};
   ContactPatchStyle fillOnly;
   fillOnly.arrow = false;
-  EXPECT_EQ(
-      addContactPatchGeoms(&fixture.scene, makePatch(), triangle, fillOnly), 4);
-  const mjvGeom& slab = fixture.scene.geoms[4];
+  EXPECT_EQ(addContactPatchGeoms(&fixture.scene.get(), makePatch(), triangle,
+                                 fillOnly),
+            4);
+  const mjvGeom& slab = fixture.scene.get().geoms[4];
   EXPECT_EQ(slab.type, mjGEOM_BOX);
   EXPECT_NEAR(slab.size[0], 0.1, kTol);
   EXPECT_NEAR(slab.size[1], 0.05, kTol);
@@ -227,18 +220,19 @@ TEST(MujocoContactPatch, NothingIsDrawnWithoutAValidPatchOrRoom) {
   const ContactPatchStyle style;
   TargetContactPatch invalid = makePatch();
   invalid.valid = false;
-  EXPECT_EQ(addContactPatchGeoms(&fixture.scene, invalid,
+  EXPECT_EQ(addContactPatchGeoms(&fixture.scene.get(), invalid,
                                  kPosCornersRtFootEwrtFootXy, style),
             0);
-  EXPECT_EQ(addContactPatchGeoms(&fixture.scene, makePatch(),
+  EXPECT_EQ(addContactPatchGeoms(&fixture.scene.get(), makePatch(),
                                  {{0.0, 0.0}, {0.1, 0.0}}, style),
             0)
       << "two corners are no polygon";
-  EXPECT_EQ(addContactPatchGeoms(&fixture.scene, makePatch(),
+  EXPECT_EQ(addContactPatchGeoms(&fixture.scene.get(), makePatch(),
                                  kPosCornersRtFootEwrtFootXy, style),
             0)
       << "no room for the whole patch";
-  EXPECT_EQ(fixture.scene.ngeom, 0) << "a patch is drawn whole or not at all";
+  EXPECT_EQ(fixture.scene.get().ngeom, 0)
+      << "a patch is drawn whole or not at all";
   EXPECT_EQ(addContactPatchGeoms(/*scene=*/nullptr, makePatch(),
                                  kPosCornersRtFootEwrtFootXy, style),
             0);
@@ -246,14 +240,14 @@ TEST(MujocoContactPatch, NothingIsDrawnWithoutAValidPatchOrRoom) {
   ContactPatchStyle outlineOnly;
   outlineOnly.fill = false;
   outlineOnly.arrow = false;
-  EXPECT_EQ(addContactPatchGeoms(&fixture.scene, makePatch(),
+  EXPECT_EQ(addContactPatchGeoms(&fixture.scene.get(), makePatch(),
                                  kPosCornersRtFootEwrtFootXy, outlineOnly),
             4);
-  EXPECT_EQ(addContactPatchGeoms(&fixture.scene, makePatch(),
+  EXPECT_EQ(addContactPatchGeoms(&fixture.scene.get(), makePatch(),
                                  kPosCornersRtFootEwrtFootXy, outlineOnly),
             0)
       << "one geom of room left";
-  EXPECT_EQ(fixture.scene.ngeom, 4);
+  EXPECT_EQ(fixture.scene.get().ngeom, 4);
   EXPECT_EQ(defaultContactPatchCorners().size(), 4u);
 }
 
