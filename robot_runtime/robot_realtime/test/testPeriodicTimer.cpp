@@ -133,11 +133,13 @@ TEST(PeriodicTimerTest, neverWakesBeforeItsDeadlineAndKeepsDeadlinesOnTheGrid) {
 TEST(PeriodicTimerTest,
      pacesWithAbsoluteDeadlinesSoComputeTimeDoesNotAccumulate) {
   // Half of every period is spent computing. A timer that slept one period
-  // after each cycle would wake 1.5 ms later every cycle, about 75 ms late in
-  // the median cycle; with absolute deadlines (and catching up after any
-  // scheduling hiccup) the deadlines stay on their grid and the median cycle
-  // wakes on time. The median, unlike the loop's total time, is not moved by
-  // a few cycles a loaded machine preempts, as CI's shared runners do.
+  // after each cycle would wake 1.5 ms later every cycle, at least 75 ms late
+  // in every cycle of the second half; with absolute deadlines the deadlines
+  // stay on their grid, and after any cycle a loaded machine preempts the timer
+  // catches up (1.5 ms per cycle), so some cycle of the second half wakes on
+  // time. Neither the loop's total time nor the median lateness tells the two
+  // apart on CI's shared runners: one long preemption early on leaves many
+  // cycles late while the timer catches up.
   const nanoseconds period = milliseconds(3);
   constexpr int kCycles = 100;
   PeriodicTimer timer(period, OverrunPolicy::kCatchUp);
@@ -153,13 +155,14 @@ TEST(PeriodicTimerTest,
     busyWaitFor(period / 2);
   }
   const nanoseconds elapsed = monotonicNow() - begin;
-  std::nth_element(lateness.begin(), lateness.begin() + kCycles / 2,
-                   lateness.end());
+  const nanoseconds earliestOfTheSecondHalf =
+      *std::min_element(lateness.begin() + kCycles / 2, lateness.end());
 
   EXPECT_EQ(last.deadline, firstDeadline + (kCycles - 1) * period);
   EXPECT_GE(elapsed, kCycles * period);
-  EXPECT_LT(lateness[kCycles / 2], period)
-      << "a drifting timer wakes about 75 ms late in the median cycle";
+  EXPECT_LT(earliestOfTheSecondHalf, period)
+      << "a drifting timer wakes at least 75 ms late in every cycle of the "
+         "second half";
 }
 
 TEST(PeriodicTimerTest,
