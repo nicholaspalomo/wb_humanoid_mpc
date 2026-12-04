@@ -117,21 +117,14 @@ def is_system_header(header: str) -> bool:
 
 def _includes(source: str) -> list[tuple[int, int, re.Match]]:
     """(line, column, match) of every #include of `source`, read with its comments blanked out."""
-    without_comments = _without_comments(source)
+    without_comments, _ = cpp_source.mask(source)
     found = []
     for match in _INCLUDE.finditer(without_comments):
-        line = without_comments.count("\n", 0, match.start()) + 1
-        column = (
-            match.start("open")
-            - (without_comments.rfind("\n", 0, match.start()) + 1)
-            + 1
-        )
+        line, column = cpp_source.line_column(without_comments, match.start())
+        # The column of the opening quote or bracket, counted from the start of the directive's line.
+        column += match.start("open") - match.start()
         found.append((line, column, match))
     return found
-
-
-def _without_comments(source: str) -> str:
-    return cpp_source.mask(source)[0]
 
 
 _BRACKETS_REASON = (

@@ -32,10 +32,10 @@ import re
 import tempfile
 import unittest
 
-from tools.hooks import check_test_support
 from tools.hooks import check_types
 from tools.hooks import checks
 from tools.hooks import lint_code
+from tools.python import repository_files
 
 _BRITISH = (
     # NOLINTNEXTLINE(american-spelling): the British spelling is the test's input
@@ -80,7 +80,7 @@ class RegistryTest(unittest.TestCase):
     def test_every_check_module_is_registered(self):
         # A module with a CHECKS list that the registry does not concatenate would never run.
         hooks = os.path.dirname(
-            check_test_support.repository_file("tools/hooks/checks.py")
+            repository_files.repository_file("tools/hooks/checks.py")
         )
         registered = {
             check.check_source.__module__.rsplit(".", 1)[-1]

@@ -35,6 +35,7 @@ import unittest
 
 from tools.hooks import check_test_support
 from tools.hooks import pointer_nullability
+from tools.python import repository_files
 
 INCLUDE = '#include "absl/base/nullability.h"\n'
 
@@ -411,7 +412,7 @@ class WiringTest(unittest.TestCase):
         self.assertTrue(check.applies_to("robot_runtime/robot_core/src/A.cpp"))
 
     def test_the_annotations_are_clang_format_attribute_macros(self):
-        config = check_test_support.read_repository_file(".clang-format")
+        config = repository_files.read_repository_file(".clang-format")
         for annotation in pointer_nullability.ANNOTATIONS:
             self.assertIn(annotation, config)
 
@@ -426,7 +427,7 @@ class WiringTest(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as directory:
             shutil.copy(
-                check_test_support.repository_file(".clang-format"),
+                repository_files.repository_file(".clang-format"),
                 os.path.join(directory, ".clang-format"),
             )
             path = os.path.join(directory, "probe.cpp")

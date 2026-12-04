@@ -35,6 +35,7 @@ from unittest import mock
 
 from tools.hooks import check_test_support
 from tools.hooks import python_language as language
+from tools.hooks import repo_layout
 
 
 def _count(check, source: str, path: str = "src/a.py") -> int:
@@ -240,7 +241,9 @@ class ShebangTest(unittest.TestCase):
     def setUp(self):
         # pylint: disable-next=consider-using-with  # tearDown() deletes it.
         self.directory = tempfile.TemporaryDirectory()
-        self.patch = mock.patch.object(language, "ROOT", self.directory.name)
+        self.patch = mock.patch.object(
+            repo_layout, "REPO_ROOT", self.directory.name
+        )
         self.patch.start()
 
     def tearDown(self):

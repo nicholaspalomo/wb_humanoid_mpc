@@ -45,6 +45,7 @@ import os
 import re
 
 from tools.hooks import check_types
+from tools.hooks import cpp_source
 from tools.hooks import lint_files
 
 NAME = "claudisms"
@@ -459,15 +460,6 @@ def _frontmatter_end(lines: list[str]) -> int:
     return 0
 
 
-def _line_starts(source: str) -> list[int]:
-    """Returns the 0-based character offset where each line of `source` begins."""
-    starts = [0]
-    for index, char in enumerate(source):
-        if char == "\n":
-            starts.append(index + 1)
-    return starts
-
-
 def check_source(
     source: str, path: str = "<source>"
 ) -> list[check_types.Finding]:
@@ -480,7 +472,7 @@ def check_source(
     ):
         return []
     lines = source.splitlines()
-    starts = _line_starts(source)
+    starts = cpp_source.line_starts(source)
     is_markdown = normalized.endswith(".md")
     frontmatter_end = _frontmatter_end(lines) if is_markdown else 0
     in_fence = False

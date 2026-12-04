@@ -36,6 +36,7 @@ import unittest
 from tools.hooks import check_test_support
 from tools.hooks import lint_files
 from tools.hooks import magic_number
+from tools.python import repository_files
 
 _NAME = magic_number.NAME
 _PATH = "legged_nmpc/legged_common_mpc/src/cost/SomeCost.cpp"
@@ -635,7 +636,7 @@ class ScopeTest(unittest.TestCase):
     def test_the_test_only_sources_are_the_testonly_targets_outside_test_directories(
         self,
     ):
-        root = check_test_support.source_tree_root()
+        root = repository_files.source_tree_root()
         test_only = _test_only_cpp_sources(root)
         self.assertIn("robot_runtime/web_viewer/src/JpegDecoder.cpp", test_only)
         # Every source of a testonly C++ target is out of the check's scope.

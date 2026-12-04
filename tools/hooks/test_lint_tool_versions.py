@@ -38,8 +38,8 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.hooks import check_test_support
 from tools.hooks import lint_code
+from tools.python import repository_files
 
 LOCK = "tools/hooks/lint_requirements_lock.txt"
 _PIN = re.compile(r"^([A-Za-z0-9_.\-]+)==(\S+)")
@@ -47,7 +47,7 @@ _PIN = re.compile(r"^([A-Za-z0-9_.\-]+)==(\S+)")
 
 def _lock_pins() -> dict[str, str]:
     pins = {}
-    for line in check_test_support.read_repository_file(LOCK).splitlines():
+    for line in repository_files.read_repository_file(LOCK).splitlines():
         match = _PIN.match(line)
         if match:
             pins[match.group(1).lower()] = match.group(2)
@@ -56,7 +56,7 @@ def _lock_pins() -> dict[str, str]:
 
 class LockTest(unittest.TestCase):
     def test_every_requirement_is_pinned_with_hashes(self):
-        lock = check_test_support.read_repository_file(LOCK)
+        lock = repository_files.read_repository_file(LOCK)
         requirements = [
             line
             for line in lock.splitlines()
@@ -70,7 +70,7 @@ class LockTest(unittest.TestCase):
 
     def test_the_lock_holds_the_requested_versions(self):
         pins = _lock_pins()
-        for line in check_test_support.read_repository_file(
+        for line in repository_files.read_repository_file(
             "tools/hooks/lint_requirements.txt"
         ).splitlines():
             match = _PIN.match(line)
@@ -90,9 +90,7 @@ class LockTest(unittest.TestCase):
 
 class InstallersTest(unittest.TestCase):
     def test_the_dev_image_installs_the_lock(self):
-        dockerfile = check_test_support.read_repository_file(
-            "docker/Dockerfile"
-        )
+        dockerfile = repository_files.read_repository_file("docker/Dockerfile")
         self.assertIn(f"COPY {LOCK} ", dockerfile)
         self.assertRegex(
             dockerfile,
@@ -103,7 +101,7 @@ class InstallersTest(unittest.TestCase):
             self.assertIn(f"/opt/wb-lint/bin/{tool}", dockerfile)
 
     def test_ci_installs_the_lock(self):
-        workflow = check_test_support.read_repository_file(
+        workflow = repository_files.read_repository_file(
             ".github/workflows/format_test.yml"
         )
         self.assertIn(f"pip install --require-hashes -r {LOCK}", workflow)
@@ -115,16 +113,15 @@ class InstallersTest(unittest.TestCase):
         ]
         self.assertIn(LOCK, block)
 
-    def test_black_is_the_same_everywhere(self):
-        workflow = check_test_support.read_repository_file(
+    def test_ci_installs_black_only_from_the_lock(self):
+        workflow = repository_files.read_repository_file(
             ".github/workflows/format_test.yml"
         )
-        ci = re.search(r"pip install black==(\S+)", workflow)
-        assert ci is not None
-        self.assertEqual(_lock_pins().get("black"), ci.group(1))
+        self.assertNotRegex(workflow, r"pip install [^\n]*\bblack\b")
+        self.assertIn("black", _lock_pins())
 
     def test_bazel_reads_the_lock(self):
-        module = check_test_support.read_repository_file("MODULE.bazel")
+        module = repository_files.read_repository_file("MODULE.bazel")
         hub = re.search(
             r'pip\.parse\(\s*hub_name = "lint_deps",(.*?)\)', module, re.DOTALL
         )
@@ -138,7 +135,7 @@ class InstallersTest(unittest.TestCase):
 
 def _version(path: str, pattern: str) -> str:
     match = re.search(
-        pattern, check_test_support.read_repository_file(path), re.MULTILINE
+        pattern, repository_files.read_repository_file(path), re.MULTILINE
     )
     assert match is not None, f"{path} does not match {pattern}"
     return match.group(1)
@@ -161,7 +158,7 @@ def _commands_of_the_format_install() -> str:
         return subprocess.run(
             [
                 "sh",
-                check_test_support.repository_file(
+                repository_files.repository_file(
                     "docker/install_llvm_tools.sh"
                 ),
                 "format",
@@ -226,7 +223,7 @@ class LlvmToolsTest(unittest.TestCase):
             r'^CLANG_FORMAT_VERSION="\$\{CLANG_FORMAT_VERSION:-(\d+)\}"$',
         )
         self.assertEqual(script, image)
-        installer = check_test_support.read_repository_file(
+        installer = repository_files.read_repository_file(
             "docker/install_llvm_tools.sh"
         )
         # apt.llvm.org is added for clang-tidy's major version only, so clang-format comes from Ubuntu's archive, as
@@ -241,12 +238,10 @@ class LlvmToolsTest(unittest.TestCase):
         )
 
     def test_the_image_and_ci_run_the_script(self):
-        dockerfile = check_test_support.read_repository_file(
-            "docker/Dockerfile"
-        )
+        dockerfile = repository_files.read_repository_file("docker/Dockerfile")
         self.assertRegex(dockerfile, r"\bsh \S*install_llvm_tools\.sh all\b")
         self.assertNotIn("llvm-toolchain", dockerfile)
-        workflow = check_test_support.read_repository_file(
+        workflow = repository_files.read_repository_file(
             ".github/workflows/build_test.yml"
         )
         self.assertRegex(workflow, r"\bsh \S*install_llvm_tools\.sh tidy\b")

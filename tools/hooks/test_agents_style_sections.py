@@ -36,8 +36,8 @@ fails here is either a typo in AGENTS.md or a check that was renamed or removed 
 import re
 import unittest
 
-from tools.hooks import check_test_support
 from tools.hooks import checks
+from tools.python import repository_files
 
 AGENTS = "AGENTS.md"
 CLANG_TIDY = ".clang-tidy"
@@ -82,9 +82,7 @@ def _clang_tidy_checks() -> set[str]:
     """Every check of //:.clang-tidy."""
     names = set()
     in_checks = False
-    for line in check_test_support.read_repository_file(
-        CLANG_TIDY
-    ).splitlines():
+    for line in repository_files.read_repository_file(CLANG_TIDY).splitlines():
         if line.startswith("Checks:"):
             in_checks = True
             continue
@@ -101,7 +99,7 @@ def _clang_tidy_checks() -> set[str]:
 def _copts() -> set[str]:
     """The flags of FIRST_PARTY_COPTS, one per line of bazel/copts.bzl."""
     flags = set()
-    for line in check_test_support.read_repository_file(COPTS).splitlines():
+    for line in repository_files.read_repository_file(COPTS).splitlines():
         match = _COPT.match(line)
         if match:
             flags.add(match.group("flag"))
@@ -136,7 +134,7 @@ class AgentsStyleSectionsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.agents = check_test_support.read_repository_file(AGENTS)
+        cls.agents = repository_files.read_repository_file(AGENTS)
         cls.style = _style_sections(cls.agents)
         cls.clang_tidy = _clang_tidy_checks()
         cls.copts = _copts()

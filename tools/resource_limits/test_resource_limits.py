@@ -40,26 +40,11 @@ import unittest
 
 import yaml
 
+from tools.python import repository_files
 
-def _runfile(relative_path):
-    """A data file of this test, found in the runfiles when run by Bazel and in the source tree otherwise."""
-    roots = []
-    if "TEST_SRCDIR" in os.environ:
-        roots += [
-            os.path.join(os.environ["TEST_SRCDIR"], "_main"),
-            os.environ["TEST_SRCDIR"],
-        ]
-    roots.append(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    )
-    for root in roots:
-        candidate = os.path.join(root, relative_path)
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(relative_path)
-
-
-SCRIPT = _runfile("tools/resource_limits/set_container_memory_limit.sh")
+SCRIPT = repository_files.repository_file(
+    "tools/resource_limits/set_container_memory_limit.sh"
+)
 
 
 def _host_ram_factor(bazelrc, command, flag):
@@ -76,7 +61,9 @@ def _host_ram_factor(bazelrc, command, flag):
 
 class BazelParallelismTest(unittest.TestCase):
     def setUp(self):
-        with open(_runfile(".bazelrc"), encoding="utf-8") as f:
+        with open(
+            repository_files.repository_file(".bazelrc"), encoding="utf-8"
+        ) as f:
             self.bazelrc = f.read()
 
     def test_jobs_are_bounded_by_memory_not_a_fixed_count(self):
@@ -145,13 +132,21 @@ class LocalCiEmulatorTest(unittest.TestCase):
     """
 
     def setUp(self):
-        with open(_runfile("tools/ci_local.sh"), encoding="utf-8") as f:
+        with open(
+            repository_files.repository_file("tools/ci_local.sh"),
+            encoding="utf-8",
+        ) as f:
             self.emulator = f.read()
         with open(
-            _runfile(".github/workflows/build_test.yml"), encoding="utf-8"
+            repository_files.repository_file(
+                ".github/workflows/build_test.yml"
+            ),
+            encoding="utf-8",
         ) as f:
             self.workflow = f.read()
-        with open(_runfile(".bazelrc"), encoding="utf-8") as f:
+        with open(
+            repository_files.repository_file(".bazelrc"), encoding="utf-8"
+        ) as f:
             self.bazelrc = f.read()
 
     def test_it_installs_what_the_workflow_installs(self):
@@ -236,11 +231,16 @@ class WorkflowJobsTest(unittest.TestCase):
 
     def setUp(self):
         with open(
-            _runfile(".github/workflows/build_test.yml"), encoding="utf-8"
+            repository_files.repository_file(
+                ".github/workflows/build_test.yml"
+            ),
+            encoding="utf-8",
         ) as f:
             self.workflow = yaml.safe_load(f)
         self.jobs = self.workflow["jobs"]
-        with open(_runfile("Makefile"), encoding="utf-8") as f:
+        with open(
+            repository_files.repository_file("Makefile"), encoding="utf-8"
+        ) as f:
             self.makefile = f.read()
 
     def test_every_job_runs_on_the_same_runner_container_and_environment(self):
@@ -357,7 +357,10 @@ class WorkflowJobsTest(unittest.TestCase):
 
 class ContainerMemoryCapTest(unittest.TestCase):
     def test_compose_caps_memory_and_forbids_swap_beyond_the_cap(self):
-        with open(_runfile("docker-compose.yaml"), encoding="utf-8") as f:
+        with open(
+            repository_files.repository_file("docker-compose.yaml"),
+            encoding="utf-8",
+        ) as f:
             compose = f.read()
         # LINT.IfChange(container_memory_limit)
         self.assertIn("mem_limit: ${WB_CONTAINER_MEMORY_LIMIT:-0}", compose)
@@ -368,7 +371,8 @@ class ContainerMemoryCapTest(unittest.TestCase):
 
     def test_the_dev_container_computes_the_cap_before_it_starts(self):
         with open(
-            _runfile(".devcontainer/devcontainer.json"), encoding="utf-8"
+            repository_files.repository_file(".devcontainer/devcontainer.json"),
+            encoding="utf-8",
         ) as f:
             devcontainer = f.read()
         self.assertRegex(

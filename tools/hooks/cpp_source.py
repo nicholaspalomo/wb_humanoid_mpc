@@ -397,6 +397,12 @@ def line_starts(text: str) -> list[int]:
     return starts
 
 
+def line_column(text: str, offset: int) -> tuple[int, int]:
+    """The 1-based line and column of the character at `offset` of `text`."""
+    line_start = text.rfind("\n", 0, offset) + 1
+    return text.count("\n", 0, offset) + 1, offset - line_start + 1
+
+
 def offsets(source: str, tokens: tuple[Token, ...]) -> list[int]:
     """The offset in `source` of each token of `tokens` (which tokenize() made from `source`)."""
     starts = line_starts(source)

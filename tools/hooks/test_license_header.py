@@ -31,6 +31,7 @@ import unittest
 
 from tools.hooks import check_test_support
 from tools.hooks import license_header
+from tools.python import repository_files
 
 _CONDITIONS = """
 Redistribution and use in source and binary forms, with or without
@@ -160,7 +161,7 @@ class LicenseHeaderTest(unittest.TestCase):
 
     def test_the_text_is_that_of_the_license_file(self):
         text = " ".join(
-            check_test_support.read_repository_file(
+            repository_files.read_repository_file(
                 license_header.LICENSE_FILE
             ).split()
         )

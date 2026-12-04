@@ -30,7 +30,7 @@ echo "Pre-Commit Hook: Running code formatter (make format)..."
 if command -v make >/dev/null 2>&1; then
     make format
 elif command -v docker >/dev/null 2>&1 && docker ps | grep -q devcontainer-app; then
-    docker exec devcontainer-app-1 bash -c "cd /wb_humanoid_mpc_ws/workspace/wb_humanoid_mpc && make format"
+    tools/deploy/in_dev_container.sh 'make format'
 else
     echo "Warning: 'make' not found. Skipping auto-formatting; the fixes are still staged and the linter still runs."
 fi

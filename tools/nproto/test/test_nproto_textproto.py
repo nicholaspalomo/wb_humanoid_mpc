@@ -307,12 +307,32 @@ class RetiredFieldTest(ParserTestCase):
         self.assertEqual(
             nproto_textproto.layout_hint(retired_pb2.Retired.DESCRIPTOR), ""
         )
+
+
+class ParseErrorTest(unittest.TestCase):
+    def test_the_location_prefix_is_replaced_by_the_source(self):
+        error = text_format.ParseError("bad value", line=3, column=7)
+        self.assertEqual(str(error), "3:7 : bad value")
         self.assertEqual(
-            nproto_textproto.snake_case("useDcmTerminalCost"),
-            "use_dcm_terminal_cost",
+            nproto_textproto.parse_error_problem(error), "bad value"
         )
         self.assertEqual(
-            nproto_textproto.snake_case("HTTPRequest"), "http_request"
+            nproto_textproto.format_parse_error(error, "a.textproto"),
+            "a.textproto:3:7: bad value",
+        )
+
+    def test_a_line_without_a_column(self):
+        error = text_format.ParseError("bad value", line=3)
+        self.assertEqual(
+            nproto_textproto.format_parse_error(error, "a.textproto"),
+            "a.textproto:3: bad value",
+        )
+
+    def test_an_error_without_a_position(self):
+        error = text_format.ParseError("bad value")
+        self.assertEqual(
+            nproto_textproto.format_parse_error(error, "a.textproto"),
+            "a.textproto: bad value",
         )
 
 

@@ -128,11 +128,6 @@ def in_scope(path: str) -> bool:
     )
 
 
-def _line_column(source: str, offset: int) -> tuple[int, int]:
-    line = source.count("\n", 0, offset) + 1
-    return line, offset - (source.rfind("\n", 0, offset) + 1) + 1
-
-
 def _findings(source: str, path: str) -> list[check_types.Finding]:
     """The Euler identifiers and the Euler headers in the code of `source`, the file at `path`, when it is in scope."""
     if not in_scope(path):
@@ -155,7 +150,7 @@ def _findings(source: str, path: str) -> list[check_types.Finding]:
             )
     without_comments, _ = cpp_source.mask(source)
     for match in _EULER_INCLUDE.finditer(without_comments):
-        line, column = _line_column(source, match.start(1))
+        line, column = cpp_source.line_column(source, match.start(1))
         findings.append(
             check_types.Finding(
                 path,

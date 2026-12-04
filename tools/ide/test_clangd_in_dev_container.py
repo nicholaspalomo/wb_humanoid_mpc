@@ -37,6 +37,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tools.python import repository_files
+
 # Records its arguments; answers `inspect` with $FAKE_RUNNING and runs the command of `exec` after the container name.
 _FAKE_DOCKER = """#!/bin/sh
 printf '%s\\n' "$@" > "$FAKE_LOG/docker_$1"
@@ -62,21 +64,6 @@ printf '%s\\n' "$0" "$@" > "$FAKE_LOG/clangd"
 """
 
 
-def _runfile(relative_path: str) -> str:
-    """Returns a data file of this test, found in the runfiles when run by Bazel and in the source tree otherwise."""
-    roots = []
-    if "TEST_SRCDIR" in os.environ:
-        roots.append(os.path.join(os.environ["TEST_SRCDIR"], "_main"))
-    roots.append(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    )
-    for root in roots:
-        candidate = os.path.join(root, relative_path)
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(relative_path)
-
-
 def _write_executable(path: str, content: str) -> None:
     """Writes an executable file, creating its directory."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -98,7 +85,10 @@ class ClangdInDevContainerTest(unittest.TestCase):
         )
         os.makedirs(os.path.dirname(self.script))
         shutil.copy(
-            _runfile("tools/ide/clangd_in_dev_container.sh"), self.script
+            repository_files.repository_file(
+                "tools/ide/clangd_in_dev_container.sh"
+            ),
+            self.script,
         )
         os.chmod(self.script, 0o755)
         self.bin = os.path.join(self.home, "bin")

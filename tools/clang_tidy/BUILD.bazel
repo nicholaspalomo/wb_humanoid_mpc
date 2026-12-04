@@ -102,7 +102,10 @@ py_test(
         ":fixture_arguments_in_repository_scope",
         ":generated_header_arguments",
     ],
-    deps = [":clang_tidy_report"],
+    deps = [
+        ":clang_tidy_report",
+        "//tools/python:repository_files",
+    ],
 )
 
 py_test(
@@ -116,8 +119,8 @@ py_test(
         "//:MODULE.bazel",
     ],
     deps = [
-        "//tools/hooks:check_test_support",
         "//tools/hooks:lint_files",
+        "//tools/python:repository_files",
         requirement("pyyaml"),
     ],
 )
@@ -127,6 +130,7 @@ py_test(
     size = "small",
     srcs = ["test_lint_tidy_targets.py"],
     data = ["//:Makefile"],
+    deps = ["//tools/python:repository_files"],
 )
 
 py_test(

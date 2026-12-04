@@ -58,20 +58,6 @@ def texts(source, path):
     return [v.text for v in proto_file_layout.check_source(source, path)]
 
 
-class SnakeCaseTest(unittest.TestCase):
-    def test_names(self):
-        cases = {
-            "MpcPolicy": "mpc_policy",
-            "Vector3": "vector3",
-            "Vector": "vector",
-            "JointPdGainsFile": "joint_pd_gains_file",
-            "HTTPRequest": "http_request",
-            "RobotStateSample": "robot_state_sample",
-        }
-        for name, expected in cases.items():
-            self.assertEqual(proto_file_layout.snake_case(name), expected, name)
-
-
 class OneDefinitionPerFileTest(unittest.TestCase):
     def test_one_message_named_after_its_file(self):
         source = f"""syntax = "proto3";

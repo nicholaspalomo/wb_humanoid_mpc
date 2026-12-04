@@ -47,25 +47,7 @@ import types
 import unittest
 from unittest import mock
 
-
-def _runfile(relative_path: str) -> str:
-    """A data file of this test, from the Bazel runfiles when run by Bazel and from the source tree otherwise."""
-    roots = []
-    if "TEST_SRCDIR" in os.environ:
-        roots.append(os.path.join(os.environ["TEST_SRCDIR"], "_main"))
-    roots.append(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    )
-    for root in roots:
-        candidate = os.path.join(root, relative_path)
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(relative_path)
-
-
-def _read(relative_path: str) -> str:
-    with open(_runfile(relative_path), encoding="utf-8") as f:
-        return f.read()
+from tools.python import repository_files
 
 
 def _without_comment_lines(text: str) -> str:
@@ -92,7 +74,7 @@ def _dependency_list() -> list[str]:
     return [
         line.strip()
         for line in _without_comment_lines(
-            _read("dependencies.txt")
+            repository_files.read_repository_file("dependencies.txt")
         ).splitlines()
         if line.strip()
     ]
@@ -147,34 +129,43 @@ class NoRosTest(unittest.TestCase):
         for path in _ISSUE_TEMPLATES:
             with self.subTest(path=path):
                 self.assertNotRegex(
-                    _read(path), r"\bROS\b|\bJazzy\b|\bHumble\b|\bcolcon\b"
+                    repository_files.read_repository_file(path),
+                    r"\bROS\b|\bJazzy\b|\bHumble\b|\bcolcon\b",
                 )
 
     def test_no_file_installs_or_configures_ros(self):
         for path in _CONTAINER_FILES:
             with self.subTest(path=path):
-                found = _ROS_TRACES.findall(_read(path))
+                found = _ROS_TRACES.findall(
+                    repository_files.read_repository_file(path)
+                )
                 self.assertEqual(found, [], f"{path} still refers to ROS")
 
     def test_nothing_starts_or_names_the_plotjuggler_display(self):
         for path in _CONTAINER_FILES:
             with self.subTest(path=path):
                 self.assertIsNone(
-                    _PLOTJUGGLER_DISPLAY_TRACES.search(_read(path))
+                    _PLOTJUGGLER_DISPLAY_TRACES.search(
+                        repository_files.read_repository_file(path)
+                    )
                 )
 
 
 class BaseImageTest(unittest.TestCase):
     def test_the_image_ci_and_the_emulator_share_one_ubuntu_base(self):
-        dockerfile = _read("docker/Dockerfile")
+        dockerfile = repository_files.read_repository_file("docker/Dockerfile")
         image = re.search(r"^ARG BASE_IMAGE=(\S+)$", dockerfile, re.MULTILINE)
         workflow = re.search(
             r"^    container: (\S+)$",
-            _read(".github/workflows/build_test.yml"),
+            repository_files.read_repository_file(
+                ".github/workflows/build_test.yml"
+            ),
             re.M,
         )
         emulator = re.search(
-            r'^CI_IMAGE="(\S+)"$', _read("tools/ci_local.sh"), re.M
+            r'^CI_IMAGE="(\S+)"$',
+            repository_files.read_repository_file("tools/ci_local.sh"),
+            re.M,
         )
         assert (
             image is not None and workflow is not None and emulator is not None
@@ -190,30 +181,40 @@ class NoninteractiveAptTest(unittest.TestCase):
 
     def test_the_image_ci_and_the_emulator_install_without_a_prompt(self):
         self.assertRegex(
-            _read("docker/Dockerfile"),
+            repository_files.read_repository_file("docker/Dockerfile"),
             r"(?m)^ENV DEBIAN_FRONTEND=noninteractive",
         )
         self.assertRegex(
-            _read(".github/workflows/build_test.yml"),
+            repository_files.read_repository_file(
+                ".github/workflows/build_test.yml"
+            ),
             r"(?m)^    env:\n(?:      \w+: \S+\n)*      DEBIAN_FRONTEND:"
             r" noninteractive$",
         )
         self.assertRegex(
-            _read("tools/ci_local.sh"),
+            repository_files.read_repository_file("tools/ci_local.sh"),
             r"(?m)^CI_ENVIRONMENT=\(.*-e DEBIAN_FRONTEND=noninteractive.*\)$",
         )
         self.assertRegex(
-            _read("tools/ci_local.sh"),
+            repository_files.read_repository_file("tools/ci_local.sh"),
             r'docker run --rm [^\n]*"\$\{CI_ENVIRONMENT\[@\]\}"',
         )
 
 
 class PinocchioTest(unittest.TestCase):
     def setUp(self):
-        self.script = _read("docker/install_robotpkg.sh")
-        self.dockerfile = _read("docker/Dockerfile")
-        self.workflow = _read(".github/workflows/build_test.yml")
-        self.emulator = _read("tools/ci_local.sh")
+        self.script = repository_files.read_repository_file(
+            "docker/install_robotpkg.sh"
+        )
+        self.dockerfile = repository_files.read_repository_file(
+            "docker/Dockerfile"
+        )
+        self.workflow = repository_files.read_repository_file(
+            ".github/workflows/build_test.yml"
+        )
+        self.emulator = repository_files.read_repository_file(
+            "tools/ci_local.sh"
+        )
 
     def _run_with_a_key_of_fingerprint(
         self, fingerprint: str
@@ -233,7 +234,12 @@ class PinocchioTest(unittest.TestCase):
                     stream.write(f"#!/bin/sh\n{body}\n")
                 os.chmod(path, 0o755)
             return subprocess.run(
-                ["sh", _runfile("docker/install_robotpkg.sh")],
+                [
+                    "sh",
+                    repository_files.repository_file(
+                        "docker/install_robotpkg.sh"
+                    ),
+                ],
                 capture_output=True,
                 text=True,
                 env={**os.environ, "PATH": f"{directory}:{os.environ['PATH']}"},
@@ -255,7 +261,9 @@ class PinocchioTest(unittest.TestCase):
                 self.assertEqual(
                     [
                         p
-                        for p in _installed_packages(_read(path))
+                        for p in _installed_packages(
+                            repository_files.read_repository_file(path)
+                        )
                         if "pinocchio" in p or p.startswith("robotpkg")
                     ],
                     [],
@@ -320,7 +328,12 @@ class PinocchioTest(unittest.TestCase):
             "/var/lib/apt/lists", _without_comment_lines(self.script)
         )
         subprocess.run(
-            ["sh", "-n", _runfile("docker/install_robotpkg.sh")], check=True
+            [
+                "sh",
+                "-n",
+                repository_files.repository_file("docker/install_robotpkg.sh"),
+            ],
+            check=True,
         )
 
     def test_the_python_path_is_the_python_the_bindings_are_built_for(self):
@@ -338,7 +351,7 @@ def _dockerfile_robotpkg_environment() -> dict[str, str]:
     """NAME -> the directory the image's robotpkg ENV puts first on it."""
     block = re.search(
         r"# LINT\.IfChange\(robotpkg_environment\)\n(.*?)# LINT\.ThenChange",
-        _read("docker/Dockerfile"),
+        repository_files.read_repository_file("docker/Dockerfile"),
         re.S,
     )
     assert (
@@ -354,7 +367,9 @@ class EnvironmentTest(unittest.TestCase):
             sorted(image),
             ["CMAKE_PREFIX_PATH", "PATH", "PKG_CONFIG_PATH", "PYTHONPATH"],
         )
-        workflow = _read(".github/workflows/build_test.yml")
+        workflow = repository_files.read_repository_file(
+            ".github/workflows/build_test.yml"
+        )
         ci = dict(re.findall(r'echo "(\w+)=(\S+)" >> "\$GITHUB_ENV"', workflow))
         path = re.search(r'echo "(\S+)" >> "\$GITHUB_PATH"', workflow)
         assert path is not None, "the workflow puts nothing on GITHUB_PATH"
@@ -362,7 +377,9 @@ class EnvironmentTest(unittest.TestCase):
         self.assertEqual(ci, image)
         emulator = dict(
             re.findall(
-                r"^\s*export (\w+)=([^:\s]+)", _read("tools/ci_local.sh"), re.M
+                r"^\s*export (\w+)=([^:\s]+)",
+                repository_files.read_repository_file("tools/ci_local.sh"),
+                re.M,
             )
         )
         self.assertEqual(emulator, image)
@@ -378,7 +395,9 @@ class EnvironmentTest(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.assertNotRegex(
-                    _without_comment_lines(_read(path)),
+                    _without_comment_lines(
+                        repository_files.read_repository_file(path)
+                    ),
                     r"LD_LIBRARY_PATH\W+/opt/openrobots",
                 )
 
@@ -392,16 +411,23 @@ class SystemPackagesTest(unittest.TestCase):
             "docker/install_robotpkg.sh",
             ".github/workflows/build_test.yml",
         ):
-            installed += _installed_packages(_read(path))
+            installed += _installed_packages(
+                repository_files.read_repository_file(path)
+            )
         self.assertIn(
             "libeigen3-dev", installed, "the package lists were not read"
         )
         self.assertEqual([p for p in installed if "boost" in p], [])
 
     def test_the_image_installs_every_program_start_vnc_calls(self):
-        start_vnc = _read(".devcontainer/start_vnc.sh")
+        start_vnc = repository_files.read_repository_file(
+            ".devcontainer/start_vnc.sh"
+        )
         installed = set(
-            _installed_packages(_read("docker/Dockerfile")) + _dependency_list()
+            _installed_packages(
+                repository_files.read_repository_file("docker/Dockerfile")
+            )
+            + _dependency_list()
         )
         for program, package in (
             ("Xvfb", "xvfb"),
@@ -425,7 +451,9 @@ class SystemPackagesTest(unittest.TestCase):
                 for match in re.finditer(
                     r"(grep -v \S+ )\S*?(dependencies\.txt \| xargs apt-get"
                     r" install[ \w-]*?)\s*(?:&&|$)",
-                    _without_comment_lines(_read(path)),
+                    _without_comment_lines(
+                        repository_files.read_repository_file(path)
+                    ),
                     re.M,
                 )
             ]
@@ -477,7 +505,9 @@ def _published_ports(compose: str) -> dict[int, int]:
 
 def _devcontainer() -> dict:
     """devcontainer.json, which is JSON with full-line // comments."""
-    text = _read(".devcontainer/devcontainer.json")
+    text = repository_files.read_repository_file(
+        ".devcontainer/devcontainer.json"
+    )
     return json.loads(
         "\n".join(
             line
@@ -497,7 +527,9 @@ class HostNetworkTest(unittest.TestCase):
     def test_the_dev_container_uses_the_host_network_and_publishes_nothing(
         self,
     ):
-        compose = _without_comment_lines(_read("docker-compose.yaml"))
+        compose = _without_comment_lines(
+            repository_files.read_repository_file("docker-compose.yaml")
+        )
         self.assertRegex(compose, r"(?m)^\s+network_mode: host$")
         # Docker discards published ports on the host network and refuses a `dns` option there.
         self.assertNotRegex(compose, r"(?m)^\s+ports:")
@@ -505,7 +537,9 @@ class HostNetworkTest(unittest.TestCase):
         self.assertEqual(_published_ports(compose), {})
 
     def test_the_bridge_override_gives_the_container_a_network_of_its_own(self):
-        override = _without_comment_lines(_read("docker-compose.bridge.yaml"))
+        override = _without_comment_lines(
+            repository_files.read_repository_file("docker-compose.bridge.yaml")
+        )
         self.assertRegex(override, r"(?m)^\s+network_mode: bridge$")
         self.assertRegex(override, r"(?m)^\s+dns:")
 
@@ -515,7 +549,9 @@ class BazelCacheTest(unittest.TestCase):
     """The dev container's Bazel caches live on the host, below the mounted checkout's grandparent."""
 
     def test_compose_mounts_the_cache_rc_as_bazels_system_rc(self):
-        compose = _without_comment_lines(_read("docker-compose.yaml"))
+        compose = _without_comment_lines(
+            repository_files.read_repository_file("docker-compose.yaml")
+        )
         self.assertRegex(
             compose,
             r"(?m)^      - \./\.devcontainer/bazel\.bazelrc:/etc/bazel\.bazelrc:"
@@ -523,10 +559,12 @@ class BazelCacheTest(unittest.TestCase):
         )
 
     def test_the_caches_are_on_the_mount_and_bounded(self):
-        rc = _without_comment_lines(_read(".devcontainer/bazel.bazelrc"))
+        rc = _without_comment_lines(
+            repository_files.read_repository_file(".devcontainer/bazel.bazelrc")
+        )
         mount = re.search(
             r"(?m)^      - \.\./\.\.:(\S+):delegated$",
-            _read("docker-compose.yaml"),
+            repository_files.read_repository_file("docker-compose.yaml"),
         )
         assert mount is not None
         for flag in ("disk_cache", "repository_cache"):
@@ -541,8 +579,10 @@ class BazelCacheTest(unittest.TestCase):
         )
 
     def test_the_container_resets_a_stale_cache_before_any_build(self):
-        compose = _read("docker-compose.yaml")
-        rc = _read(".devcontainer/bazel.bazelrc")
+        compose = repository_files.read_repository_file("docker-compose.yaml")
+        rc = repository_files.read_repository_file(
+            ".devcontainer/bazel.bazelrc"
+        )
         disk_cache = re.search(r"(?m)^build --disk_cache=(\S+)/bazel-disk$", rc)
         assert disk_cache is not None
         reset = compose.index(
@@ -588,7 +628,9 @@ class ResetStaleBazelCacheTest(unittest.TestCase):
         return subprocess.run(
             [
                 "sh",
-                _runfile(".devcontainer/reset_stale_bazel_cache.sh"),
+                repository_files.repository_file(
+                    ".devcontainer/reset_stale_bazel_cache.sh"
+                ),
                 self.root,
             ],
             env=environment,
@@ -642,7 +684,13 @@ class ResetStaleBazelCacheTest(unittest.TestCase):
 
     def test_an_empty_root_is_refused(self):
         result = subprocess.run(
-            ["sh", _runfile(".devcontainer/reset_stale_bazel_cache.sh"), ""],
+            [
+                "sh",
+                repository_files.repository_file(
+                    ".devcontainer/reset_stale_bazel_cache.sh"
+                ),
+                "",
+            ],
             capture_output=True,
             text=True,
             check=False,
@@ -655,7 +703,9 @@ class RealtimePriorityTest(unittest.TestCase):
     """The container's non-root user may give the MPC's solver threads a realtime priority."""
 
     def test_the_dev_container_allows_every_realtime_priority(self):
-        compose = _without_comment_lines(_read("docker-compose.yaml"))
+        compose = _without_comment_lines(
+            repository_files.read_repository_file("docker-compose.yaml")
+        )
         self.assertRegex(compose, r"(?m)^    ulimits:\n      rtprio: 99$")
 
 
@@ -701,7 +751,9 @@ class PortsTest(unittest.TestCase):
     """What docker-compose.bridge.yaml publishes where the host network is not the computer's (Docker Desktop)."""
 
     def setUp(self):
-        self.published = _published_ports(_read("docker-compose.bridge.yaml"))
+        self.published = _published_ports(
+            repository_files.read_repository_file("docker-compose.bridge.yaml")
+        )
 
     def test_the_tcp_ports_of_the_network_files_domain_are_published(
         self,
@@ -709,14 +761,17 @@ class PortsTest(unittest.TestCase):
         # 7447 + 100 * domain_id + index, for the 20 process indices of one machine (robot_ipc/SessionConfig.h
         # tcpPortRange()).
         domain = re.search(
-            r"(?m)^domain_id:\s*(\d+)", _read("config/ipc/network.textproto")
+            r"(?m)^domain_id:\s*(\d+)",
+            repository_files.read_repository_file(
+                "config/ipc/network.textproto"
+            ),
         )
         domain_id = int(domain.group(1)) if domain else 0
         first = 7447 + 100 * domain_id
         ports = range(first, first + 20)
         self.assertEqual([p for p in ports if p not in self.published], [])
         self.assertRegex(
-            _read("docker-compose.bridge.yaml"),
+            repository_files.read_repository_file("docker-compose.bridge.yaml"),
             rf'"{first}-{first + 19}:{first}-{first + 19}/tcp"',
         )
 
@@ -732,7 +787,11 @@ class PortsTest(unittest.TestCase):
         # so the host side keeps it off the computer's own network.
         self.assertEqual(self.published.get(6090), 6090)
         self.assertEqual(
-            _published_addresses(_read("docker-compose.bridge.yaml")).get(6090),
+            _published_addresses(
+                repository_files.read_repository_file(
+                    "docker-compose.bridge.yaml"
+                )
+            ).get(6090),
             "127.0.0.1",
         )
         self.assertIn(6090, _devcontainer()["forwardPorts"])
@@ -767,14 +826,17 @@ class DisplayTest(unittest.TestCase):
     def test_compose_the_ide_and_the_vnc_script_use_the_same_single_display(
         self,
     ):
-        start_vnc = _read(".devcontainer/start_vnc.sh")
+        start_vnc = repository_files.read_repository_file(
+            ".devcontainer/start_vnc.sh"
+        )
         display = re.search(
             r'^VNC_DISPLAY="\$\{VNC_DISPLAY:-(:\d+)\}"$', start_vnc, re.M
         )
         assert display is not None
         self.assertEqual(len(re.findall(r"\bXvfb \$\{display\}", start_vnc)), 1)
         self.assertIn(
-            'DISPLAY: "%s"' % display.group(1), _read("docker-compose.yaml")
+            'DISPLAY: "%s"' % display.group(1),
+            repository_files.read_repository_file("docker-compose.yaml"),
         )
         self.assertEqual(
             _devcontainer()["containerEnv"]["DISPLAY"], display.group(1)
@@ -783,7 +845,7 @@ class DisplayTest(unittest.TestCase):
     def test_an_argument_that_is_no_resolution_is_refused_before_anything_starts(
         self,
     ):
-        script = _runfile(".devcontainer/start_vnc.sh")
+        script = repository_files.repository_file(".devcontainer/start_vnc.sh")
         for argument in ("1920", "wide"):
             with self.subTest(argument=argument):
                 result = subprocess.run(
@@ -803,12 +865,16 @@ class DisplayTest(unittest.TestCase):
             "tools/ci_local.sh",
         ):
             with self.subTest(path=path):
-                subprocess.run(["bash", "-n", _runfile(path)], check=True)
+                subprocess.run(
+                    ["bash", "-n", repository_files.repository_file(path)],
+                    check=True,
+                )
 
 
 def _load_openbox_layout() -> types.ModuleType:
     spec = importlib.util.spec_from_file_location(
-        "openbox_layout", _runfile(".devcontainer/openbox_layout.py")
+        "openbox_layout",
+        repository_files.repository_file(".devcontainer/openbox_layout.py"),
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

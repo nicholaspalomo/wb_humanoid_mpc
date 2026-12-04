@@ -42,6 +42,7 @@ py_library(
     imports = ["."],
     deps = [
         ":launch_file_py_proto",
+        "//tools/nproto:nproto_textproto",
         requirement("protobuf"),
     ],
 )

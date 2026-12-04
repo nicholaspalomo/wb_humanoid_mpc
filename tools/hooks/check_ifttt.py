@@ -31,12 +31,13 @@ The pre-commit hook and `make lint` run it (the `ifttt` check). It matches direc
 C++, Markdown, YAML, etc.).
 """
 
+from collections.abc import Iterator
 import os
 import re
-import subprocess
 import sys
 
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+from tools.hooks import lint_files
+from tools.hooks import repo_layout
 
 # Directives must be alone on comment lines (e.g. '# LINT.IfChange(...)', '// LINT.IfChange(...)', '<!-- LINT.IfChange(...) -->')
 IF_CHANGE_RE = re.compile(
@@ -62,24 +63,37 @@ def parse_targets(target_str: str) -> list[str]:
 _LABEL_CACHE: dict[str, set[str]] = {}
 
 
+def _directive_lines(rel_path: str) -> Iterator[tuple[int, str]]:
+    """The numbered lines of a file that may hold a directive: every line, except fenced code blocks in Markdown.
+
+    Args:
+        rel_path: The file, relative to the repository root.
+
+    Yields:
+        (line number, line) for each such line; nothing for a file that does not exist.
+    """
+    full_path = os.path.join(repo_layout.REPO_ROOT, rel_path)
+    if not os.path.isfile(full_path):
+        return
+    in_code_block = False
+    with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
+        for number, line in enumerate(f, 1):
+            if rel_path.endswith(".md") and line.strip().startswith("```"):
+                in_code_block = not in_code_block
+                continue
+            if not in_code_block:
+                yield number, line
+
+
 def labels_in(rel_path: str) -> set[str]:
     """The IfChange labels a file declares, outside Markdown code blocks, so a ThenChange can be checked against them."""
     if rel_path in _LABEL_CACHE:
         return _LABEL_CACHE[rel_path]
     labels: set[str] = set()
-    full_path = os.path.join(REPO_ROOT, rel_path)
-    if os.path.isfile(full_path):
-        in_code_block = False
-        with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
-            for line in f:
-                if rel_path.endswith(".md") and line.strip().startswith("```"):
-                    in_code_block = not in_code_block
-                    continue
-                if in_code_block:
-                    continue
-                match = IF_CHANGE_RE.search(line)
-                if match and match.group(1):
-                    labels.add(match.group(1))
+    for _, line in _directive_lines(rel_path):
+        match = IF_CHANGE_RE.search(line)
+        if match and match.group(1):
+            labels.add(match.group(1))
     _LABEL_CACHE[rel_path] = labels
     return labels
 
@@ -93,26 +107,11 @@ def check_file(rel_path: str) -> list[str]:
     Returns:
         One `<path>:<line>: <problem>` message per error; none for a file that does not exist.
     """
-    full_path = os.path.join(REPO_ROOT, rel_path)
-    if not os.path.exists(full_path):
-        return []
-
     errors = []
-    with open(full_path, "r", encoding="utf-8", errors="ignore") as f:
-        lines = f.readlines()
-
     if_stack: list[tuple[int, str | None]] = []
     seen_labels: set[str] = set()
-    in_markdown_code_block = False
 
-    for idx, line in enumerate(lines, 1):
-        if rel_path.endswith(".md") and line.strip().startswith("```"):
-            in_markdown_code_block = not in_markdown_code_block
-            continue
-
-        if in_markdown_code_block:
-            continue
-
+    for idx, line in _directive_lines(rel_path):
         if_match = IF_CHANGE_RE.search(line)
         then_match = THEN_CHANGE_RE.search(line)
 
@@ -154,7 +153,9 @@ def check_file(rel_path: str) -> list[str]:
                     t_file, t_label = target, None
 
                 if t_file:
-                    target_full_path = os.path.join(REPO_ROOT, t_file)
+                    target_full_path = os.path.join(
+                        repo_layout.REPO_ROOT, t_file
+                    )
                     if not os.path.exists(target_full_path):
                         errors.append(
                             f"{rel_path}:{idx}: target file not found"
@@ -181,38 +182,9 @@ def check_file(rel_path: str) -> list[str]:
 
 def main() -> None:
     """Checks the files named on the command line, or every file git would ship; exits 1 on an error."""
-    files = sys.argv[1:]
-    if not files:
-        # What git would ship (tracked files and untracked ones that are not ignored), which is what the pre-commit
-        # hook sees. Walking the tree instead would lint editor backups and build output the hook never checks.
-        try:
-            listed = subprocess.run(
-                [
-                    "git",
-                    "ls-files",
-                    "--cached",
-                    "--others",
-                    "--exclude-standard",
-                ],
-                cwd=REPO_ROOT,
-                capture_output=True,
-                text=True,
-                check=True,
-            ).stdout.splitlines()
-            files = [
-                rel
-                for rel in listed
-                if os.path.isfile(os.path.join(REPO_ROOT, rel))
-            ]
-        except (OSError, subprocess.CalledProcessError):
-            files = []
-    if not files:
-        for root, _, fnames in os.walk(REPO_ROOT):
-            if ".git" in root or "bazel-" in root:
-                continue
-            for fname in fnames:
-                rel = os.path.relpath(os.path.join(root, fname), REPO_ROOT)
-                files.append(rel)
+    # Without arguments, what git would ship (tracked files and untracked ones that are not ignored), which is what the
+    # pre-commit hook sees, rather than the editor backups and build output in the tree.
+    files = sys.argv[1:] or lint_files.repository_files(repo_layout.REPO_ROOT)
 
     total_errors = []
     for rel_path in files:

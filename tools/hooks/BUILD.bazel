@@ -30,8 +30,8 @@ py_test(
     ],
     # LINT.ThenChange(//tools/hooks/test_repo_layout.py:repo_layout_data)
     deps = [
-        ":check_test_support",
         ":repo_layout",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -52,7 +52,10 @@ py_library(
 py_library(
     name = "check_types",
     srcs = ["check_types.py"],
-    deps = [":lint_files"],
+    deps = [
+        ":cpp_source",
+        ":lint_files",
+    ],
 )
 
 py_library(
@@ -115,6 +118,7 @@ py_library(
         ":check_types",
         ":checks",
         ":lint_files",
+        ":repo_layout",
     ],
 )
 
@@ -126,12 +130,27 @@ py_library(
         ":checks",
         ":lint_code",
         ":lint_files",
+        ":repo_layout",
     ],
 )
 
 py_library(
     name = "check_ifttt",
     srcs = ["check_ifttt.py"],
+    deps = [
+        ":lint_files",
+        ":repo_layout",
+    ],
+)
+
+py_test(
+    name = "test_check_ifttt",
+    size = "small",
+    srcs = ["test_check_ifttt.py"],
+    deps = [
+        ":check_ifttt",
+        ":repo_layout",
+    ],
 )
 
 # What the test of every check asserts: registration, NOLINT, the staged mode, the scope and the fix.
@@ -146,6 +165,7 @@ py_library(
         ":checks",
         ":lint_code",
         ":lint_files",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -178,10 +198,10 @@ py_test(
     size = "small",
     srcs = ["test_checks.py"],
     deps = [
-        ":check_test_support",
         ":check_types",
         ":checks",
         ":lint_code",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -194,6 +214,7 @@ py_test(
         ":checks",
         ":format_code",
         ":lint_code",
+        ":repo_layout",
     ],
 )
 
@@ -203,7 +224,7 @@ py_test(
     size = "small",
     srcs = ["test_pre_commit.py"],
     data = ["pre-commit"],
-    deps = [":check_test_support"],
+    deps = ["//tools/python:repository_files"],
 )
 
 # The Makefile, the pre-commit hook and CI run the hooks as modules from the repository root.
@@ -218,10 +239,10 @@ py_test(
     ],
     deps = [
         ":check_ifttt",
-        ":check_test_support",
         ":format_code",
         ":lint_code",
         ":python_imports",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -270,6 +291,7 @@ py_test(
     deps = [
         ":check_test_support",
         ":include_style",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -313,6 +335,7 @@ py_test(
     deps = [
         ":boost_usage",
         ":check_test_support",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -323,6 +346,7 @@ py_library(
         ":check_types",
         ":lint_files",
         ":proto_next_id",
+        "//tools/python:proto_names",
     ],
 )
 
@@ -362,6 +386,7 @@ py_library(
         ":check_types",
         ":lint_files",
         ":proto_file_layout",
+        ":repo_layout",
     ],
 )
 
@@ -377,6 +402,7 @@ py_test(
     deps = [
         ":check_test_support",
         ":textproto_headers",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -446,6 +472,7 @@ py_test(
         ":check_test_support",
         ":frame_naming",
         ":lint_code",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -535,6 +562,7 @@ py_test(
     deps = [
         ":check_test_support",
         ":pointer_nullability",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -576,6 +604,7 @@ py_test(
     deps = [
         ":check_test_support",
         ":license_header",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -667,6 +696,7 @@ py_test(
         ":check_test_support",
         ":lint_files",
         ":magic_number",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -714,6 +744,7 @@ py_library(
     srcs = ["claudisms.py"],
     deps = [
         ":check_types",
+        ":cpp_source",
         ":lint_files",
     ],
 )
@@ -734,6 +765,7 @@ py_library(
     deps = [
         ":check_types",
         ":lint_files",
+        ":repo_layout",
     ],
 )
 
@@ -744,6 +776,7 @@ py_test(
     deps = [
         ":check_test_support",
         ":python_imports",
+        ":repo_layout",
     ],
 )
 
@@ -773,6 +806,7 @@ py_library(
     deps = [
         ":check_types",
         ":lint_files",
+        ":repo_layout",
     ],
 )
 
@@ -784,6 +818,7 @@ py_test(
         ":check_test_support",
         ":checks",
         ":python_language",
+        ":repo_layout",
     ],
 )
 
@@ -812,8 +847,8 @@ py_test(
         "//:mypy.ini",
     ],
     deps = [
-        ":check_test_support",
         ":lint_code",
+        "//tools/python:repository_files",
         lint_requirement("black"),
         lint_requirement("cpplint"),
         lint_requirement("isort"),
@@ -838,8 +873,8 @@ py_test(
         "//tools/clang_tidy:run_clang_tidy.sh",
     ],
     deps = [
-        ":check_test_support",
         ":lint_code",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -852,6 +887,7 @@ py_test(
         "//:.github/workflows/format_test.yml",
         "//:docker/Dockerfile",
     ],
+    deps = ["//tools/python:repository_files"],
 )
 
 # First-party BUILD files keep headers at their source paths, which the clang-tidy aspect's header filter matches, and
@@ -866,8 +902,8 @@ py_test(
         "//bazel:copts.bzl",
     ],
     deps = [
-        ":check_test_support",
         ":lint_files",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -897,6 +933,7 @@ py_test(
         ":checks",
         ":lint_code",
         ":lint_files",
+        "//tools/python:repository_files",
     ],
 )
 
@@ -912,7 +949,7 @@ py_test(
         "//bazel:copts.bzl",
     ],
     deps = [
-        ":check_test_support",
         ":checks",
+        "//tools/python:repository_files",
     ],
 )

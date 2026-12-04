@@ -49,6 +49,7 @@ from tools.hooks import check_types
 from tools.hooks import checks
 from tools.hooks import lint_code
 from tools.hooks import lint_files
+from tools.python import repository_files
 
 # The lint configurations, which no rollout marker may be left in.
 CONFIGS = (
@@ -122,7 +123,7 @@ class NoPendingListTest(unittest.TestCase):
         )
 
     def test_no_lint_module_or_test_keeps_one(self):
-        root = check_test_support.source_tree_root()
+        root = repository_files.source_tree_root()
         assignment = re.compile(r"^\s*PENDING\b\s*(:[^=]*)?=", re.MULTILINE)
         for path in _first_party_files(root):
             if not (
@@ -148,11 +149,11 @@ class NoSweepConfigurationTest(unittest.TestCase):
     def test_no_configuration_has_a_sweep_block(self):
         for config in CONFIGS:
             with self.subTest(config=config):
-                text = check_test_support.read_repository_file(config)
+                text = repository_files.read_repository_file(config)
                 self.assertIsNone(_SWEEP_MARKER.search(text))
 
     def test_nothing_names_the_sweep_configuration_any_more(self):
-        root = check_test_support.source_tree_root()
+        root = repository_files.source_tree_root()
         self.assertFalse(
             os.path.exists(
                 os.path.join(root, "tools/clang_tidy/sweep.clang-tidy")
@@ -169,7 +170,7 @@ class NoSweepConfigurationTest(unittest.TestCase):
                 self.assertEqual(found, [])
 
     def test_clang_tidy_has_one_configuration(self):
-        root = check_test_support.source_tree_root()
+        root = repository_files.source_tree_root()
         configurations = [
             path
             for path in lint_files.repository_files(root)
@@ -180,7 +181,7 @@ class NoSweepConfigurationTest(unittest.TestCase):
         self.assertEqual(checks.CLANG_TIDY_CONFIGS, (".clang-tidy",))
 
     def test_every_clang_tidy_build_uses_the_one_aspect(self):
-        bazelrc = check_test_support.read_repository_file(".bazelrc")
+        bazelrc = repository_files.read_repository_file(".bazelrc")
         aspects = re.findall(
             r"^build:(\S+) --aspects=(\S+)$", bazelrc, re.MULTILINE
         )
@@ -197,7 +198,7 @@ class NoSweepConfigurationTest(unittest.TestCase):
                 ),
             ],
         )
-        bzl = check_test_support.read_repository_file(
+        bzl = repository_files.read_repository_file(
             "tools/clang_tidy/clang_tidy.bzl"
         )
         self.assertEqual(
@@ -206,7 +207,7 @@ class NoSweepConfigurationTest(unittest.TestCase):
         )
 
     def test_the_lint_machinery_keeps_no_baseline_file(self):
-        root = check_test_support.source_tree_root()
+        root = repository_files.source_tree_root()
         for path in _first_party_files(root):
             top_level = "/" not in path
             if not (top_level or path.startswith(_LINT_DIRECTORIES)):
@@ -219,7 +220,7 @@ class NoRelaxedConfigurationTest(unittest.TestCase):
     def test_mypy_holds_every_module_to_the_global_options(self):
         parser = configparser.ConfigParser()
         parser.read(
-            check_test_support.repository_file("mypy.ini"), encoding="utf-8"
+            repository_files.repository_file("mypy.ini"), encoding="utf-8"
         )
         self.assertTrue(parser.getboolean("mypy", "disallow_untyped_defs"))
         self.assertTrue(parser.getboolean("mypy", "disallow_incomplete_defs"))
@@ -237,14 +238,12 @@ class NoRelaxedConfigurationTest(unittest.TestCase):
                     )
         # lint_code's mypy step fails on any module section at all.
         self.assertEqual(
-            lint_code.mypy_config_problems(
-                check_test_support.source_tree_root()
-            ),
+            lint_code.mypy_config_problems(repository_files.source_tree_root()),
             [],
         )
 
     def test_every_cpplint_filter_says_why(self):
-        lines = check_test_support.read_repository_file(
+        lines = repository_files.read_repository_file(
             "CPPLINT.cfg"
         ).splitlines()
         filters = [
@@ -295,7 +294,7 @@ class EveryCheckRunsTest(unittest.TestCase):
         for path, command in callers.items():
             with self.subTest(caller=path):
                 self.assertRegex(
-                    check_test_support.read_repository_file(path),
+                    repository_files.read_repository_file(path),
                     re.compile(command, re.MULTILINE),
                 )
 

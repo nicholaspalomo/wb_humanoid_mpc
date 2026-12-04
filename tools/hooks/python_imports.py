@@ -49,6 +49,7 @@ import sys
 
 from tools.hooks import check_types
 from tools.hooks import lint_files
+from tools.hooks import repo_layout
 
 IMPORT_MODULES = "py-import-modules"
 RELATIVE_IMPORT = "py-relative-import"
@@ -95,9 +96,6 @@ THIRD_PARTY_MODULES = frozenset(
     }
 )
 
-# The repository root, against which first-party modules are resolved; the tests point it elsewhere.
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-
 
 @functools.lru_cache(maxsize=4)
 def _roots(root: str) -> tuple[str, ...]:
@@ -111,7 +109,7 @@ def _roots(root: str) -> tuple[str, ...]:
 def _first_party_package(module: str, here: str) -> str | None:
     """The directory of first-party package `module` (below a root, or next to the importing file), or None."""
     parts = module.split(".")
-    for base in (here,) + _roots(ROOT):
+    for base in (here,) + _roots(repo_layout.REPO_ROOT):
         candidate = os.path.join(base, *parts)
         if os.path.isdir(candidate):
             return candidate
@@ -120,7 +118,7 @@ def _first_party_package(module: str, here: str) -> str | None:
 
 def _is_first_party_module(module: str, here: str) -> bool:
     parts = module.split(".")
-    for base in (here,) + _roots(ROOT):
+    for base in (here,) + _roots(repo_layout.REPO_ROOT):
         candidate = os.path.join(base, *parts)
         if os.path.isfile(f"{candidate}.py") or os.path.isdir(candidate):
             return True
@@ -156,19 +154,12 @@ def _is_module(package: str, name: str, here: str) -> bool:
     return False
 
 
-def _parse(source: str) -> ast.Module | None:
-    try:
-        return ast.parse(source)
-    except SyntaxError:
-        return None
-
-
 def check_import_modules(source: str, path: str) -> list[check_types.Finding]:
     """`from x import y` where y is not a module."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
-    here = os.path.dirname(os.path.join(ROOT, path))
+    here = os.path.dirname(os.path.join(repo_layout.REPO_ROOT, path))
     findings = []
     for node in ast.walk(tree):
         if (
@@ -200,7 +191,7 @@ def check_import_modules(source: str, path: str) -> list[check_types.Finding]:
 
 def check_relative_import(source: str, path: str) -> list[check_types.Finding]:
     """Relative imports."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     return [
@@ -219,7 +210,7 @@ def check_relative_import(source: str, path: str) -> list[check_types.Finding]:
 
 def check_import_alias(source: str, path: str) -> list[check_types.Finding]:
     """Aliases other than the standard abbreviations."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     findings = []
@@ -250,7 +241,7 @@ def check_import_alias(source: str, path: str) -> list[check_types.Finding]:
 
 def check_sys_path(source: str, path: str) -> list[check_types.Finding]:
     """`sys.path.insert` / `sys.path.append` / assignments to `sys.path`."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     findings = []

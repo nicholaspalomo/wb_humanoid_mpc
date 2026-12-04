@@ -70,12 +70,6 @@ from tools.hooks import lint_files
 CPP = frozenset({check_types.Language.CPP})
 
 
-def _finding(
-    path: str, token: cpp_source.Token, name: str, message: str
-) -> check_types.Finding:
-    return check_types.Finding(path, token.line, token.col, name, message)
-
-
 def _replace(source: str, edits: list[tuple[int, int, str]]) -> str:
     """`source` with each (start, end, text) edit applied; the edits do not overlap."""
     for start, end, text in sorted(edits, reverse=True):
@@ -120,7 +114,7 @@ def _float_literals(source: str) -> list[tuple[cpp_source.Token, str]]:
 def check_float_literal(source: str, path: str) -> list[check_types.Finding]:
     """Floating literals without digits on both sides of the radix point."""
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             token,
             FLOAT_LITERAL,
@@ -266,7 +260,7 @@ def check_postfix_increment(
 ) -> list[check_types.Finding]:
     """Postfix increments and decrements whose value is unused."""
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             token,
             POSTFIX_INCREMENT,
@@ -332,7 +326,7 @@ def _std_integer_types(
 def check_std_integer_type(source: str, path: str) -> list[check_types.Finding]:
     """Integer types written with the `std::` prefix."""
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             std,
             STD_INTEGER_TYPE,
@@ -437,7 +431,7 @@ def check_forbidden_construct(
 
     def add(token: cpp_source.Token, what: str) -> None:
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 token,
                 FORBIDDEN_CONSTRUCT,
@@ -568,9 +562,8 @@ def check_forbidden_construct(
                 f" `{_POSIX_MATH_CONSTANTS[text]}` from <numbers>",
             )
     without_comments, _ = cpp_source.mask(source)
-    starts = cpp_source.line_starts(without_comments)
     for match in _FORBIDDEN_HEADERS.finditer(without_comments):
-        line = without_comments.count("\n", 0, match.start()) + 1
+        line, _ = cpp_source.line_column(without_comments, match.start())
         findings.append(
             check_types.Finding(
                 path,
@@ -586,8 +579,7 @@ def check_forbidden_construct(
             ("GCC diagnostic", "clang diagnostic")
         ):
             continue
-        line = without_comments.count("\n", 0, match.start()) + 1
-        column = match.start() - starts[line - 1] + 1
+        line, column = cpp_source.line_column(without_comments, match.start())
         findings.append(
             check_types.Finding(
                 path,
@@ -612,7 +604,7 @@ RTTI = "rtti"
 def check_exceptions(source: str, path: str) -> list[check_types.Finding]:
     """`throw`, `try` and `catch`."""
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             token,
             EXCEPTIONS,
@@ -644,7 +636,7 @@ _RTTI_TOKENS = frozenset(
 def check_rtti(source: str, path: str) -> list[check_types.Finding]:
     """`typeid`, `dynamic_cast` and the library facilities built on them (`std::dynamic_pointer_cast`, ...)."""
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             token,
             RTTI,
@@ -681,7 +673,7 @@ def check_debug_only_check(source: str, path: str) -> list[check_types.Finding]:
         if index > 0 and code[index - 1].text in (".", "->", "::"):
             continue
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 token,
                 DEBUG_ONLY_CHECK,
@@ -756,7 +748,7 @@ def check_ctad(source: str, path: str) -> list[check_types.Finding]:
         if code[index + 4].text not in ("=", "{", "("):
             continue
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 name,
                 CTAD,
@@ -824,7 +816,7 @@ def check_macro_naming(source: str, path: str) -> list[check_types.Finding]:
         findings.append(
             check_types.Finding(
                 path,
-                without_comments.count("\n", 0, guard.start()) + 1,
+                cpp_source.line_column(without_comments, guard.start())[0],
                 1,
                 MACRO_NAMING,
                 f"include guard `{guard.group('rest').split()[0]}`: headers use"
@@ -836,9 +828,9 @@ def check_macro_naming(source: str, path: str) -> list[check_types.Finding]:
         if guard is not None and match.start() == guard.start():
             continue
         name = match.group("name")
-        line = without_comments.count("\n", 0, match.start()) + 1
-        column = match.start("name") - without_comments.rfind(
-            "\n", 0, match.start("name")
+        line, _ = cpp_source.line_column(without_comments, match.start())
+        _, column = cpp_source.line_column(
+            without_comments, match.start("name")
         )
         message = None
         if name in _ABSEIL_MACROS:
@@ -1071,7 +1063,7 @@ def check_static_storage(source: str, path: str) -> list[check_types.Finding]:
             ):
                 continue  # a function declaration (its first parameter type may be `::ns::T`)
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 tokens[j],
                 STATIC_STORAGE,
@@ -1126,7 +1118,7 @@ def check_class_comment(source: str, path: str) -> list[check_types.Finding]:
             if end_line >= first.line - 1:
                 continue
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 name,
                 CLASS_COMMENT,
@@ -1166,7 +1158,7 @@ def check_if_else_braces(source: str, path: str) -> list[check_types.Finding]:
         following = code[index + 1].text if index + 1 < len(code) else ""
         if token.text == "else" and following not in ("{", "if"):
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     token,
                     IF_ELSE_BRACES,
@@ -1183,7 +1175,7 @@ def check_if_else_braces(source: str, path: str) -> list[check_types.Finding]:
             end = _statement_end(code, close + 1)
             if end + 1 < len(code) and code[end + 1].text == "else":
                 findings.append(
-                    _finding(
+                    check_types.finding_at_token(
                         path,
                         token,
                         IF_ELSE_BRACES,
@@ -1205,7 +1197,7 @@ def check_separator_banner(source: str, path: str) -> list[check_types.Finding]:
     return [
         check_types.Finding(
             path,
-            source.count("\n", 0, match.start()) + 1,
+            cpp_source.line_column(source, match.start())[0],
             1,
             SEPARATOR_BANNER,
             "separator banner: delete it, and write a section title as a"

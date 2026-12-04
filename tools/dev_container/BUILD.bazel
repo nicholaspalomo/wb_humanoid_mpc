@@ -29,4 +29,5 @@ py_test(
         "//:tools/ci_local.sh",
         "//config/ipc:network.textproto",
     ],
+    deps = ["//tools/python:repository_files"],
 )

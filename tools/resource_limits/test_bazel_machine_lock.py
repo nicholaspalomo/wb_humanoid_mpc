@@ -37,27 +37,10 @@ import tempfile
 import time
 import unittest
 
+from tools.python import repository_files
 
-def _runfile(relative_path):
-    """A repository file, from the Bazel runfiles when run by Bazel and from the source tree otherwise."""
-    roots = []
-    if "TEST_SRCDIR" in os.environ:
-        roots += [
-            os.path.join(os.environ["TEST_SRCDIR"], "_main"),
-            os.environ["TEST_SRCDIR"],
-        ]
-    roots.append(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    )
-    for root in roots:
-        candidate = os.path.join(root, relative_path)
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(relative_path)
-
-
-WRAPPER = _runfile("tools/bazel")
-SHELL_INIT = _runfile(".devcontainer/shell_init.sh")
+WRAPPER = repository_files.repository_file("tools/bazel")
+SHELL_INIT = repository_files.repository_file(".devcontainer/shell_init.sh")
 
 # A stand-in for Bazel: records when it ran, sleeps, optionally leaves a daemon behind (as the Bazel client leaves its
 # server), and exits with a chosen status.

@@ -57,6 +57,8 @@ from google.protobuf import text_format
 from nproto import options_pb2
 from nproto import retired_field_options_pb2
 
+from tools.python import proto_names
+
 MessageT = TypeVar("MessageT", bound=message_module.Message)
 
 # The header lines a configuration file specifies its schema with, in its leading comment block.
@@ -85,23 +87,6 @@ _TOKEN = re.compile(
 
 class TextprotoError(ValueError):
     """A textproto that does not match its schema; str() is `<source>:<line>:<column>: <problem>`."""
-
-
-def snake_case(name: str) -> str:
-    """`name` snake-cased and lower-cased: "useDcmTerminalCost" -> "use_dcm_terminal_cost", "HTTPRequest" -> "http_request".
-
-    The form in which a retired name and an unknown field name are compared, as the C++ parser and the generator compare
-    them.
-
-    Args:
-      name: A field name in any spelling.
-
-    Returns:
-      The name in snake case, lower case.
-    """
-    words = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name)
-    words = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", words)
-    return words.lower()
 
 
 def header_message(text: str) -> tuple[int, str] | None:
@@ -232,9 +217,9 @@ def explain_problem(pool: descriptor_pool.DescriptorPool, problem: str) -> str:
         descriptor = pool.FindMessageTypeByName(type_name)
     except KeyError:
         return problem
-    key = snake_case(field_name)
+    key = proto_names.snake_case(field_name)
     for name, replacement in retired_fields(descriptor):
-        if snake_case(name) == key:
+        if proto_names.snake_case(name) == key:
             return f"'{field_name}' is retired: {replacement}"
     sentences = [problem]
     if key != field_name and key in descriptor.fields_by_name:
@@ -344,7 +329,7 @@ class _DeprecatedFieldFinder:
         return index
 
 
-def _parse_error_problem(error: text_format.ParseError) -> str:
+def parse_error_problem(error: text_format.ParseError) -> str:
     """The message of a text_format.ParseError without the "<line>:<column> : " prefix the exception adds."""
     message = str(error)
     line, column = error.GetLine(), error.GetColumn()
@@ -353,6 +338,25 @@ def _parse_error_problem(error: text_format.ParseError) -> str:
         if message.startswith(prefix):
             return message[len(prefix) :]
     return message
+
+
+def format_parse_error(error: text_format.ParseError, source: str) -> str:
+    """`<source>:<line>:<column>: <problem>` for a text_format.ParseError, the form the C++ loaders report.
+
+    Args:
+      error: The parser's error.
+      source: Identifies the parsed text, usually its path.
+
+    Returns:
+      The message, with `<source>: <problem>` when the error has no line and `<source>:<line>: <problem>` when it has
+      no column.
+    """
+    problem = parse_error_problem(error)
+    line, column = error.GetLine(), error.GetColumn()
+    if line is None:
+        return f"{source}: {problem}"
+    location = f"{line}:{column}" if column is not None else f"{line}"
+    return f"{source}:{location}: {problem}"
 
 
 def _field_name_position(
@@ -395,7 +399,7 @@ def parse_textproto(
     try:
         text_format.Parse(text, message)
     except text_format.ParseError as error:
-        original = _parse_error_problem(error)
+        original = parse_error_problem(error)
         problem = explain_problem(pool, original)
         line = error.GetLine()
         if line is None:

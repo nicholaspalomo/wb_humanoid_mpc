@@ -52,6 +52,7 @@ from typing import NamedTuple
 from tools.hooks import check_types
 from tools.hooks import lint_files
 from tools.hooks import proto_file_layout
+from tools.hooks import repo_layout
 
 NAME = "textproto-header"
 
@@ -64,9 +65,6 @@ _PROTO_MESSAGE = re.compile(r"#\s*proto-message:\s*(\S+)")
 _PACKAGE = re.compile(
     r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)\s*;", re.MULTILINE
 )
-
-# The repository root, against which the proto-file paths are resolved; the tests pass another one.
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 _EXAMPLE = (
     "'# proto-file: <the .proto file, from the repository root>' and '#"
@@ -122,7 +120,9 @@ def schema_messages(proto_source: str) -> list[str]:
     ]
 
 
-def check_header(source: str, path: str, root: str = ROOT) -> list[Violation]:
+def check_header(
+    source: str, path: str, root: str = repo_layout.REPO_ROOT
+) -> list[Violation]:
     """The problems of the header of the textproto `source`, the file at `path`; `root` resolves its proto-file."""
     if not path.endswith(TEXTPROTO_EXTENSION):
         return []

@@ -78,6 +78,7 @@ from nproto import options_pb2
 from nproto import retired_field_options_pb2
 
 import nproto_layout
+from tools.python import proto_names
 
 FieldDescriptor: TypeAlias = descriptor_module.FieldDescriptor
 Descriptor: TypeAlias = descriptor_module.Descriptor
@@ -203,13 +204,6 @@ class GenerationError(Exception):
     """A .proto file nproto cannot generate a struct for. The message identifies the file and the definition."""
 
 
-def snake_case(name: str) -> str:
-    """`MpcPolicy` -> `mpc_policy`, `Vector3` -> `vector3` (as tools/hooks/proto_file_layout.py names files)."""
-    words = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name)
-    words = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", words)
-    return words.lower()
-
-
 def camel_case(name: str) -> str:
     """protobuf's UnderscoresToCamelCase with the first letter capitalized: `swing_in_flight` -> `SwingInFlight`."""
     result = []
@@ -296,6 +290,14 @@ _Options: TypeAlias = (
 )
 
 
+def _reparsed(options: _Options) -> _Options:
+    """`options` parsed again from their bytes, so that an extension registered since they were parsed is one.
+
+    Options parsed before nproto's extensions were registered hold them as unknown fields.
+    """
+    return type(options).FromString(options.SerializeToString())
+
+
 def _extension_value(
     options: _Options, extension: FieldDescriptor
 ) -> str | None:
@@ -313,7 +315,7 @@ def _extension_value(
     """
     if options.HasExtension(extension):
         return options.Extensions[extension]
-    reparsed = type(options).FromString(options.SerializeToString())
+    reparsed = _reparsed(options)
     if reparsed.HasExtension(extension):
         return reparsed.Extensions[extension]
     return None
@@ -323,7 +325,7 @@ def _bool_option(options: _Options, extension: FieldDescriptor) -> bool:
     """The value of the bool option `extension` in `options` (False when it is not set), read as _extension_value() does."""
     if options.HasExtension(extension):
         return bool(options.Extensions[extension])
-    reparsed = type(options).FromString(options.SerializeToString())
+    reparsed = _reparsed(options)
     return bool(
         reparsed.HasExtension(extension) and reparsed.Extensions[extension]
     )
@@ -335,16 +337,15 @@ def retired_fields(
     """(name, replacement) of every `(nproto.retired_field)` option of a message, in declaration order."""
     entries = options.Extensions[retired_field_options_pb2.retired_field]
     if not entries:
-        reparsed = descriptor_pb2.MessageOptions.FromString(
-            options.SerializeToString()
-        )
-        entries = reparsed.Extensions[retired_field_options_pb2.retired_field]
+        entries = _reparsed(options).Extensions[
+            retired_field_options_pb2.retired_field
+        ]
     return [(entry.name, entry.replacement) for entry in entries]
 
 
 def retired_key(name: str) -> str:
     """The form a retired name and an unknown field name are compared in: snake-cased, then lower-cased."""
-    return snake_case(name).lower()
+    return proto_names.snake_case(name).lower()
 
 
 def definition_option(definition: Definition) -> str | None:
@@ -1270,7 +1271,7 @@ class _FileGenerator:
         return value[: len(outermost)] == outermost
 
     def _enum_prefix(self, enum: EnumDescriptor) -> str:
-        prefix = f"{snake_case(enum.name).upper()}_"
+        prefix = f"{proto_names.snake_case(enum.name).upper()}_"
         if all(
             value.name.startswith(prefix) and len(value.name) > len(prefix)
             for value in enum.values

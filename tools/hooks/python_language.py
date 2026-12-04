@@ -53,6 +53,7 @@ import tokenize
 
 from tools.hooks import check_types
 from tools.hooks import lint_files
+from tools.hooks import repo_layout
 
 STATICMETHOD = "py-staticmethod"
 COMPLEX_COMPREHENSION = "py-complex-comprehension"
@@ -87,28 +88,6 @@ TOP_LEVEL_CALLS = frozenset(
     }
 )
 
-# The repository root, against which the executable bit of a file is read; the tests point it elsewhere.
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-
-
-def _parse(source: str) -> ast.Module | None:
-    try:
-        return ast.parse(source)
-    except SyntaxError:
-        return None
-
-
-def _finding(
-    path: str, node: ast.AST, name: str, message: str
-) -> check_types.Finding:
-    return check_types.Finding(
-        path,
-        getattr(node, "lineno", 1),
-        getattr(node, "col_offset", 0) + 1,
-        name,
-        message,
-    )
-
 
 def _name(node: ast.AST) -> str:
     """The dotted name of a Name / Attribute chain, or ""."""
@@ -122,7 +101,7 @@ def _name(node: ast.AST) -> str:
 
 def check_staticmethod(source: str, path: str) -> list[check_types.Finding]:
     """`@staticmethod`."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     findings = []
@@ -132,7 +111,7 @@ def check_staticmethod(source: str, path: str) -> list[check_types.Finding]:
         for decorator in node.decorator_list:
             if _name(decorator) == "staticmethod":
                 findings.append(
-                    _finding(
+                    check_types.finding_at_node(
                         path,
                         decorator,
                         STATICMETHOD,
@@ -147,7 +126,7 @@ def check_complex_comprehension(
     source: str, path: str
 ) -> list[check_types.Finding]:
     """Comprehensions with more than one `for` or more than one `if`."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     findings = []
@@ -159,7 +138,7 @@ def check_complex_comprehension(
         conditions = sum(len(g.ifs) for g in node.generators)
         if len(node.generators) > 1 or conditions > 1:
             findings.append(
-                _finding(
+                check_types.finding_at_node(
                     path,
                     node,
                     COMPLEX_COMPREHENSION,
@@ -172,11 +151,11 @@ def check_complex_comprehension(
 
 def check_long_ternary(source: str, path: str) -> list[check_types.Finding]:
     """Conditional expressions with a part that spans lines."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     return [
-        _finding(
+        check_types.finding_at_node(
             path,
             node,
             LONG_TERNARY,
@@ -194,7 +173,7 @@ def check_long_ternary(source: str, path: str) -> list[check_types.Finding]:
 
 def check_long_lambda(source: str, path: str) -> list[check_types.Finding]:
     """Lambdas that span lines or exceed MAX_LAMBDA_LENGTH characters."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     findings = []
@@ -204,7 +183,7 @@ def check_long_lambda(source: str, path: str) -> list[check_types.Finding]:
         segment = ast.get_source_segment(source, node) or ""
         if "\n" in segment or len(segment) > MAX_LAMBDA_LENGTH:
             findings.append(
-                _finding(
+                check_types.finding_at_node(
                     path,
                     node,
                     LONG_LAMBDA,
@@ -233,7 +212,7 @@ def _is_length_test(node: ast.AST) -> bool:
 
 def check_length_test(source: str, path: str) -> list[check_types.Finding]:
     """`len(x) == 0`, `len(x) != 0` and `len(x) > 0` used as a condition."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     conditions: list[ast.AST] = []
@@ -247,7 +226,7 @@ def check_length_test(source: str, path: str) -> list[check_types.Finding]:
         elif isinstance(node, ast.comprehension):
             conditions.extend(node.ifs)
     return [
-        _finding(
+        check_types.finding_at_node(
             path,
             condition,
             LENGTH_TEST,
@@ -261,11 +240,11 @@ def check_length_test(source: str, path: str) -> list[check_types.Finding]:
 
 def check_assert(source: str, path: str) -> list[check_types.Finding]:
     """`assert` statements."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     return [
-        _finding(
+        check_types.finding_at_node(
             path,
             node,
             ASSERT,
@@ -282,11 +261,11 @@ _EXCEPTION_BASE = re.compile(r"(^|\.)(\w*Error|\w*Exception|BaseException)$")
 
 def check_exception_name(source: str, path: str) -> list[check_types.Finding]:
     """Exception classes whose name does not end in `Error`."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     return [
-        _finding(
+        check_types.finding_at_node(
             path,
             node,
             EXCEPTION_NAME,
@@ -302,7 +281,7 @@ def check_exception_name(source: str, path: str) -> list[check_types.Finding]:
 
 def check_power_feature(source: str, path: str) -> list[check_types.Finding]:
     """`__del__`, metaclasses, `exec` and `eval`."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     findings = []
@@ -324,7 +303,7 @@ def check_power_feature(source: str, path: str) -> list[check_types.Finding]:
             what = f"`{_name(node.func)}`"
         if what:
             findings.append(
-                _finding(
+                check_types.finding_at_node(
                     path,
                     node,
                     POWER_FEATURE,
@@ -473,7 +452,7 @@ def check_pragma_reason(source: str, path: str) -> list[check_types.Finding]:
 
 def check_shebang(source: str, path: str) -> list[check_types.Finding]:
     """A shebang on a file that is not executable, or none (or another one) on a file that is."""
-    full = os.path.join(ROOT, path)
+    full = os.path.join(repo_layout.REPO_ROOT, path)
     if not os.path.isfile(full):
         return []
     executable = os.access(full, os.X_OK)
@@ -508,7 +487,7 @@ def _is_main_guard(node: ast.AST) -> bool:
 
 def check_main_guard(source: str, path: str) -> list[check_types.Finding]:
     """A `__main__` guard that does not call `main()`, and calls at import time."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     findings = []
@@ -521,7 +500,7 @@ def check_main_guard(source: str, path: str) -> list[check_types.Finding]:
                 for c in calls
             ):
                 findings.append(
-                    _finding(
+                    check_types.finding_at_node(
                         path,
                         node,
                         MAIN_GUARD,
@@ -534,7 +513,7 @@ def check_main_guard(source: str, path: str) -> list[check_types.Finding]:
             name = _name(node.value.func)
             if name not in TOP_LEVEL_CALLS:
                 findings.append(
-                    _finding(
+                    check_types.finding_at_node(
                         path,
                         node,
                         MAIN_GUARD,

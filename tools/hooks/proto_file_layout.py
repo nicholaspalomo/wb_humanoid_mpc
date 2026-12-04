@@ -73,6 +73,7 @@ from typing import NamedTuple
 from tools.hooks import check_types
 from tools.hooks import lint_files
 from tools.hooks import proto_next_id
+from tools.python import proto_names
 
 NAME = "proto-file-layout"
 
@@ -98,13 +99,6 @@ class Violation(NamedTuple):
     path: str
     line: int
     text: str
-
-
-def snake_case(name: str) -> str:
-    """`MpcPolicy` -> `mpc_policy`, `Vector3` -> `vector3`, `HTTPRequest` -> `http_request`."""
-    words = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", name)
-    words = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", words)
-    return words.lower()
 
 
 def top_level_definitions(source: str) -> list[Definition]:
@@ -426,17 +420,17 @@ def check_source(source: str, path: str) -> list[Violation]:
                     definition.line,
                     f"{definition.keyword} {definition.name} is a further"
                     f" top-level definition here ({names}); move it to its own"
-                    f" file, {snake_case(definition.name)}{PROTO_EXTENSION}",
+                    f" file, {proto_names.snake_case(definition.name)}{PROTO_EXTENSION}",
                 )
             )
     first = definitions[0]
-    if snake_case(first.name) != stem:
+    if proto_names.snake_case(first.name) != stem:
         violations.append(
             Violation(
                 path,
                 first.line,
                 f"{first.keyword} {first.name} belongs in"
-                f" {snake_case(first.name)}{PROTO_EXTENSION}, not in"
+                f" {proto_names.snake_case(first.name)}{PROTO_EXTENSION}, not in"
                 f" {stem}{PROTO_EXTENSION}",
             )
         )

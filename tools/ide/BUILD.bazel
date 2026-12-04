@@ -20,6 +20,7 @@ py_test(
     size = "small",
     srcs = ["test_clangd_in_dev_container.py"],
     data = ["clangd_in_dev_container.sh"],
+    deps = ["//tools/python:repository_files"],
 )
 
 # The repository files that keep the database and the Python import roots current: the Makefile targets that build,
@@ -39,5 +40,8 @@ py_test(
         "//tools/deploy:deploy_robot.sh",
         "//tools/deploy:session.sh",
     ],
-    deps = ["//tools/hooks:lint_files"],
+    deps = [
+        "//tools/hooks:lint_files",
+        "//tools/python:repository_files",
+    ],
 )

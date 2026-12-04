@@ -67,12 +67,6 @@ CPP = frozenset({check_types.Language.CPP})
 Token = cpp_source.Token
 
 
-def _finding(
-    path: str, token: Token, name: str, message: str
-) -> check_types.Finding:
-    return check_types.Finding(path, token.line, token.col, name, message)
-
-
 def _texts(code: tuple[Token, ...], start: int, count: int) -> list[str]:
     return [t.text for t in code[start : start + count]]
 
@@ -144,7 +138,7 @@ def check_unordered(source: str, path: str) -> list[check_types.Finding]:
     """`std::unordered_*` containers."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[i + 2],
             TOTW_UNORDERED,
@@ -213,7 +207,7 @@ def check_header_constant(source: str, path: str) -> list[check_types.Finding]:
         if "=" not in texts and "{" not in texts:
             continue
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 tokens[0],
                 TOTW_HEADER_CONSTANT,
@@ -264,7 +258,7 @@ def check_string_constant(source: str, path: str) -> list[check_types.Finding]:
             and tokens[k + 2].kind == cpp_source.STRING
         ):
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     tokens[k],
                     TOTW_STRING_CONSTANT,
@@ -343,7 +337,7 @@ def check_enum_switch_default(
             k += 1
         if default is not None and labels and all(labels):
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     default,
                     TOTW_ENUM_SWITCH_DEFAULT,
@@ -363,7 +357,7 @@ def check_at(source: str, path: str) -> list[check_types.Finding]:
     """`.at(` and `->at(` calls."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[i],
             TOTW_AT,
@@ -416,7 +410,7 @@ def check_raw_new(source: str, path: str) -> list[check_types.Finding]:
         ):
             continue
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 token,
                 TOTW_RAW_NEW,
@@ -474,7 +468,7 @@ def check_printf(source: str, path: str) -> list[check_types.Finding]:
             if previous == "::" and i >= 2 and code[i - 2].text not in ("std",):
                 continue
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     token,
                     TOTW_PRINTF,
@@ -489,7 +483,7 @@ def check_printf(source: str, path: str) -> list[check_types.Finding]:
             and code[i - 2].text == "std"
         ):
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     token,
                     TOTW_PRINTF,
@@ -523,7 +517,7 @@ def check_small_by_const_ref(
         if not parameter_start(code, i):
             continue
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 code[i + 1],
                 TOTW_SMALL_BY_CONST_REF,
@@ -569,7 +563,7 @@ def check_view_param(source: str, path: str) -> list[check_types.Finding]:
     ):
         for i, name in _const_reference_to(code, namespace, names):
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     code[i],
                     TOTW_VIEW_PARAM,
@@ -586,7 +580,7 @@ def check_optional_ref_param(
     """`const std::optional<T>&` parameters."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[i],
             TOTW_OPTIONAL_REF_PARAM,
@@ -605,7 +599,7 @@ def check_smart_ptr_ref_param(
     """`const std::unique_ptr<T>&` and `const std::shared_ptr<T>&` parameters."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[i],
             TOTW_SMART_PTR_REF_PARAM,
@@ -672,7 +666,7 @@ def check_brace_literal_init(
 ) -> list[check_types.Finding]:
     """`bool done{false};`: write `bool done = false;`."""
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             name,
             TOTW_BRACE_LITERAL_INIT,
@@ -732,7 +726,7 @@ def check_namespace_name(source: str, path: str) -> list[check_types.Finding]:
                 nested or position > 0
             ) and component.text in _RESERVED_NAMESPACES:
                 findings.append(
-                    _finding(
+                    check_types.finding_at_token(
                         path,
                         component,
                         TOTW_NAMESPACE_NAME,
@@ -765,7 +759,7 @@ def check_unscoped_enum(source: str, path: str) -> list[check_types.Finding]:
             k += 1
         if k < len(code) and code[k].text == "{":
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     token,
                     TOTW_UNSCOPED_ENUM,
@@ -820,7 +814,7 @@ def check_view_member(source: str, path: str) -> list[check_types.Finding]:
             and (j + 1 >= len(texts) or texts[j + 1] != "(")
         ):
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     tokens[j],
                     TOTW_VIEW_MEMBER,
@@ -849,7 +843,7 @@ def check_friend_test(source: str, path: str) -> list[check_types.Finding]:
         )
         if token.text == "FRIEND_TEST" or befriended:
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     token,
                     TOTW_FRIEND_TEST,
@@ -917,7 +911,7 @@ def check_std_specialization(
             code, i
         ):
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     code[i],
                     TOTW_STD_SPECIALIZATION,
@@ -946,7 +940,7 @@ def check_flag_location(source: str, path: str) -> list[check_types.Finding]:
             _FLAG_FILE.search(name) or lint_files.is_test_path(path)
         ):
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     token,
                     TOTW_FLAG_LOCATION,
@@ -959,7 +953,7 @@ def check_flag_location(source: str, path: str) -> list[check_types.Finding]:
             lint_files.CPP_HEADER_EXTENSIONS
         ):
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     token,
                     TOTW_FLAG_LOCATION,
@@ -981,8 +975,7 @@ def check_size_minus(source: str, path: str) -> list[check_types.Finding]:
     _, code = cpp_source.mask(source)
     findings = []
     for match in _SIZE_MINUS.finditer(code):
-        line = code.count("\n", 0, match.start()) + 1
-        column = match.start() - (code.rfind("\n", 0, match.start()) + 1) + 1
+        line, column = cpp_source.line_column(code, match.start())
         findings.append(
             check_types.Finding(
                 path,
@@ -1009,8 +1002,7 @@ def check_c_str_stored(source: str, path: str) -> list[check_types.Finding]:
     return [
         check_types.Finding(
             path,
-            code.count("\n", 0, match.start()) + 1,
-            match.start() - (code.rfind("\n", 0, match.start()) + 1) + 1,
+            *cpp_source.line_column(code, match.start()),
             TOTW_C_STR_STORED,
             "the `.c_str()` of a temporary is stored in a pointer that dangles"
             " at the end of the statement (ToTW #5).",
@@ -1037,7 +1029,7 @@ def check_reader_lock(source: str, path: str) -> list[check_types.Finding]:
         ):
             target = code[i + 2] if token.text == "std" else token
             findings.append(
-                _finding(
+                check_types.finding_at_token(
                     path,
                     target,
                     TOTW_READER_LOCK,

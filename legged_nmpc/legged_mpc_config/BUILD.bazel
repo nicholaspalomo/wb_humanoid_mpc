@@ -94,6 +94,7 @@ py_test(
     main = "test/test_config_schemas.py",
     deps = [
         ":config_py_proto",
+        "//tools/python:proto_names",
         "//tools/nproto:nproto_textproto",
         "//tools/nproto:options_py_proto",
         requirement("protobuf"),

@@ -61,6 +61,8 @@ import string
 from google.protobuf import text_format
 from launch_proto import launch_file_pb2
 
+import nproto_textproto
+
 _MACHINE_ENUM = launch_file_pb2.LaunchFile.Machine
 _MACHINE_VALUE_PREFIX = "MACHINE_"
 # The machine of every value of LaunchFile.Machine but MACHINE_UNSPECIFIED, by number: MACHINE_ROBOT is "robot".
@@ -405,28 +407,15 @@ def parse_launch_file(
     )
 
 
-def _parse_error_text(error: text_format.ParseError, source: str) -> str:
-    """`<source>:<line>:<column>: <what is wrong>` for an error of the text format parser."""
-    text = str(error)
-    line = error.GetLine()
-    if line is None:
-        return f"{source}: {text}"
-    column = error.GetColumn()
-    location = f"{line}" if column is None else f"{line}:{column}"
-    # The parser puts "<line>:<column> : " in front of its message.
-    prefix = f"{location} : "
-    if text.startswith(prefix):
-        text = text[len(prefix) :]
-    return f"{source}:{location}: {text}"
-
-
 def read_launch_text(text: str, source: str) -> launch_file_pb2.LaunchFile:
     """A launch file's text parsed strictly as a textproto of launch_proto.LaunchFile, not yet validated."""
     document = launch_file_pb2.LaunchFile()
     try:
         text_format.Parse(text, document)
     except text_format.ParseError as error:
-        raise LaunchFileError(_parse_error_text(error, source)) from error
+        raise LaunchFileError(
+            nproto_textproto.format_parse_error(error, source)
+        ) from error
     return document
 
 

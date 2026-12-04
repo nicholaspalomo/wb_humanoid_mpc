@@ -33,6 +33,7 @@ import unittest
 from tools.hooks import check_test_support
 from tools.hooks import frame_naming
 from tools.hooks import lint_code
+from tools.python import repository_files
 
 _CPP = "legged_nmpc/legged_common_mpc/src/a.cpp"
 _PY = "legged_nmpc/remote_control/remote_control/a.py"
@@ -48,7 +49,7 @@ def _names(source: str, path: str = _CPP) -> list[str]:
 
 def _readme_column(label: str) -> list[str]:
     """The backticked first cells of the table rows in the README block `label`."""
-    text = check_test_support.read_repository_file(frame_naming.README)
+    text = repository_files.read_repository_file(frame_naming.README)
     start = text.index(f"<!-- LINT.IfChange({label}) -->")
     block = text[start : text.index("LINT.ThenChange", start)]
     return re.findall(r"^\| `([a-z0-9]+)` \|", block, re.MULTILINE)

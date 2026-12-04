@@ -50,8 +50,8 @@ import os
 import re
 import unittest
 
-from tools.hooks import check_test_support
 from tools.hooks import lint_files
+from tools.python import repository_files
 
 _ATTRIBUTE = re.compile(r"^\s*(strip_include_prefix|include_prefix)\s*=")
 _BUILD_FILES = ("BUILD", "BUILD.bazel")
@@ -313,7 +313,7 @@ class WarningFlagsTest(unittest.TestCase):
 
     def test_the_shared_errors_are_read_from_copts_bzl(self):
         errors = shared_errors(
-            check_test_support.read_repository_file("bazel/copts.bzl")
+            repository_files.read_repository_file("bazel/copts.bzl")
         )
         self.assertIn("return-type", errors)
         self.assertIn("implicit-fallthrough", errors)
@@ -322,7 +322,7 @@ class WarningFlagsTest(unittest.TestCase):
 
 class FirstPartyBuildFilesTest(unittest.TestCase):
     def setUp(self):
-        self.root = check_test_support.source_tree_root()
+        self.root = repository_files.source_tree_root()
         self.files = first_party_build_files(self.root)
 
     def _read(self, path: str) -> str:

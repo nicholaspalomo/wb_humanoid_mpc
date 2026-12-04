@@ -39,6 +39,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tools.python import repository_files
+
 # The targets, each with the variables it needs and the collector module it runs.
 _TARGETS = (
     ("lint-tidy", (), "tools.clang_tidy.clang_tidy_report"),
@@ -79,24 +81,6 @@ exit "${FAKE_REPORT_STATUS:-0}"
 """
 
 
-def _runfile(relative_path: str) -> str:
-    """A data file of this test, found in the runfiles when run by Bazel and in the source tree otherwise."""
-    roots = []
-    if "TEST_SRCDIR" in os.environ:
-        roots += [
-            os.path.join(os.environ["TEST_SRCDIR"], "_main"),
-            os.environ["TEST_SRCDIR"],
-        ]
-    roots.append(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    )
-    for root in roots:
-        candidate = os.path.join(root, relative_path)
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(relative_path)
-
-
 def _write_executable(path: str, content: str) -> None:
     with open(path, "w", encoding="utf-8") as f:
         f.write(content)
@@ -119,7 +103,8 @@ class LintTidyTargetsTest(unittest.TestCase):
         self._directory = tempfile.TemporaryDirectory()
         self.checkout = self._directory.name
         shutil.copy(
-            _runfile("Makefile"), os.path.join(self.checkout, "Makefile")
+            repository_files.repository_file("Makefile"),
+            os.path.join(self.checkout, "Makefile"),
         )
         _write_executable(os.path.join(self.checkout, "setup_env.sh"), "true\n")
         stand_ins = os.path.join(self.checkout, "bin")

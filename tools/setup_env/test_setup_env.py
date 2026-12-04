@@ -47,26 +47,10 @@ import subprocess
 import tempfile
 import unittest
 
+from tools.python import repository_files
+
 _NAMES = ("PATH", "PYTHONPATH", "LD_LIBRARY_PATH", "DISPLAY")
 _ROBOTPKG_PREFIX = "/opt/openrobots"
-
-
-def _runfile(relative_path: str) -> str:
-    """A repository file, from the Bazel runfiles when run by Bazel and from the source tree otherwise."""
-    roots = []
-    if "TEST_SRCDIR" in os.environ:
-        roots += [
-            os.path.join(os.environ["TEST_SRCDIR"], "_main"),
-            os.environ["TEST_SRCDIR"],
-        ]
-    roots.append(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    )
-    for root in roots:
-        candidate = os.path.join(root, relative_path)
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(relative_path)
 
 
 class SetupEnvTest(unittest.TestCase):
@@ -79,7 +63,9 @@ class SetupEnvTest(unittest.TestCase):
         self.workspace = os.path.join(self.directory, "workspace")
         os.makedirs(self.workspace)
         self.script = os.path.join(self.workspace, "setup_env.sh")
-        shutil.copy(_runfile("setup_env.sh"), self.script)
+        shutil.copy(
+            repository_files.repository_file("setup_env.sh"), self.script
+        )
 
     def source_then(
         self, commands: str, extra_environment: dict[str, str] | None = None

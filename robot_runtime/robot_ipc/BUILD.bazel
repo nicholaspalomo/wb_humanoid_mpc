@@ -147,6 +147,7 @@ py_library(
     imports = ["python"],
     deps = [
         ":network_config_py_proto",
+        "//tools/nproto:nproto_textproto",
         requirement("eclipse-zenoh"),
         requirement("protobuf"),
     ],

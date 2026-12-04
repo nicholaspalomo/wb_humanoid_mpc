@@ -82,9 +82,8 @@ build:
 build-debug:
 	$(bazel_indexed) build //... --config=dbg
 
-## Release build
-build-release:
-	$(bazel_indexed) build //...
+## Release build: the default configuration (.bazelrc), the same build as build-all
+build-release: build-all
 
 ## Release with debug info
 build-relwithdebinfo:
@@ -664,7 +663,7 @@ $(foreach scenario,$(MULTI_CONTACT_SCENARIOS),$(eval $(call multi_contact_plan_t
 ## (tools/deploy/README.md). A deployment that runs already is restarted on the new image. IMAGE_SOURCE=registry
 ## REGISTRY=ghcr.io/<owner> TAG=<branch>-arm64 deploys CI's arm64 image instead of building one here.
 deploy-robot:
-	@$(if $(ROBOT),,$(error deploy-robot needs ROBOT=<robot configuration>: anymal_b, anymal_c_wheels, drc_atlas, engineai_sa01, tron1, unitree_g1, unitree_g1_wb or unitree_r1))
+	@$(if $(ROBOT),,$(error deploy-robot needs ROBOT=<robot configuration>, one of: $(sort $(foreach c,$(ROBOT_CONFIGURATIONS),$(call field,$(c),2)))))
 	@$(call socket_buffers,$(or $(network_file),$(shipped_network)),$(HOST))
 	@$(deploy_robot) deploy --robot $(ROBOT) --service $(SERVICE) $(deploy_flags)
 

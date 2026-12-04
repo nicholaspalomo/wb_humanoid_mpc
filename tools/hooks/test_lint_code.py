@@ -43,6 +43,7 @@ from tools.hooks import check_test_support
 from tools.hooks import checks
 from tools.hooks import format_code
 from tools.hooks import lint_code
+from tools.hooks import repo_layout
 
 _BRITISH = (
     # NOLINTNEXTLINE(american-spelling): the British spelling is the test's input
@@ -211,7 +212,7 @@ class FilesTest(unittest.TestCase):
         root = self.repository.root
         self.repository.write("c/z.md", _BRITISH)
         with (
-            mock.patch.object(lint_code, "REPO_ROOT", root),
+            mock.patch.object(repo_layout, "REPO_ROOT", root),
             mock.patch.object(lint_code, "run") as lint_run,
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -226,7 +227,7 @@ class FilesTest(unittest.TestCase):
         self.repository.write("c/w.md", _BRITISH)
         self.repository.git("add", "c/z.md")
         with (
-            mock.patch.object(lint_code, "REPO_ROOT", root),
+            mock.patch.object(repo_layout, "REPO_ROOT", root),
             mock.patch.object(lint_code, "run") as lint_run,
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -297,6 +298,17 @@ class WhitespaceTest(unittest.TestCase):
         for bad in ["a \n", "a", "a\t\nb\n"]:
             with self.subTest(content=bad):
                 self.assertIsNotNone(lint_code.whitespace_problem(bad))
+
+    def test_fix_whitespace(self):
+        self.assertEqual(lint_code.fix_whitespace(""), "")
+        for bad, fixed in [
+            ("a \n", "a\n"),
+            ("a", "a\n"),
+            ("a\t\nb\n", "a\nb\n"),
+        ]:
+            with self.subTest(content=bad):
+                self.assertEqual(lint_code.fix_whitespace(bad), fixed)
+                self.assertIsNone(lint_code.whitespace_problem(fixed))
 
 
 class CpplintOutputTest(unittest.TestCase):

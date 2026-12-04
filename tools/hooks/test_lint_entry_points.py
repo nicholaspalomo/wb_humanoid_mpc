@@ -36,15 +36,15 @@ import subprocess
 import sys
 import unittest
 
-from tools.hooks import check_test_support
 from tools.hooks import python_imports
+from tools.python import repository_files
 
 
 def _repository_root() -> str:
     return os.path.dirname(
         os.path.dirname(
             os.path.dirname(
-                check_test_support.repository_file("tools/hooks/lint_code.py")
+                repository_files.repository_file("tools/hooks/lint_code.py")
             )
         )
     )
@@ -96,14 +96,14 @@ class EntryPointsTest(unittest.TestCase):
 
     def test_the_callers_use_the_module_form(self):
         # test_lint_enforcement.py's test_the_callers_do_not_narrow_the_run checks the module form of each caller.
-        makefile = check_test_support.read_repository_file("Makefile")
-        workflow = check_test_support.read_repository_file(
+        makefile = repository_files.read_repository_file("Makefile")
+        workflow = repository_files.read_repository_file(
             ".github/workflows/format_test.yml"
         )
         for text in (
             makefile,
             workflow,
-            check_test_support.read_repository_file("tools/hooks/pre-commit"),
+            repository_files.read_repository_file("tools/hooks/pre-commit"),
         ):
             self.assertNotIn("python3 tools/hooks/", text)
 

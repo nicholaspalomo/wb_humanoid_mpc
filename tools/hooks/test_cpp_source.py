@@ -237,6 +237,14 @@ class MaskTest(unittest.TestCase):
     def test_line_starts(self):
         self.assertEqual(cpp_source.line_starts("ab\ncd\n"), [0, 3, 6])
 
+    def test_line_column(self):
+        text = "ab\ncd\n"
+        self.assertEqual(cpp_source.line_column(text, 0), (1, 1))
+        self.assertEqual(cpp_source.line_column(text, 1), (1, 2))
+        self.assertEqual(cpp_source.line_column(text, 3), (2, 1))
+        self.assertEqual(cpp_source.line_column(text, 4), (2, 2))
+        self.assertEqual(cpp_source.line_column(text, 6), (3, 1))
+
 
 class ScopesTest(unittest.TestCase):
     def _number_scopes(self, source: str) -> list[tuple[str, ...]]:

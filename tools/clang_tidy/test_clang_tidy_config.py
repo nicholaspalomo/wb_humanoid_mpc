@@ -38,8 +38,8 @@ import unittest
 
 import yaml
 
-from tools.hooks import check_test_support
 from tools.hooks import lint_files
+from tools.python import repository_files
 
 CONFIG = ".clang-tidy"
 CLANGD_CONFIG = ".clangd"
@@ -87,14 +87,14 @@ OTHER_HEADERS = (
 
 
 def _load(path: str) -> dict:
-    document = yaml.safe_load(check_test_support.read_repository_file(path))
+    document = yaml.safe_load(repository_files.read_repository_file(path))
     assert isinstance(document, dict), path
     return document
 
 
 def _check_lines(path: str) -> list[str]:
     """The lines of the configuration's `Checks:` list, comments included."""
-    lines = check_test_support.read_repository_file(path).splitlines()
+    lines = repository_files.read_repository_file(path).splitlines()
     start = lines.index("Checks:") + 1
     end = start
     while end < len(lines) and lines[end].startswith("  "):
@@ -103,7 +103,7 @@ def _check_lines(path: str) -> list[str]:
 
 
 def _bzl_list(name: str) -> list[str]:
-    source = check_test_support.read_repository_file(BZL)
+    source = repository_files.read_repository_file(BZL)
     match = re.search(
         rf"^{name} = \[(.*?)\]$", source, re.MULTILINE | re.DOTALL
     )
@@ -112,7 +112,7 @@ def _bzl_list(name: str) -> list[str]:
 
 
 def _header_filter() -> re.Pattern[str]:
-    source = check_test_support.read_repository_file(BZL)
+    source = repository_files.read_repository_file(BZL)
     match = re.search(
         r'^FIRST_PARTY_HEADER_FILTER = "((?:[^"\\]|\\.)*)"$',
         source,
@@ -182,7 +182,7 @@ class ConfigurationTest(unittest.TestCase):
         # clangd's unused-includes diagnostic is the same analysis, so the editor and make lint-tidy agree.
         clangd = next(
             yaml.safe_load_all(
-                check_test_support.read_repository_file(CLANGD_CONFIG)
+                repository_files.read_repository_file(CLANGD_CONFIG)
             )
         )
         self.assertEqual(
@@ -220,7 +220,7 @@ class AspectFileListsTest(unittest.TestCase):
     def test_the_header_filter_covers_every_directory_with_first_party_cpp(
         self,
     ):
-        root = check_test_support.source_tree_root()
+        root = repository_files.source_tree_root()
         directories = lint_files.cpp_top_level_dirs(root)
         self.assertIn("legged_nmpc", directories)
         for directory in directories:

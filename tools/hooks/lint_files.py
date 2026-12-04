@@ -41,6 +41,7 @@ It also derives what the Python tools need from the BUILD files: the Bazel impor
 pylint and mypy resolve first-party modules against, and the first-party top-level packages isort groups.
 """
 
+from collections.abc import Iterable
 import enum
 import os
 import re
@@ -188,6 +189,31 @@ def in_scope(path: str, scope: Scope) -> bool:
         path = normalize(path)
         return not path.startswith(OCS2_THIRDPARTY_DIR)
     raise ValueError(f"unknown scope {scope!r}")
+
+
+def first_party_cpp_files(paths: Iterable[str]) -> list[str]:
+    """The first-party C++ files of `paths`, in order: what clang-format formats and cpplint reads."""
+    return [
+        path
+        for path in paths
+        if path.endswith(CPP_EXTENSIONS) and is_first_party(path)
+    ]
+
+
+def first_party_python_files(paths: Iterable[str]) -> list[str]:
+    """The first-party Python files of `paths`, in order: what isort and black format and pylint and mypy read."""
+    return [
+        path for path in paths if path.endswith(".py") and is_first_party(path)
+    ]
+
+
+def formatted_files(paths: Iterable[str]) -> list[str]:
+    """The files of `paths` that `make format` rewrites, in order: the TEXT scope without the fixtures."""
+    return [
+        path
+        for path in paths
+        if in_scope(path, Scope.TEXT) and not is_fixture(path)
+    ]
 
 
 def _git(repository: str, *args: str) -> str:

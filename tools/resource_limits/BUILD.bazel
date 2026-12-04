@@ -17,7 +17,10 @@ py_test(
         "//:docker-compose.yaml",
         "//:tools/ci_local.sh",
     ],
-    deps = [requirement("pyyaml")],
+    deps = [
+        "//tools/python:repository_files",
+        requirement("pyyaml"),
+    ],
 )
 
 # tools/bazel, the Bazelisk wrapper that makes the builds of every container on the machine take turns.
@@ -29,4 +32,5 @@ py_test(
         "//:.devcontainer/shell_init.sh",
         "//:tools/bazel",
     ],
+    deps = ["//tools/python:repository_files"],
 )

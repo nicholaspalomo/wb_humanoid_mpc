@@ -38,7 +38,7 @@ import subprocess
 import tempfile
 import unittest
 
-from tools.hooks import check_test_support
+from tools.python import repository_files
 
 _FAKE_MAKE = """#!/bin/sh
 [ "$1" = "format" ] || exit 2
@@ -75,7 +75,7 @@ class PreCommitHookTest(unittest.TestCase):
             os.chmod(path, 0o755)
         self.hook = os.path.join(self.directory.name, "pre-commit")
         shutil.copy(
-            check_test_support.repository_file("tools/hooks/pre-commit"),
+            repository_files.repository_file("tools/hooks/pre-commit"),
             self.hook,
         )
         os.chmod(self.hook, 0o755)

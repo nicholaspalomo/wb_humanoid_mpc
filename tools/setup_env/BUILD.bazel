@@ -6,4 +6,5 @@ py_test(
     size = "small",
     srcs = ["test_setup_env.py"],
     data = ["//:setup_env.sh"],
+    deps = ["//tools/python:repository_files"],
 )

@@ -31,28 +31,12 @@ Also that no system copy of a library Bazel builds from the BCR is installed, wh
 compile in the dev container and fail in CI.
 """
 
-import os
 import re
 import unittest
 
 from tools.hooks import check_test_support
 from tools.hooks import include_style
-
-
-def _repository_file(relative_path):
-    """A repository file, from the Bazel runfiles when run by Bazel and from the source tree otherwise."""
-    roots = []
-    if "TEST_SRCDIR" in os.environ:
-        roots.append(os.path.join(os.environ["TEST_SRCDIR"], "_main"))
-    roots.append(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    )
-    for root in roots:
-        candidate = os.path.join(root, relative_path)
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(relative_path)
-
+from tools.python import repository_files
 
 # The Ubuntu development packages of protobuf, zenoh-c and googletest.
 _BCR_BUILT_DEV_PACKAGES = re.compile(
@@ -75,7 +59,9 @@ def _installed_packages(relative_path: str) -> list[str]:
     Returns:
         The package names, in the order of the file.
     """
-    with open(_repository_file(relative_path), encoding="utf-8") as f:
+    with open(
+        repository_files.repository_file(relative_path), encoding="utf-8"
+    ) as f:
         lines = [
             line
             for line in f.read().splitlines()
@@ -138,11 +124,17 @@ class InstalledLibrariesTest(unittest.TestCase):
         # container and fail in CI, and it still lets a quoted include whose Bazel dependency is missing compile against
         # the wrong release. Bazel's @abseil-cpp is the only one the build may see: neither the dev image builds one
         # into /usr/local nor the dependency list installs Ubuntu's into /usr/include.
-        with open(_repository_file("docker/Dockerfile"), encoding="utf-8") as f:
+        with open(
+            repository_files.repository_file("docker/Dockerfile"),
+            encoding="utf-8",
+        ) as f:
             dockerfile = f.read()
         self.assertNotIn("abseil-cpp.git", dockerfile)
         self.assertNotIn("libabsl_base", dockerfile)
-        with open(_repository_file("dependencies.txt"), encoding="utf-8") as f:
+        with open(
+            repository_files.repository_file("dependencies.txt"),
+            encoding="utf-8",
+        ) as f:
             packages = [line.split("#")[0].strip() for line in f]
         self.assertFalse(
             [p for p in packages if p.startswith("libabsl")],

@@ -49,6 +49,7 @@ import re
 from google.protobuf import text_format
 from robot_ipc_proto import network_config_pb2
 
+import nproto_textproto
 from robot_ipc import qos_profile
 
 # The network file the processes of one machine share, relative to the repository root.
@@ -417,20 +418,6 @@ def _from_proto(message: network_config_pb2.NetworkConfig) -> NetworkConfig:
     return config
 
 
-def _parse_error_text(error: text_format.ParseError, source: str) -> str:
-    """'<source>:<line>:<column>: <problem>', the form the C++ loader reports."""
-    line, column = error.GetLine(), error.GetColumn()
-    text = str(error)
-    if line is None:
-        return f"{source}: {text}"
-    location = f"{line}:{column}" if column is not None else f"{line}"
-    # ParseError prefixes its message with "<line>:<column> : ".
-    prefix = f"{location} : "
-    if text.startswith(prefix):
-        text = text[len(prefix) :]
-    return f"{source}:{location}: {text}"
-
-
 def parse_network_config(text: str, source: str = "<string>") -> NetworkConfig:
     """Parses and validates the text of a network file; `source` identifies it in the error messages.
 
@@ -449,7 +436,9 @@ def parse_network_config(text: str, source: str = "<string>") -> NetworkConfig:
         # Strict: Parse() (unlike Merge()) rejects a non-repeated field given twice, and an unknown field is an error.
         text_format.Parse(text, message, allow_unknown_field=False)
     except text_format.ParseError as error:
-        raise NetworkConfigError(_parse_error_text(error, source)) from None
+        raise NetworkConfigError(
+            nproto_textproto.format_parse_error(error, source)
+        ) from None
     try:
         return _from_proto(message)
     except NetworkConfigError as error:

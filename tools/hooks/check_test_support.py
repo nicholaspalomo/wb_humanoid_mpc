@@ -46,39 +46,7 @@ from tools.hooks import check_types
 from tools.hooks import checks
 from tools.hooks import lint_code
 from tools.hooks import lint_files
-
-
-def repository_file(relative_path: str) -> str:
-    """A repository file, from the Bazel runfiles when run by Bazel and from the source tree otherwise."""
-    roots = []
-    if "TEST_SRCDIR" in os.environ:
-        roots.append(os.path.join(os.environ["TEST_SRCDIR"], "_main"))
-    roots.append(
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
-    )
-    for root in roots:
-        candidate = os.path.join(root, relative_path)
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(relative_path)
-
-
-def read_repository_file(relative_path: str) -> str:
-    """The content of a repository file (repository_file())."""
-    with open(repository_file(relative_path), encoding="utf-8") as f:
-        return f.read()
-
-
-def source_tree_root() -> str:
-    """The checkout's root, for a test that has to see every file of the tree, not only its own data.
-
-    Bazel's runfiles contain only a test's data, as links to the source files, so the checkout is where the link of
-    MODULE.bazel points; the test needs `//:MODULE.bazel` in its `data`. Outside Bazel it is the tree this file is in.
-
-    Returns:
-      The absolute path of the checkout's root.
-    """
-    return os.path.dirname(os.path.realpath(repository_file("MODULE.bazel")))
+from tools.python import repository_files
 
 
 def findings(
@@ -86,6 +54,11 @@ def findings(
 ) -> list[check_types.Finding]:
     """The findings the registry engine reports for check `name` on `source`, the file at `path`."""
     return checks.run_file(source, path, frozenset({name}), root)
+
+
+def positions(name: str, source: str, path: str) -> list[tuple[int, int]]:
+    """The (line, column) of each finding of check `name` on `source`, the file at `path` (findings())."""
+    return [(f.line, f.column) for f in findings(name, source, path)]
 
 
 def _comment(path: str) -> str:
@@ -166,7 +139,7 @@ def assert_registered(test: unittest.TestCase, name: str) -> checks.Check:
 
 def assert_hook_runs_the_linter(test: unittest.TestCase) -> None:
     """Asserts that the pre-commit hook runs the linter on the staged files after staging the formatter's changes."""
-    hook = read_repository_file("tools/hooks/pre-commit")
+    hook = repository_files.read_repository_file("tools/hooks/pre-commit")
     command = "python3 -m tools.hooks.lint_code --git-staged"
     test.assertIn(f"if ! {command}; then", hook)
     test.assertLess(

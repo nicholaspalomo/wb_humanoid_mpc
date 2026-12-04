@@ -64,13 +64,6 @@ _RETURNS = re.compile(r"^\s*(Returns|Return):", re.MULTILINE)
 _YIELDS = re.compile(r"^\s*(Yields|Yield):", re.MULTILINE)
 
 
-def _parse(source: str) -> ast.Module | None:
-    try:
-        return ast.parse(source)
-    except SyntaxError:
-        return None
-
-
 class _Docstring(NamedTuple):
     node: ast.Constant  # where it is
     text: str
@@ -87,18 +80,6 @@ def _docstring_node(node: ast.AST) -> _Docstring | None:
     return None
 
 
-def _finding(
-    path: str, node: ast.AST, name: str, message: str
-) -> check_types.Finding:
-    return check_types.Finding(
-        path,
-        getattr(node, "lineno", 1),
-        getattr(node, "col_offset", 0) + 1,
-        name,
-        message,
-    )
-
-
 def _starts_with_copyright(text: str) -> bool:
     """True when the first line of `text` that is not a `****` rule starts with "Copyright": a license, not prose."""
     for line in text.split("\n"):
@@ -112,12 +93,12 @@ def check_license_docstring(
     source: str, path: str
 ) -> list[check_types.Finding]:
     """A module docstring that contains the license."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     docstring = _docstring_node(tree) if tree is not None else None
     if docstring is None or not _starts_with_copyright(docstring.text):
         return []
     return [
-        _finding(
+        check_types.finding_at_node(
             path,
             docstring.node,
             LICENSE_DOCSTRING,
@@ -180,7 +161,7 @@ def check_docstring_summary(
     source: str, path: str
 ) -> list[check_types.Finding]:
     """Docstring summaries that are not one line ending in punctuation, followed by a blank line."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     lines = source.splitlines()
@@ -211,7 +192,7 @@ def check_docstring_summary(
                 )
         if problem:
             findings.append(
-                _finding(
+                check_types.finding_at_node(
                     path,
                     docstring.node,
                     DOCSTRING_SUMMARY,
@@ -265,7 +246,7 @@ def check_docstring_sections(
     source: str, path: str
 ) -> list[check_types.Finding]:
     """Multi-line function docstrings without their Args:, Returns: or Yields: sections."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     findings = []
@@ -311,7 +292,7 @@ def check_docstring_sections(
             missing.append("Returns:")
         if missing:
             findings.append(
-                _finding(
+                check_types.finding_at_node(
                     path,
                     node,
                     DOCSTRING_SECTIONS,
@@ -327,7 +308,7 @@ def check_property_docstring(
     source: str, path: str
 ) -> list[check_types.Finding]:
     """Property docstrings written like a getter's."""
-    tree = _parse(source)
+    tree = check_types.parse_python(source)
     if tree is None:
         return []
     findings = []
@@ -341,7 +322,7 @@ def check_property_docstring(
             ("Returns", "Return ")
         ):
             findings.append(
-                _finding(
+                check_types.finding_at_node(
                     path,
                     docstring.node,
                     PROPERTY_DOCSTRING,

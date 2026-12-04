@@ -30,7 +30,7 @@
 A moved directory leaves a stale prefix wherever a path is spelled out, and a stale prefix fails silently: a check whose
 scope specifies a directory that is gone reads nothing and reports nothing. This test reads, in the checkout:
 
-- every directory and file constant of repo_layout (the upper-case strings with a `/`);
+- every directory and file constant of repo_layout (the upper-case relative strings with a `/`);
 - every string constant of the non-test modules of tools/hooks that looks like a repository path (`_is_path_like()`),
   with `+` chains of constants and repo_layout attributes evaluated first;
 - every `//<package>/...` pattern of the CI workflows;
@@ -45,8 +45,8 @@ import os
 import re
 import unittest
 
-from tools.hooks import check_test_support
 from tools.hooks import repo_layout
+from tools.python import repository_files
 
 # The suffixes of the file paths the checks name.
 _PATH_SUFFIXES = (".h", ".cpp", ".py", ".md", ".proto", ".textproto")
@@ -205,11 +205,14 @@ def _bzl_strings(source: str) -> dict[str, str | list[str]]:
 
 
 def _scoped_paths() -> list[str]:
-    """Returns the directory and file constants of repo_layout: its upper-case strings with a `/`, sorted."""
+    """Returns the directory and file constants of repo_layout: its upper-case relative strings with a `/`, sorted."""
     return sorted(
         value
         for name, value in vars(repo_layout).items()
-        if name.isupper() and isinstance(value, str) and "/" in value
+        if name.isupper()
+        and isinstance(value, str)
+        and "/" in value
+        and not os.path.isabs(value)
     )
 
 
@@ -223,7 +226,7 @@ def _header_filter_dirs(header_filter: str) -> list[str] | None:
 
 class RepoLayoutTest(unittest.TestCase):
     def setUp(self):
-        self.root = check_test_support.source_tree_root()
+        self.root = repository_files.source_tree_root()
 
     def _read(self, path: str) -> str:
         with open(os.path.join(self.root, path), encoding="utf-8") as f:
@@ -281,7 +284,7 @@ class StalePathTest(unittest.TestCase):
     """The helpers report a path that does not exist, so a stale prefix would fail the tests above."""
 
     def setUp(self):
-        self.root = check_test_support.source_tree_root()
+        self.root = repository_files.source_tree_root()
 
     def test_a_missing_directory_or_file_is_reported(self):
         self.assertEqual(

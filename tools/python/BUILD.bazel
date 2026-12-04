@@ -1,10 +1,10 @@
 # ==============================================================================
-# Python dependencies of the operator tools (@operator_deps) and the Python proto toolchain
+# Python dependencies of the operator tools (@operator_deps), the Python proto toolchain and shared Python helpers
 # ==============================================================================
 
 load("@operator_deps//:requirements.bzl", "all_requirements", "requirement")
 load("@protobuf//bazel/toolchains:proto_lang_toolchain.bzl", "proto_lang_toolchain")
-load("@rules_python//python:defs.bzl", "py_test")
+load("@rules_python//python:defs.bzl", "py_library", "py_test")
 load("@rules_python//python:pip.bzl", "compile_pip_requirements")
 
 package(default_visibility = ["//visibility:public"])
@@ -38,4 +38,25 @@ proto_lang_toolchain(
     progress_message = "Generating Python proto_library %{label}",
     runtime = requirement("protobuf"),
     toolchain_type = "@protobuf//bazel/private:python_toolchain_type",
+)
+
+# The repository files a test reads, from its runfiles under Bazel and from the source tree otherwise.
+py_library(
+    name = "repository_files",
+    testonly = True,
+    srcs = ["repository_files.py"],
+)
+
+# `from tools.python import proto_names`: the names derived from proto names, for nproto's generator and parser and
+# tools/hooks/proto_file_layout.py, which runs outside Bazel.
+py_library(
+    name = "proto_names",
+    srcs = ["proto_names.py"],
+)
+
+py_test(
+    name = "test_proto_names",
+    size = "small",
+    srcs = ["test_proto_names.py"],
+    deps = [":proto_names"],
 )

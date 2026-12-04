@@ -63,12 +63,6 @@ CPP = frozenset({check_types.Language.CPP})
 Token = cpp_source.Token
 
 
-def _finding(
-    path: str, token: Token, name: str, message: str
-) -> check_types.Finding:
-    return check_types.Finding(path, token.line, token.col, name, message)
-
-
 def _std_names(
     code: tuple[Token, ...], names: frozenset[str]
 ) -> list[tuple[int, str]]:
@@ -217,7 +211,7 @@ def check_span_param(source: str, path: str) -> list[check_types.Finding]:
         else:
             continue
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 code[const_index],
                 ABSL_SPAN_PARAM,
@@ -235,7 +229,7 @@ def check_string_view_param(
     """`const std::string&` parameters of function declarations."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[const_index],
             ABSL_STRING_VIEW_PARAM,
@@ -265,7 +259,7 @@ def check_ordered_container(
     """`std::map`, `std::set` and their multi forms."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[i],
             ABSL_ORDERED_CONTAINER,
@@ -297,7 +291,7 @@ def check_mutex(source: str, path: str) -> list[check_types.Finding]:
     """`std::mutex`, its locks and `std::condition_variable`."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[i],
             ABSL_MUTEX,
@@ -317,7 +311,7 @@ def check_function(source: str, path: str) -> list[check_types.Finding]:
     """`std::function`."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[i],
             ABSL_FUNCTION,
@@ -359,7 +353,7 @@ def check_number_conversion(
                 " throwing"
             )
         findings.append(
-            _finding(
+            check_types.finding_at_token(
                 path,
                 code[i],
                 ABSL_NUMBER_CONVERSION,
@@ -387,7 +381,7 @@ def check_string_stream(source: str, path: str) -> list[check_types.Finding]:
     """The `std::stringstream` family."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[i],
             ABSL_STRING_STREAM,
@@ -408,7 +402,7 @@ def check_view_type(source: str, path: str) -> list[check_types.Finding]:
     """`std::string_view` and `std::span`."""
     code = cpp_source.code_tokens(source)
     return [
-        _finding(
+        check_types.finding_at_token(
             path,
             code[i],
             ABSL_VIEW_TYPE,

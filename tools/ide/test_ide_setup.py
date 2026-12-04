@@ -39,33 +39,13 @@ import subprocess
 import unittest
 
 from tools.hooks import lint_files
+from tools.python import repository_files
 
 # LINT.IfChange(bazel_indexed)
 _RUNNER = "python3 -m tools.ide.compile_commands --after bazel"
 # LINT.ThenChange(//Makefile:bazel_indexed)
 # A Bazel command that builds, spelled out. A recipe writes `$(bazel_indexed) build` instead, which this does not match.
 _BUILDING_COMMAND = re.compile(r"(?<![\w/.-])bazel (build|test|run)\b")
-
-
-def _root() -> str:
-    """Returns the checkout, through MODULE.bazel's runfiles link under Bazel and the tree this file is in otherwise."""
-    candidates = []
-    if "TEST_SRCDIR" in os.environ:
-        candidates.append(
-            os.path.join(os.environ["TEST_SRCDIR"], "_main", "MODULE.bazel")
-        )
-    candidates.append(
-        os.path.join(
-            os.path.dirname(os.path.abspath(__file__)),
-            "..",
-            "..",
-            "MODULE.bazel",
-        )
-    )
-    for candidate in candidates:
-        if os.path.exists(candidate):
-            return os.path.dirname(os.path.realpath(candidate))
-    raise FileNotFoundError("MODULE.bazel")
 
 
 def _make_value(variable: str) -> str:
@@ -76,7 +56,7 @@ def _make_value(variable: str) -> str:
             "-s",
             "--no-print-directory",
             "-C",
-            _root(),
+            repository_files.source_tree_root(),
             "--eval",
             f'print-value: ; @echo "$({variable})"',
             "print-value",
@@ -89,7 +69,10 @@ def _make_value(variable: str) -> str:
 
 def _read(relative_path: str) -> str:
     """Returns the content of a file of the checkout."""
-    with open(os.path.join(_root(), relative_path), encoding="utf-8") as f:
+    with open(
+        os.path.join(repository_files.source_tree_root(), relative_path),
+        encoding="utf-8",
+    ) as f:
         return f.read()
 
 
@@ -151,7 +134,7 @@ class CompileCommandsRefreshTest(unittest.TestCase):
                 "-n",
                 "--no-print-directory",
                 "-C",
-                _root(),
+                repository_files.source_tree_root(),
                 "compile-commands",
             ],
             capture_output=True,
@@ -219,7 +202,8 @@ class PythonImportRootsTest(unittest.TestCase):
     def test_pyright_extra_paths_are_the_bazel_import_roots(self) -> None:
         config = json.loads(_read("pyrightconfig.json"))
         self.assertEqual(
-            config["extraPaths"], lint_files.python_import_roots(_root())
+            config["extraPaths"],
+            lint_files.python_import_roots(repository_files.source_tree_root()),
         )
 
 

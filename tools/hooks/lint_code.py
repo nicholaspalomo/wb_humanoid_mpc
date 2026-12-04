@@ -70,8 +70,7 @@ import sys
 from tools.hooks import check_types
 from tools.hooks import checks
 from tools.hooks import lint_files
-
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+from tools.hooks import repo_layout
 
 # LINT.IfChange(lint_lock)
 LINT_LOCK = ".lint_machine.lock"
@@ -177,20 +176,11 @@ def _passed() -> Result:
 # File sets
 # ----------------------------------------------------------------------------------------------------------------------
 def _cpp_files(context: Context) -> list[str]:
-    return [
-        path
-        for path in context.files
-        if path.endswith(lint_files.CPP_EXTENSIONS)
-        and lint_files.is_first_party(path)
-    ]
+    return lint_files.first_party_cpp_files(context.files)
 
 
 def _python_files(context: Context) -> list[str]:
-    return [
-        path
-        for path in context.files
-        if path.endswith(".py") and lint_files.is_first_party(path)
-    ]
+    return lint_files.first_party_python_files(context.files)
 
 
 def _python_sources(context: Context) -> list[str]:
@@ -368,12 +358,16 @@ def _run_ifttt(context: Context) -> Result:
     )
 
 
+def fix_whitespace(content: str) -> str:
+    """`content` without trailing whitespace and ending in exactly one newline (an empty file stays empty)."""
+    if not content:
+        return content
+    return "".join(f"{line.rstrip()}\n" for line in content.splitlines())
+
+
 def whitespace_problem(content: str) -> str | None:
     """Why `content` is not exactly one newline-terminated block without trailing whitespace, or None."""
-    if not content:
-        return None
-    expected = "".join(f"{line.rstrip()}\n" for line in content.splitlines())
-    if content != expected:
+    if fix_whitespace(content) != content:
         return "Trailing whitespace or missing/extra EOF newline"
     return None
 
@@ -381,10 +375,8 @@ def whitespace_problem(content: str) -> str | None:
 def _whitespace_files(context: Context) -> list[str]:
     return [
         path
-        for path in context.files
+        for path in lint_files.formatted_files(context.files)
         if check_types.is_text(path)
-        and lint_files.in_scope(path, lint_files.Scope.TEXT)
-        and not lint_files.is_fixture(path)
     ]
 
 
@@ -1005,7 +997,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         selected, steps = _parse_only(args.only)
     except ValueError as error:
         parser.error(str(error))
-    root = REPO_ROOT
+    root = repo_layout.REPO_ROOT
     files = _select_files(root, args.git_staged, args.paths)
     if args.fix or args.fix_only:
         for path in _apply_fixes(root, files, selected):

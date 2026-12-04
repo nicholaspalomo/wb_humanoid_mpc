@@ -36,10 +36,7 @@ _COST = "legged_nmpc/legged_common_mpc/src/cost/StateInputQuadraticCost.cpp"
 
 
 def _found(source: str, path: str = _COST) -> list[tuple[int, int]]:
-    return [
-        (f.line, f.column)
-        for f in check_test_support.findings(euler_boundary.NAME, source, path)
-    ]
+    return check_test_support.positions(euler_boundary.NAME, source, path)
 
 
 class EulerBoundaryTest(unittest.TestCase):

@@ -36,12 +36,7 @@ _PATH = "legged_nmpc/legged_common_mpc/src/reference_manager/SwitchedModelRefere
 
 
 def _found(source: str, path: str = _PATH) -> list[tuple[int, int]]:
-    return [
-        (f.line, f.column)
-        for f in check_test_support.findings(
-            state_interpolation.NAME, source, path
-        )
-    ]
+    return check_test_support.positions(state_interpolation.NAME, source, path)
 
 
 class GetDesiredStateTest(unittest.TestCase):

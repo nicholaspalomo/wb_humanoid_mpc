@@ -52,6 +52,7 @@ py_library(
     deps = [
         ":nproto_layout",
         ":options_py_proto",
+        "//tools/python:proto_names",
         requirement("protobuf"),
     ],
 )
@@ -165,6 +166,7 @@ py_library(
     imports = ["."],
     deps = [
         ":options_py_proto",
+        "//tools/python:proto_names",
         requirement("protobuf"),
     ],
 )

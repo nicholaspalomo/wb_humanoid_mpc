@@ -34,11 +34,11 @@ that header diagnostics survive), the two header filters, and the files that are
 """
 
 import json
-import os
 import re
 import unittest
 
 from tools.clang_tidy import clang_tidy_report
+from tools.python import repository_files
 
 _GCC_ONLY_FLAGS = (
     "-fno-canonical-system-headers",
@@ -48,19 +48,12 @@ _GCC_ONLY_FLAGS = (
 )
 
 
-def _runfile(path: str) -> str:
-    return os.path.join(os.environ.get("TEST_SRCDIR", ""), "_main", path)
-
-
-def _read(path: str) -> str:
-    with open(_runfile(path), encoding="utf-8") as f:
-        return f.read()
-
-
 def _bzl_constant(name: str) -> str:
     match = re.search(
         rf'^{name} = "((?:[^"\\]|\\.)*)"$',
-        _read("tools/clang_tidy/clang_tidy.bzl"),
+        repository_files.read_repository_file(
+            "tools/clang_tidy/clang_tidy.bzl"
+        ),
         re.MULTILINE,
     )
     assert match is not None, name
@@ -70,7 +63,9 @@ def _bzl_constant(name: str) -> str:
 def _bzl_list(name: str) -> list[str]:
     match = re.search(
         rf"^{name} = \[(.*?)\]$",
-        _read("tools/clang_tidy/clang_tidy.bzl"),
+        repository_files.read_repository_file(
+            "tools/clang_tidy/clang_tidy.bzl"
+        ),
         re.MULTILINE | re.DOTALL,
     )
     assert match is not None, name
@@ -80,8 +75,14 @@ def _bzl_list(name: str) -> list[str]:
 def _actions(manifest: str) -> dict[str, list[str]]:
     """The clang-tidy arguments of each linted file of a clang_tidy_args target, by the file's path."""
     actions = {}
-    for entry in json.loads(_read(f"tools/clang_tidy/{manifest}.json")):
-        actions[entry["source"]] = _read(entry["arguments"]).splitlines()
+    for entry in json.loads(
+        repository_files.read_repository_file(
+            f"tools/clang_tidy/{manifest}.json"
+        )
+    ):
+        actions[entry["source"]] = repository_files.read_repository_file(
+            entry["arguments"]
+        ).splitlines()
     return actions
 
 

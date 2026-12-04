@@ -39,10 +39,7 @@ _PATH = (
 
 
 def _found(source: str, path: str = _PATH) -> list[tuple[int, int]]:
-    return [
-        (f.line, f.column)
-        for f in check_test_support.findings(_NAME, source, path)
-    ]
+    return check_test_support.positions(_NAME, source, path)
 
 
 class QuaternionScalarConstructorTest(unittest.TestCase):

@@ -27,27 +27,12 @@
 
 """Tests for boost_usage.py, the lint check that keeps Boost out of the project's C++ and Bazel files."""
 
-import os
 from typing import NamedTuple
 import unittest
 
 from tools.hooks import boost_usage
 from tools.hooks import check_test_support
-
-_HOOKS_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _repository_file(relative_path):
-    """A repository file, from the Bazel runfiles when run by Bazel and from the source tree otherwise."""
-    roots = []
-    if "TEST_SRCDIR" in os.environ:
-        roots.append(os.path.join(os.environ["TEST_SRCDIR"], "_main"))
-    roots.append(os.path.join(_HOOKS_DIR, "..", ".."))
-    for root in roots:
-        candidate = os.path.join(root, relative_path)
-        if os.path.exists(candidate):
-            return candidate
-    raise FileNotFoundError(relative_path)
+from tools.python import repository_files
 
 
 class Use(NamedTuple):
@@ -605,7 +590,8 @@ class ShippedConfigurationTest(unittest.TestCase):
 
     def test_the_pinocchio_target_is_the_only_exemption(self):
         with open(
-            _repository_file("bazel/system_libs.bzl"), encoding="utf-8"
+            repository_files.repository_file("bazel/system_libs.bzl"),
+            encoding="utf-8",
         ) as f:
             source = f.read()
         self.assertEqual(registry(source, "bazel/system_libs.bzl"), [])

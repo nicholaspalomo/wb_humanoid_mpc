@@ -129,6 +129,42 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(lint_files.normalize("./a/b"), "a/b")
 
 
+class FileSetTest(unittest.TestCase):
+    _PATHS = [
+        "legged_nmpc/x/src/A.cpp",
+        "legged_nmpc/x/include/x/A.h",
+        "tools/hooks/lint_code.py",
+        "README.md",
+        "lib/ocs2/core/src/B.cpp",
+        "lib/ocs2/python/b.py",
+        "tools/clang_tidy/testdata/Bad.cpp",
+        "tools/clang_tidy/testdata/bad.py",
+    ]
+
+    def test_first_party_cpp_files(self):
+        self.assertEqual(
+            lint_files.first_party_cpp_files(self._PATHS),
+            ["legged_nmpc/x/src/A.cpp", "legged_nmpc/x/include/x/A.h"],
+        )
+
+    def test_first_party_python_files(self):
+        self.assertEqual(
+            lint_files.first_party_python_files(self._PATHS),
+            ["tools/hooks/lint_code.py"],
+        )
+
+    def test_formatted_files_leave_out_vendored_code_and_fixtures(self):
+        self.assertEqual(
+            lint_files.formatted_files(self._PATHS),
+            [
+                "legged_nmpc/x/src/A.cpp",
+                "legged_nmpc/x/include/x/A.h",
+                "tools/hooks/lint_code.py",
+                "README.md",
+            ],
+        )
+
+
 class RepositoryFilesTest(unittest.TestCase):
     def setUp(self):
         self.repository = check_test_support.StagedRepository()

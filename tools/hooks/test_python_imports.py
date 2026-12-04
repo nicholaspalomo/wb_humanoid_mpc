@@ -34,6 +34,7 @@ from unittest import mock
 
 from tools.hooks import check_test_support
 from tools.hooks import python_imports
+from tools.hooks import repo_layout
 
 
 class FirstPartyTreeTest(unittest.TestCase):
@@ -57,7 +58,7 @@ class FirstPartyTreeTest(unittest.TestCase):
             with open(os.path.join(root, path), "w", encoding="utf-8") as f:
                 f.write(text)
         python_imports._roots.cache_clear()
-        self.patch = mock.patch.object(python_imports, "ROOT", root)
+        self.patch = mock.patch.object(repo_layout, "REPO_ROOT", root)
         self.patch.start()
         self.git = mock.patch.object(
             python_imports.lint_files.subprocess,

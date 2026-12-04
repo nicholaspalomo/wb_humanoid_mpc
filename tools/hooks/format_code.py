@@ -57,25 +57,7 @@ from tools.hooks import check_types
 from tools.hooks import checks
 from tools.hooks import lint_code
 from tools.hooks import lint_files
-
-REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-ISORT_CONFIG = ".isort.cfg"
-
-
-def fix_whitespace(content: str) -> str:
-    """`content` without trailing whitespace and ending in exactly one newline (an empty file stays empty)."""
-    if not content:
-        return content
-    return "".join(f"{line.rstrip()}\n" for line in content.splitlines())
-
-
-def _formatted_files(root: str) -> list[str]:
-    return [
-        path
-        for path in lint_files.repository_files(root)
-        if lint_files.in_scope(path, lint_files.Scope.TEXT)
-        and not lint_files.is_fixture(path)
-    ]
+from tools.hooks import repo_layout
 
 
 def _rewrite(root: str, path: str, transform: Callable[[str], str]) -> bool:
@@ -140,13 +122,13 @@ def format_repository(root: str) -> tuple[list[str], list[FormatterOutcome]]:
       The files whose whitespace or registry fixes changed, and the outcome of each formatter that was not run or
       failed.
     """
-    files = _formatted_files(root)
+    files = lint_files.formatted_files(lint_files.repository_files(root))
     modified = []
     fixes = checks.format_fixes()
     for path in files:
         changed = False
         if check_types.is_text(path):
-            changed = _rewrite(root, path, fix_whitespace) or changed
+            changed = _rewrite(root, path, lint_code.fix_whitespace) or changed
         if fixes:
             changed = (
                 _rewrite(
@@ -156,17 +138,8 @@ def format_repository(root: str) -> tuple[list[str], list[FormatterOutcome]]:
             )
         if changed:
             modified.append(path)
-    cpp = [
-        path
-        for path in files
-        if path.endswith(lint_files.CPP_EXTENSIONS)
-        and lint_files.is_first_party(path)
-    ]
-    python = [
-        path
-        for path in files
-        if path.endswith(".py") and lint_files.is_first_party(path)
-    ]
+    cpp = lint_files.first_party_cpp_files(files)
+    python = lint_files.first_party_python_files(files)
     commands = []
     if cpp:
         commands.append(["clang-format", "-i", *cpp])
@@ -176,7 +149,7 @@ def format_repository(root: str) -> tuple[list[str], list[FormatterOutcome]]:
                 "isort",
                 "--quiet",
                 "--settings-path",
-                os.path.join(root, ISORT_CONFIG),
+                os.path.join(root, lint_code.ISORT_CONFIG),
                 *lint_files.isort_package_arguments(root),
                 *python,
             ]
@@ -200,7 +173,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="The repository's formatter (make format)."
     )
     parser.parse_args(argv)
-    modified, problems = format_repository(REPO_ROOT)
+    modified, problems = format_repository(repo_layout.REPO_ROOT)
     if modified:
         print(
             "Formatted and ensured trailing newlines on"

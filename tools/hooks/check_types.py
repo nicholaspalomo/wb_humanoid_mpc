@@ -31,11 +31,13 @@ They live apart from the registry (tools/hooks/checks.py) because every check mo
 every check module.
 """
 
+import ast
 from collections.abc import Callable
 import dataclasses
 import enum
 import os
 
+from tools.hooks import cpp_source
 from tools.hooks import lint_files
 
 
@@ -163,6 +165,34 @@ class Finding:
             f"{self.path}:{self.line}:{self.column}:"
             f" {self.message} [{self.check}]"
         )
+
+
+def finding_at_node(
+    path: str, node: ast.AST, name: str, message: str
+) -> Finding:
+    """The finding `message` of check `name` at a Python AST node (line 1, column 1 for a node without a position)."""
+    return Finding(
+        path,
+        getattr(node, "lineno", 1),
+        getattr(node, "col_offset", 0) + 1,
+        name,
+        message,
+    )
+
+
+def finding_at_token(
+    path: str, token: cpp_source.Token, name: str, message: str
+) -> Finding:
+    """The finding `message` of check `name` at a C++ token."""
+    return Finding(path, token.line, token.col, name, message)
+
+
+def parse_python(source: str) -> ast.Module | None:
+    """The AST of the Python `source`, or None when it does not parse (the Python checks then report nothing)."""
+    try:
+        return ast.parse(source)
+    except SyntaxError:
+        return None
 
 
 # check_source(source, path) -> the findings of the check in `source`, the content of the file at `path` (relative to

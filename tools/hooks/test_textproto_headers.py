@@ -34,6 +34,7 @@ import unittest
 
 from tools.hooks import check_test_support
 from tools.hooks import textproto_headers
+from tools.python import repository_files
 
 PROTO = """edition = "2023";
 
@@ -157,14 +158,14 @@ class TextprotoHeaderTest(unittest.TestCase):
 class ShippedFilesTest(unittest.TestCase):
     def test_the_repository_proto_files_resolve(self):
         # A header of the repository, checked against the repository root.
-        source = check_test_support.read_repository_file(
+        source = repository_files.read_repository_file(
             "tools/nproto/test/testdata/scalars.textproto"
         )
         self.assertEqual(
             textproto_headers.check_header(
                 source,
                 "tools/nproto/test/testdata/scalars.textproto",
-                check_test_support.source_tree_root(),
+                repository_files.source_tree_root(),
             ),
             [],
         )

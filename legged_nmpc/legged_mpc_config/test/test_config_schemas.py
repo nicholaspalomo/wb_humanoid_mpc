@@ -56,6 +56,7 @@ from legged_mpc_config import yaw_pitch_roll_pb2
 from nproto import options_pb2
 
 import nproto_textproto
+from tools.python import proto_names
 
 PACKAGE = "legged_mpc_config"
 PROTO_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -295,7 +296,7 @@ class FileMessagesTest(unittest.TestCase):
             for message in file_descriptor(stem).message_types_by_name.values():
                 for descriptor in all_messages(message):
                     live = {
-                        nproto_textproto.snake_case(field.name)
+                        proto_names.snake_case(field.name)
                         for field in descriptor.fields
                     }
                     for name, replacement in nproto_textproto.retired_fields(
@@ -304,9 +305,7 @@ class FileMessagesTest(unittest.TestCase):
                         with self.subTest(
                             message=descriptor.full_name, retired=name
                         ):
-                            self.assertNotIn(
-                                nproto_textproto.snake_case(name), live
-                            )
+                            self.assertNotIn(proto_names.snake_case(name), live)
                             self.assertTrue(replacement)
 
 

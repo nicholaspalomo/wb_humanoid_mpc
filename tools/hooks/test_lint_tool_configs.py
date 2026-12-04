@@ -41,8 +41,8 @@ import sys
 import tempfile
 import unittest
 
-from tools.hooks import check_test_support
 from tools.hooks import lint_code
+from tools.python import repository_files
 
 COLUMN_LIMIT = 80
 # The limit of Python comments and docstrings, which black does not wrap.
@@ -66,7 +66,7 @@ def _run(module: str, *args: str, cwd: str) -> subprocess.CompletedProcess:
 def _clang_format_column_limit() -> int:
     match = re.search(
         r"^\s*ColumnLimit:\s*(\d+)",
-        check_test_support.read_repository_file(".clang-format"),
+        repository_files.read_repository_file(".clang-format"),
         re.MULTILINE,
     )
     assert match is not None
@@ -82,7 +82,7 @@ class FixtureDirectoryTest(unittest.TestCase):
         self.root = self.directory.name
         for config in ("CPPLINT.cfg", ".pylintrc", "mypy.ini", ".isort.cfg"):
             shutil.copy(
-                check_test_support.repository_file(config),
+                repository_files.repository_file(config),
                 os.path.join(self.root, config),
             )
 
@@ -98,7 +98,7 @@ class FixtureDirectoryTest(unittest.TestCase):
 
 class CpplintTest(FixtureDirectoryTest):
     def test_the_line_length_is_the_column_limit(self):
-        config = check_test_support.read_repository_file("CPPLINT.cfg")
+        config = repository_files.read_repository_file("CPPLINT.cfg")
         match = re.search(r"^linelength=(\d+)$", config, re.MULTILINE)
         assert match is not None
         self.assertEqual(int(match.group(1)), _clang_format_column_limit())
@@ -145,7 +145,7 @@ class PylintTest(FixtureDirectoryTest):
     ):
         parser = configparser.ConfigParser()
         parser.read(
-            check_test_support.repository_file(".pylintrc"), encoding="utf-8"
+            repository_files.repository_file(".pylintrc"), encoding="utf-8"
         )
         self.assertEqual(
             lint_code.BLACK_LINE_LENGTH, _clang_format_column_limit()
@@ -237,12 +237,12 @@ class MypyTest(FixtureDirectoryTest):
     def test_the_global_options_hold_every_module(self):
         parser = configparser.ConfigParser()
         parser.read(
-            check_test_support.repository_file("mypy.ini"), encoding="utf-8"
+            repository_files.repository_file("mypy.ini"), encoding="utf-8"
         )
         # mypy checks against the Python of Bazel's default toolchain, which runs the code.
         toolchain = re.search(
             r'python\.toolchain\(\s*python_version = "([\d.]+)",\s*is_default = True,',
-            check_test_support.read_repository_file("MODULE.bazel"),
+            repository_files.read_repository_file("MODULE.bazel"),
         )
         assert toolchain is not None, "MODULE.bazel has no default Python"
         self.assertEqual(

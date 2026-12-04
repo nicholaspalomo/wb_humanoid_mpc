@@ -56,28 +56,20 @@ echo "=================================================================="
 
 # Launch Jupyter Notebook server
 if python3 -m jupyter --version &> /dev/null; then
-    exec python3 -m jupyter notebook \
-        --notebook-dir="${SCRIPT_DIR}" \
-        --ip=0.0.0.0 \
-        --port="${PORT}" \
-        --no-browser \
-        --allow-root \
-        --ServerApp.token='' \
-        --ServerApp.password='' \
-        --NotebookApp.token='' \
-        --NotebookApp.password=''
+    jupyter_command=(python3 -m jupyter)
 elif command -v jupyter &> /dev/null; then
-    exec jupyter notebook \
-        --notebook-dir="${SCRIPT_DIR}" \
-        --ip=0.0.0.0 \
-        --port="${PORT}" \
-        --no-browser \
-        --allow-root \
-        --ServerApp.token='' \
-        --ServerApp.password='' \
-        --NotebookApp.token='' \
-        --NotebookApp.password=''
+    jupyter_command=(jupyter)
 else
     echo "Error: Jupyter is not installed. Please run: pip3 install jupyterlab notebook ipywidgets"
     exit 1
 fi
+exec "${jupyter_command[@]}" notebook \
+    --notebook-dir="${SCRIPT_DIR}" \
+    --ip=0.0.0.0 \
+    --port="${PORT}" \
+    --no-browser \
+    --allow-root \
+    --ServerApp.token='' \
+    --ServerApp.password='' \
+    --NotebookApp.token='' \
+    --NotebookApp.password=''

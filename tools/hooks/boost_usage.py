@@ -160,14 +160,6 @@ _CPP_CODE = re.compile(
 )
 
 
-def mask_cpp(source: str) -> tuple[str, str]:
-    """`source` with its comments blanked out, and with its comments and its string and character literals blanked out.
-
-    Both have the length and the line structure of `source`, so an offset into either is an offset into `source`.
-    """
-    return cpp_source.mask(source)
-
-
 def _continues(code_line: str) -> bool:
     """True when the code of a preprocessor line ends with the backslash that continues the directive on the next."""
     return code_line.rstrip(" \t\r").endswith("\\")
@@ -176,7 +168,7 @@ def _continues(code_line: str) -> bool:
 def _check_cpp(
     without_comments: str, code: str
 ) -> list[tuple[int, int, str, str]]:
-    """The (line, column, kind, text) of every Boost token of a C++ file, given its masks (mask_cpp())."""
+    """The (line, column, kind, text) of every Boost token of a C++ file, given its masks (cpp_source.mask())."""
     findings = []
     code_lines = code.split("\n")
     in_header_naming_directive = (
@@ -209,9 +201,7 @@ def _check_cpp(
                     (number, header.start() + 1, "header", header.group(0))
                 )
             in_header_naming_directive = _continues(code_line)
-    line_starts = [0]
-    for line in code_lines[:-1]:
-        line_starts.append(line_starts[-1] + len(line) + 1)
+    line_starts = cpp_source.line_starts(code)
     for match in _CPP_CODE.finditer(code):
         number = bisect.bisect_right(line_starts, match.start())
         kind = "macro" if match.group(0).startswith("BOOST_") else "namespace"
@@ -269,7 +259,7 @@ def _check_bazel(source: str, kind: str) -> list[tuple[int, int, str, str]]:
 def _raw_findings(source: str, kind: str) -> list[tuple[int, int, str, str]]:
     """The (line, column, kind, text) of every Boost use in `source`, a file of the given kind, before any marker."""
     if kind == CPP:
-        without_comments, code = mask_cpp(source)
+        without_comments, code = cpp_source.mask(source)
         return _check_cpp(without_comments, code)
     if kind in (STARLARK, BAZELRC):
         return _check_bazel(source, kind)

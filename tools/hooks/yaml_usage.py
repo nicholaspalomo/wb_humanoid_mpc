@@ -100,17 +100,12 @@ def _config_yaml_findings(source: str, path: str) -> list[check_types.Finding]:
     ]
 
 
-def _line_column(source: str, offset: int) -> tuple[int, int]:
-    line = source.count("\n", 0, offset) + 1
-    return line, offset - (source.rfind("\n", 0, offset) + 1) + 1
-
-
 def _cpp_findings(source: str, path: str) -> list[check_types.Finding]:
     """The yaml-cpp headers the #include directives of the C++ `source` name, outside comments."""
     without_comments, _ = cpp_source.mask(source)
     findings = []
     for match in _INCLUDE.finditer(without_comments):
-        line, column = _line_column(source, match.start(2) - 1)
+        line, column = cpp_source.line_column(source, match.start(2) - 1)
         findings.append(
             check_types.Finding(
                 path,
