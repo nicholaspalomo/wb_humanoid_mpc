@@ -177,7 +177,8 @@ shared 4-core runners, and in 2 of 8 runs on this workstation, the physics-core 
 p99 or late-step margin without a viewer that delays the physics, which would fail every attempt. All four targets are
 tagged `dedicated_cores`, which CI leaves out (the Makefile's `CI_TEST_TAG_FILTERS`, and the arm64 workflow's test step):
 on GitHub's shared 4-vCPU runners the physics-core target failed all three attempts, because the host's preemptions of
-the virtual CPUs are larger than the margins it measures. Run them on a machine of their own.
+the virtual CPUs are larger than the margins it measures. Run them on a machine of their own. `test_web_mujoco_viewer_placement` is tagged too: on two busy cores of a CI
+runner, its `SCHED_IDLE` render thread drew no frame in 10 s.
 
 Two placements are not defaults, and fail the bounds:
 

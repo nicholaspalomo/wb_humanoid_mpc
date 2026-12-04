@@ -437,9 +437,16 @@ TEST(WebMujocoViewer, ARenderFailureStopsServingFrames) {
   ASSERT_EQ(first.status, 200);
   WebMujocoViewerTestPeer::failNextFrame(*viewer);
   const absl::Time start = absl::Now();
-  const HttpReply next = httpGet(
-      port, absl::StrCat("/frame.jpg?after=",
-                         WebMujocoViewerTestPeer::latestSequence(*viewer)));
+  // The render thread may have been drawing a frame already, which still
+  // arrives; the frame after it fails.
+  constexpr int kRequests = 3;
+  HttpReply next;
+  for (int request = 0; request < kRequests; ++request) {
+    next = httpGet(
+        port, absl::StrCat("/frame.jpg?after=",
+                           WebMujocoViewerTestPeer::latestSequence(*viewer)));
+    if (next.status != 200) break;
+  }
   EXPECT_EQ(next.status, 503) << next.body;
   EXPECT_THAT(next.body, HasSubstr("stopped"));
   EXPECT_LT(absl::Now() - start, absl::Seconds(1));

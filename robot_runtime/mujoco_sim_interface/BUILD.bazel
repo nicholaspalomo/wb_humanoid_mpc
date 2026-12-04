@@ -559,6 +559,9 @@ cc_test(
     args = ["--gtest_filter=WebMujocoViewerPlacement.*"],
     copts = FIRST_PARTY_COPTS,
     env = VIEWER_TEST_ENV,
+    # Not on CI's shared runners (the Makefile's CI_TEST_TAG_FILTERS): there its SCHED_IDLE render thread on two busy
+    # cores drew no frame in 10 s.
+    tags = ["dedicated_cores"],
     deps = WEB_VIEWER_TEST_DEPS,
 )
 
