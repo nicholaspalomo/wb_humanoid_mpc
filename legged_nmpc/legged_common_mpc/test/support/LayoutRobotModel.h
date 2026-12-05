@@ -33,7 +33,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "Eigen/Core"
 #include "absl/base/nullability.h"
-#include "absl/status/statusor.h"
 #include "ocs2_core/Types.h"
 
 #include "legged_common_mpc/common/ModelSettings.h"
@@ -218,26 +217,6 @@ class LayoutRobotModel final : public MpcRobotModelBase<SCALAR_T> {
       const vector_t& /*targetState*/,
       scalar_t /*inertiaComEwrtWorldZz*/) const override {
     return vector3_t::Zero();
-  }
-  absl::StatusOr<vector_t> stateFromTuning(
-      const vector_t& tuningVector) const override {
-    return stateFromTuningLayout(tuningVector, this->getTuningLayout());
-  }
-  absl::StatusOr<vector_t> tuningFromState(
-      const vector_t& state) const override {
-    return tuningLayoutFromState(state, this->getTuningLayout());
-  }
-  vector_t interpolateStateTrajectory(
-      scalar_t time,
-      const scalar_array_t& times,
-      const vector_array_t& states) const override {
-    return this->interpolateWithSlerpedQuatBaseRtWorld(time, times, states);
-  }
-  vector_t getNeutralState() const override {
-    vector_t state = vector_t::Zero(this->getStateDim());
-    state.segment<4>(static_cast<Eigen::Index>(
-        getBaseOrientationStartIndex())) = vector4_t(0.0, 0.0, 0.0, 1.0);
-    return state;
   }
   matrix_t getBaseRotationTangentJacobian(
       const vector_t& /*state*/) const override {

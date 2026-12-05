@@ -106,12 +106,9 @@ namespace {
 // The biped's two feet, which every case here is written for.
 constexpr size_t kNumFeet = static_cast<size_t>(kBipedFootCount);
 
-// The centroidal quaternion layout: [h / m (6), base position (3), base
-// orientation xi = (x, y, z, w) (4), joint positions (nj)].
-constexpr Eigen::Index kBasePositionStart = 6;
-constexpr Eigen::Index kBaseOrientationStart = 9;
-constexpr Eigen::Index kJointStart = 13;
-constexpr Eigen::Index kGeneralizedCoordinatesStart = kBasePositionStart;
+// The first state slot of the Pinocchio configuration [p_W, xi, q_j] on the
+// centroidal quaternion layout [h / m (6), p_W (3), xi (4), q_j (nj)].
+constexpr Eigen::Index kGeneralizedCoordinatesStart = 6;
 
 /** What the probe model answers differently from the slots it stores. */
 struct ProbeAnswers {
@@ -121,37 +118,27 @@ struct ProbeAnswers {
   /** getPinocchioTangentJacobian() is CentroidalMpcRobotModel's (the selection
    * of the slots, E^+ of the quaternion) times this. */
   scalar_t tangentScale = 1.0;
-  /** getVelocityDim() is the configuration's dimension plus this. */
+  /** getVelocityDim() is Pinocchio's 6 + nj plus this. */
   size_t extraGeneralizedVelocityEntries = 0;
   /** [rad/s] The yaw rate getRefPlanarMotion() reads off every knot. */
   scalar_t cmdRateYawBaseRtWorld = 0.0;
 };
 
 /**
- * The centroidal quaternion layout of a robot's ModelSettings, read and written
- * slot for slot as CentroidalMpcRobotModel does, except for three probes
- * (ProbeAnswers) and its interpolation, a zero-order hold: the state of the
- * last knot at or before the time. Not thread-safe to construct; its const
- * methods are.
+ * The centroidal quaternion layout of a robot's ModelSettings
+ * (test::QuaternionLayoutRobotModel), except for the probes of ProbeAnswers and
+ * its interpolation, a zero-order hold: the state of the last knot at or before
+ * the time. Not thread-safe to construct; its const methods are.
  */
-class ProbeRobotModel final : public MpcRobotModelBase<scalar_t> {
+class ProbeRobotModel final : public test::QuaternionLayoutRobotModel {
  public:
   ProbeRobotModel(const ModelSettings& modelSettings, ProbeAnswers answers)
-      : MpcRobotModelBase<scalar_t>(
+      : test::QuaternionLayoutRobotModel(
             modelSettings,
-            MpcRobotModelDimensions{
-                .stateDim =
-                    tuningDimension(stateInputLayout(
-                        modelSettings, StateInputLayout::Mpc::kCentroidal)) +
-                    1,
-                .inputDim = inputDimension(stateInputLayout(
-                    modelSettings, StateInputLayout::Mpc::kCentroidal)),
-                .configurationDim =
-                    kBaseConfigurationDim + modelSettings.mpc_joint_dim,
-                .velocityDim = kBaseVelocityDim + modelSettings.mpc_joint_dim +
-                               answers.extraGeneralizedVelocityEntries},
-            placeTuningLayout(tuningLayoutOf(stateInputLayout(
-                modelSettings, StateInputLayout::Mpc::kCentroidal)))),
+            StateInputLayout::Mpc::kCentroidal,
+            test::quaternionLayoutOf(modelSettings,
+                                     StateInputLayout::Mpc::kCentroidal),
+            answers.extraGeneralizedVelocityEntries),
         answers_(answers) {}
   ~ProbeRobotModel() override = default;
   ProbeRobotModel& operator=(const ProbeRobotModel&) = delete;
@@ -162,165 +149,18 @@ class ProbeRobotModel final : public MpcRobotModelBase<scalar_t> {
     return new ProbeRobotModel(*this);
   }
 
-  size_t getBaseStartindex() const override { return kBasePositionStart; }
-  size_t getBaseOrientationStartIndex() const override {
-    return kBaseOrientationStart;
-  }
-  size_t getJointStartindex() const override { return kJointStart; }
-  size_t getJointVelocitiesStartindex() const override {
-    return 6 * modelSettings.contactNames.size();
-  }
-  size_t getContactWrenchStartIndices(size_t contactIndex) const override {
-    return 6 * contactIndex;
-  }
-
-  vector_t getGeneralizedCoordinates(const vector_t& state) const override {
-    vector_t q =
-        state.segment(kGeneralizedCoordinatesStart,
-                      static_cast<Eigen::Index>(getConfigurationDim()));
-    q.segment<4>(kBaseOrientationStart - kGeneralizedCoordinatesStart) =
-        getQuatBaseRtWorldXyzw(state);
-    return q;
-  }
-  vector3_t getPosBaseRtWorldEwrtWorld(const vector_t& state) const override {
-    return state.segment<3>(kBasePositionStart);
-  }
-  StoredLinvelPoint getStoredLinvelPoint() const override {
-    return StoredLinvelPoint::kCenterOfMass;
-  }
-  vector3_t getLinvelComRtWorldEwrtWorld(const vector_t& state) const override {
-    return state.head<3>();
-  }
-  vector3_t getLinvelBaseRtWorldEwrtWorld(
-      const vector_t& /*state*/) const override {
-    ADD_FAILURE() << "the probe's state stores the CoM velocity";
-    return vector3_t::Zero();
-  }
-  vector_t getJointAngles(const vector_t& state) const override {
-    return state.segment(kJointStart, jointDim());
-  }
-  vector_t getJointVelocities(const vector_t& /*state*/,
-                              const vector_t& input) const override {
-    return input.segment(
-        static_cast<Eigen::Index>(getJointVelocitiesStartindex()), jointDim());
-  }
-  vector_t getGeneralizedVelocities(const vector_t& state,
-                                    const vector_t& input) override {
-    vector_t generalizedVelocities =
-        vector_t::Zero(static_cast<Eigen::Index>(getVelocityDim()));
-    generalizedVelocities.segment(kBaseVelocityDim, jointDim()) =
-        getJointVelocities(state, input);
-    return generalizedVelocities;
-  }
-
-  void setGeneralizedCoordinates(
-      vector_t& state, const vector_t& generalizedCorrdinates) const override {
-    state.segment(kGeneralizedCoordinatesStart, generalizedCorrdinates.size()) =
-        generalizedCorrdinates;
-  }
-  void setPosBaseRtWorldEwrtWorld(
-      vector_t& state,
-      const vector3_t& posBaseRtWorldEwrtWorld) const override {
-    state.segment<3>(kBasePositionStart) = posBaseRtWorldEwrtWorld;
-  }
-  void setLinvelComRtWorldEwrtWorld(
-      vector_t& state,
-      const vector3_t& linvelComRtWorldEwrtWorld) const override {
-    state.head<3>() = linvelComRtWorldEwrtWorld;
-  }
-  void setLinvelBaseRtWorldEwrtWorld(
-      vector_t& /*state*/,
-      const vector3_t& /*linvelBaseRtWorldEwrtWorld*/) const override {
-    ADD_FAILURE() << "the probe's state stores the CoM velocity";
-  }
-  void setJointAngles(vector_t& state,
-                      const vector_t& jointAngles) const override {
-    state.segment(kJointStart, jointDim()) = jointAngles;
-  }
-  void setJointVelocities(vector_t& /*state*/,
-                          vector_t& input,
-                          const vector_t& jointVelocities) const override {
-    input.segment(static_cast<Eigen::Index>(getJointVelocitiesStartindex()),
-                  jointDim()) = jointVelocities;
-  }
-  void adaptPosBaseRtWorldEwrtWorldZ(
-      vector_t& state, scalar_t errPosBaseRtWorldEwrtWorldZ) const override {
-    state(kBasePositionStart + 2) += errPosBaseRtWorldEwrtWorldZ;
-  }
-
-  vector4_t getQuatBaseRtWorldXyzw(const vector_t& state) const override {
-    return safelyNormalizedQuaternion(
-        vector4_t(state.segment<4>(kBaseOrientationStart)));
-  }
-  void setQuatBaseRtWorldXyzw(
-      vector_t& state, const vector4_t& quatBaseRtWorldXyzw) const override {
-    state.segment<4>(kBaseOrientationStart) =
-        safelyNormalizedQuaternion(quatBaseRtWorldXyzw);
-  }
   scalar_t getYawBaseRtWorld(const vector_t& state) const override {
     return getEulerzyxBaseRtWorld(state)(0) + answers_.offsetYawBaseRtWorld;
   }
-  vector6_t getPoseeulerzyxBaseRtWorld(const vector_t& state) const override {
-    vector6_t poseeulerzyxBaseRtWorld;
-    poseeulerzyxBaseRtWorld << getPosBaseRtWorldEwrtWorld(state),
-        getEulerzyxBaseRtWorld(state);
-    return poseeulerzyxBaseRtWorld;
-  }
-  void setPoseeulerzyxBaseRtWorld(
-      vector_t& state,
-      const vector6_t& poseeulerzyxBaseRtWorld) const override {
-    setPosBaseRtWorldEwrtWorld(state, poseeulerzyxBaseRtWorld.head<3>());
-    setEulerzyxBaseRtWorld(state, poseeulerzyxBaseRtWorld.tail<3>());
-  }
-  vector3_t getEulerzyxBaseRtWorld(const vector_t& state) const override {
-    return eulerZyxFromQuaternion(getQuatBaseRtWorldXyzw(state));
-  }
-  void setEulerzyxBaseRtWorld(
-      vector_t& state, const vector3_t& eulerzyxBaseRtWorld) const override {
-    state.segment<4>(kBaseOrientationStart) =
-        quaternionFromEulerZyx(eulerzyxBaseRtWorld);
-  }
 
-  // The centroidal state has no base velocity (MpcRobotModelBase); nothing
-  // tested here reads one.
-  vector3_t getAngvelBaseRtWorldEwrtBase(
-      const vector_t& /*state*/) const override {
-    return vector3_t::Zero();
-  }
-  void setAngvelBaseRtWorldEwrtBase(
-      vector_t& /*state*/,
-      const vector3_t& /*angvelBaseRtWorldEwrtBase*/) const override {}
-  void setTurnAngvelBaseRtWorldEwrtBase(
-      vector_t& /*state*/,
-      scalar_t /*angvelBaseRtWorldEwrtWorldZ*/) const override {}
-  BaseAngularVelocityJacobian getJacobianAngvelBaseRtWorldEwrtBase(
-      const vector_t& /*state*/) const override {
-    return BaseAngularVelocityJacobian{
-        .orientationSlots = matrix_t::Zero(3, kQuaternionOrientationStateDim),
-        .angularVelocitySlots = matrix3_t::Zero()};
-  }
-  // Nothing tested here reads the base twist. The commanded velocity is the
-  // knot's CoM velocity, as CentroidalMpcRobotModel reads it, and the commanded
-  // yaw rate the probe's answer.
-  vector6_t getTwistBaseRtWorldEwrtWorld(
-      const vector_t& /*state*/,
-      const vector_t& /*jointVelocities*/) const override {
-    return vector6_t::Zero();
-  }
+  // The commanded velocity is the knot's CoM velocity, as
+  // CentroidalMpcRobotModel reads it, and the commanded yaw rate the probe's
+  // answer.
   vector3_t getRefPlanarMotion(
       const vector_t& targetState,
       scalar_t /*inertiaComEwrtWorldZz*/) const override {
     return vector3_t(targetState(0), targetState(1),
                      answers_.cmdRateYawBaseRtWorld);
-  }
-
-  absl::StatusOr<vector_t> stateFromTuning(
-      const vector_t& tuningVector) const override {
-    return stateFromTuningLayout(tuningVector, getTuningLayout());
-  }
-  absl::StatusOr<vector_t> tuningFromState(
-      const vector_t& state) const override {
-    return tuningLayoutFromState(state, getTuningLayout());
   }
 
   /** The state of the last knot at or before `time`, the first knot's before
@@ -334,86 +174,17 @@ class ProbeRobotModel final : public MpcRobotModelBase<scalar_t> {
     if (next == times.begin()) return states.front();
     return states[static_cast<size_t>(std::distance(times.begin(), next)) - 1];
   }
-  vector_t getNeutralState() const override {
-    vector_t state = vector_t::Zero(static_cast<Eigen::Index>(getStateDim()));
-    state.segment<4>(kBaseOrientationStart) = vector4_t(0.0, 0.0, 0.0, 1.0);
-    return state;
-  }
 
-  matrix_t getBaseRotationTangentJacobian(
-      const vector_t& state) const override {
-    return configurationTangentLift(
-        vector4_t(state.segment<4>(kBaseOrientationStart)));
-  }
-  /** CentroidalMpcRobotModel's map times the probe's scale; the extra velocity
-   * entries, if any, have no columns. */
+  /** The quaternion layout's map times the probe's scale; the extra velocity
+   * entries, if any, are rows of zeros. */
   matrix_t getPinocchioTangentJacobian(const vector_t& state) const override {
-    matrix_t jacobian =
-        matrix_t::Zero(static_cast<Eigen::Index>(getVelocityDim()),
-                       static_cast<Eigen::Index>(getStateDim()));
-    jacobian.block<3, 3>(0, kBasePositionStart).setIdentity();
-    jacobian.block<3, 4>(3, kBaseOrientationStart) =
-        getBaseRotationTangentJacobian(state);
-    jacobian.block(kBaseVelocityDim, kJointStart, jointDim(), jointDim())
-        .setIdentity();
-    return answers_.tangentScale * jacobian;
-  }
-
-  void fillGeneralizedCoordinatesFromMeasurement(
-      const vector3_t& /*posBaseRtWorldEwrtWorld*/,
-      const vector4_t& /*quatBaseRtWorldXyzw*/,
-      const vector_t& /*jointPositions*/,
-      Eigen::Ref<vector_t> q) const override {
-    q.setZero();
-  }
-  void fillGeneralizedVelocitiesFromMeasurement(
-      const vector4_t& /*quatBaseRtWorldXyzw*/,
-      const vector3_t& /*linvelBaseRtWorldEwrtBase*/,
-      const vector3_t& /*angvelBaseRtWorldEwrtBase*/,
-      const vector_t& /*jointVelocities*/,
-      Eigen::Ref<vector_t> v) const override {
-    v.setZero();
-  }
-
-  vector6_t getWrenchContactEwrtParam(const vector_t& input,
-                                      size_t contactIndex) const override {
-    return input.segment<6>(wrenchStart(contactIndex));
-  }
-  vector3_t getForceContactEwrtParam(const vector_t& input,
-                                     size_t contactIndex) const override {
-    return input.segment<3>(wrenchStart(contactIndex));
-  }
-  vector3_t getTorqueContactEwrtParam(const vector_t& input,
-                                      size_t contactIndex) const override {
-    return input.segment<3>(wrenchStart(contactIndex) + 3);
-  }
-  void setWrenchContactEwrtParam(vector_t& input,
-                                 const vector6_t& wrenchContactEwrtParam,
-                                 size_t contactIndex) const override {
-    input.segment<6>(wrenchStart(contactIndex)) = wrenchContactEwrtParam;
-  }
-  void setForceContactEwrtParam(vector_t& input,
-                                const vector3_t& forceContactEwrtParam,
-                                size_t contactIndex) const override {
-    input.segment<3>(wrenchStart(contactIndex)) = forceContactEwrtParam;
-  }
-  void setTorqueContactEwrtParam(vector_t& input,
-                                 const vector3_t& torqueContactEwrtParam,
-                                 size_t contactIndex) const override {
-    input.segment<3>(wrenchStart(contactIndex) + 3) = torqueContactEwrtParam;
+    return answers_.tangentScale *
+           test::QuaternionLayoutRobotModel::getPinocchioTangentJacobian(state);
   }
 
  private:
   // For clone().
   ProbeRobotModel(const ProbeRobotModel& other) = default;
-
-  Eigen::Index jointDim() const {
-    return static_cast<Eigen::Index>(getJointDim());
-  }
-  Eigen::Index wrenchStart(size_t contactIndex) const {
-    return static_cast<Eigen::Index>(
-        getContactWrenchStartIndices(contactIndex));
-  }
 
   ProbeAnswers answers_;
 };

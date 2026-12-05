@@ -33,10 +33,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <optional>
 
 #include "Eigen/Core"
-#include "Eigen/Geometry"
 #include "absl/base/nullability.h"
 #include "absl/log/absl_check.h"
-#include "absl/status/statusor.h"
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
 #include "ocs2_core/manifold/UnitQuaternionMath.h"
@@ -45,7 +43,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/config/weights/StateInputLayout.h"
-#include "legged_common_mpc/orientation/BaseOrientation.h"
 #include "legged_common_mpc/orientation/EulerBoundary.h"
 
 // The quaternion layouts of both MPCs (design section 2.3 of
@@ -93,11 +90,13 @@ inline TuningLayout quaternionLayoutOf(const ModelSettings& settings,
  * CentroidalMpcRobotModel aborts. The centroidal base twist and a centroidal
  * knot's planar command need the centroidal momentum matrix, which this model
  * does not have: they are zero, and the base velocity of
- * getGeneralizedVelocities() is zero. `modelSettings` is retained by the base
- * class and must outlive the model. Its const functions are safe to call
+ * getGeneralizedVelocities() is zero. The quaternion accessors are
+ * MpcRobotModelBase's defaults. A test's probe model derives from it and
+ * overrides only what it probes. `modelSettings` is retained by the base class
+ * and must outlive the model. Its const functions are safe to call
  * concurrently.
  */
-class QuaternionLayoutRobotModel final : public MpcRobotModelBase<scalar_t> {
+class QuaternionLayoutRobotModel : public MpcRobotModelBase<scalar_t> {
  public:
   /** The model of the quaternion layout of the MPC `mpc`
    * (quaternionLayoutOf()). */
@@ -116,22 +115,10 @@ class QuaternionLayoutRobotModel final : public MpcRobotModelBase<scalar_t> {
   QuaternionLayoutRobotModel(const ModelSettings& modelSettings,
                              StateInputLayout::Mpc mpc,
                              const TuningLayout& placedLayout)
-      : MpcRobotModelBase<scalar_t>(
-            modelSettings,
-            MpcRobotModelDimensions{
-                .stateDim = getTuningLayoutStateDim(placedLayout),
-                .inputDim =
-                    inputDimension(stateInputLayout(modelSettings, mpc)),
-                .configurationDim =
-                    kBaseConfigurationDim + modelSettings.mpc_joint_dim,
-                .velocityDim = kBaseVelocityDim + modelSettings.mpc_joint_dim},
-            placedLayout),
-        mpc_(mpc),
-        orientationStart_(
-            stateStartOf(placedLayout, TuningSegmentKind::kEulerZyxOrientation)
-                .value_or(0)),
-        angularVelocityStart_(stateStartOf(
-            placedLayout, TuningSegmentKind::kZyxOrderedAngularVelocity)) {}
+      : QuaternionLayoutRobotModel(modelSettings,
+                                   mpc,
+                                   placedLayout,
+                                   /*extraGeneralizedVelocityEntries=*/0) {}
   ~QuaternionLayoutRobotModel() override = default;
   QuaternionLayoutRobotModel& operator=(const QuaternionLayoutRobotModel&) =
       delete;
@@ -201,7 +188,8 @@ class QuaternionLayoutRobotModel final : public MpcRobotModelBase<scalar_t> {
     }
     vector_t generalizedVelocities =
         vector_t::Zero(static_cast<Eigen::Index>(getVelocityDim()));
-    generalizedVelocities.tail(jointDim()) = getJointVelocities(state, input);
+    generalizedVelocities.segment(kBaseVelocityDim, jointDim()) =
+        getJointVelocities(state, input);
     return generalizedVelocities;
   }
 
@@ -245,39 +233,6 @@ class QuaternionLayoutRobotModel final : public MpcRobotModelBase<scalar_t> {
   void adaptPosBaseRtWorldEwrtWorldZ(
       vector_t& state, scalar_t errPosBaseRtWorldEwrtWorldZ) const override {
     state(baseStart() + 2) += errPosBaseRtWorldEwrtWorldZ;
-  }
-
-  vector4_t getQuatBaseRtWorldXyzw(const vector_t& state) const override {
-    return safelyNormalizedQuaternion(
-        vector4_t(state.segment<4>(orientationStart())));
-  }
-  void setQuatBaseRtWorldXyzw(
-      vector_t& state, const vector4_t& quatBaseRtWorldXyzw) const override {
-    state.segment<4>(orientationStart()) =
-        safelyNormalizedQuaternion(quatBaseRtWorldXyzw);
-  }
-  scalar_t getYawBaseRtWorld(const vector_t& state) const override {
-    return yawOf(getQuatBaseRtWorldXyzw(state));
-  }
-  vector6_t getPoseeulerzyxBaseRtWorld(const vector_t& state) const override {
-    vector6_t poseeulerzyxBaseRtWorld;
-    poseeulerzyxBaseRtWorld << getPosBaseRtWorldEwrtWorld(state),
-        getEulerzyxBaseRtWorld(state);
-    return poseeulerzyxBaseRtWorld;
-  }
-  void setPoseeulerzyxBaseRtWorld(
-      vector_t& state,
-      const vector6_t& poseeulerzyxBaseRtWorld) const override {
-    setPosBaseRtWorldEwrtWorld(state, poseeulerzyxBaseRtWorld.head<3>());
-    setEulerzyxBaseRtWorld(state, poseeulerzyxBaseRtWorld.tail<3>());
-  }
-  vector3_t getEulerzyxBaseRtWorld(const vector_t& state) const override {
-    return eulerZyxFromQuaternion(getQuatBaseRtWorldXyzw(state));
-  }
-  void setEulerzyxBaseRtWorld(
-      vector_t& state, const vector3_t& eulerzyxBaseRtWorld) const override {
-    state.segment<4>(orientationStart()) =
-        quaternionFromEulerZyx(eulerzyxBaseRtWorld);
   }
 
   vector3_t getAngvelBaseRtWorldEwrtBase(const vector_t& state) const override {
@@ -342,108 +297,46 @@ class QuaternionLayoutRobotModel final : public MpcRobotModelBase<scalar_t> {
                      twistBaseRtWorldEwrtWorld(5));
   }
 
-  absl::StatusOr<vector_t> stateFromTuning(
-      const vector_t& tuningVector) const override {
-    return stateFromTuningLayout(tuningVector, getTuningLayout());
-  }
-  absl::StatusOr<vector_t> tuningFromState(
-      const vector_t& state) const override {
-    return tuningLayoutFromState(state, getTuningLayout());
-  }
-  vector_t interpolateStateTrajectory(
-      scalar_t time,
-      const scalar_array_t& times,
-      const vector_array_t& states) const override {
-    return interpolateWithSlerpedQuatBaseRtWorld(time, times, states);
-  }
-  vector_t getNeutralState() const override {
-    vector_t state = vector_t::Zero(static_cast<Eigen::Index>(getStateDim()));
-    state.segment<4>(orientationStart()) = vector4_t(0.0, 0.0, 0.0, 1.0);
-    return state;
-  }
+ protected:
+  /**
+   * The model of `placedLayout` (as above) whose getVelocityDim() is
+   * `extraGeneralizedVelocityEntries` more than Pinocchio's 6 + nj, for a probe
+   * that a consumer refuses a velocity that is not Pinocchio's: the extra
+   * entries are rows of zeros in getPinocchioTangentJacobian(), and no test
+   * reads v of such a model.
+   */
+  QuaternionLayoutRobotModel(const ModelSettings& modelSettings,
+                             StateInputLayout::Mpc mpc,
+                             const TuningLayout& placedLayout,
+                             size_t extraGeneralizedVelocityEntries)
+      : MpcRobotModelBase<scalar_t>(
+            modelSettings,
+            MpcRobotModelDimensions{
+                .stateDim = getTuningLayoutStateDim(placedLayout),
+                .inputDim =
+                    inputDimension(stateInputLayout(modelSettings, mpc)),
+                .configurationDim =
+                    kBaseConfigurationDim + modelSettings.mpc_joint_dim,
+                .velocityDim = kBaseVelocityDim + modelSettings.mpc_joint_dim +
+                               extraGeneralizedVelocityEntries},
+            placedLayout),
+        mpc_(mpc),
+        orientationStart_(
+            stateStartOf(placedLayout, TuningSegmentKind::kEulerZyxOrientation)
+                .value_or(0)),
+        angularVelocityStart_(stateStartOf(
+            placedLayout, TuningSegmentKind::kZyxOrderedAngularVelocity)) {}
 
-  matrix_t getBaseRotationTangentJacobian(
-      const vector_t& state) const override {
-    return configurationTangentLift(
-        vector4_t(state.segment<4>(orientationStart())));
-  }
-  matrix_t getPinocchioTangentJacobian(const vector_t& state) const override {
-    // q = [p_W, xi_hat, q_j]: the position and the joints are their own
-    // tangent, the quaternion's is E^+(xi) dxi.
-    matrix_t jacobian =
-        matrix_t::Zero(static_cast<Eigen::Index>(getVelocityDim()),
-                       static_cast<Eigen::Index>(getStateDim()));
-    jacobian.block<3, 3>(0, baseStart()).setIdentity();
-    jacobian.block<3, 4>(3, orientationStart()) =
-        getBaseRotationTangentJacobian(state);
-    jacobian.block(kBaseVelocityDim, jointStart(), jointDim(), jointDim())
-        .setIdentity();
-    return jacobian;
-  }
-  void fillGeneralizedCoordinatesFromMeasurement(
-      const vector3_t& posBaseRtWorldEwrtWorld,
-      const vector4_t& quatBaseRtWorldXyzw,
-      const vector_t& jointPositions,
-      Eigen::Ref<vector_t> q) const override {
-    q.head<3>() = posBaseRtWorldEwrtWorld;
-    q.segment<4>(kBaseTranslationDim) =
-        safelyNormalizedQuaternion(quatBaseRtWorldXyzw);
-    q.tail(jointDim()) = jointPositions;
-  }
-  void fillGeneralizedVelocitiesFromMeasurement(
-      const vector4_t& quatBaseRtWorldXyzw,
-      const vector3_t& linvelBaseRtWorldEwrtBase,
-      const vector3_t& angvelBaseRtWorldEwrtBase,
-      const vector_t& jointVelocities,
-      Eigen::Ref<vector_t> v) const override {
-    v.head<3>() =
-        quaternion_t(safelyNormalizedQuaternion(quatBaseRtWorldXyzw)) *
-        linvelBaseRtWorldEwrtBase;
-    v.segment<3>(kBaseTranslationDim) = angvelBaseRtWorldEwrtBase;
-    v.tail(jointDim()) = jointVelocities;
-  }
-
-  vector6_t getWrenchContactEwrtParam(const vector_t& input,
-                                      size_t contactIndex) const override {
-    return input.segment<6>(wrenchStart(contactIndex));
-  }
-  vector3_t getForceContactEwrtParam(const vector_t& input,
-                                     size_t contactIndex) const override {
-    return input.segment<3>(wrenchStart(contactIndex));
-  }
-  vector3_t getTorqueContactEwrtParam(const vector_t& input,
-                                      size_t contactIndex) const override {
-    return input.segment<3>(wrenchStart(contactIndex) + 3);
-  }
-  void setWrenchContactEwrtParam(vector_t& input,
-                                 const vector6_t& wrenchContactEwrtParam,
-                                 size_t contactIndex) const override {
-    input.segment<6>(wrenchStart(contactIndex)) = wrenchContactEwrtParam;
-  }
-  void setForceContactEwrtParam(vector_t& input,
-                                const vector3_t& forceContactEwrtParam,
-                                size_t contactIndex) const override {
-    input.segment<3>(wrenchStart(contactIndex)) = forceContactEwrtParam;
-  }
-  void setTorqueContactEwrtParam(vector_t& input,
-                                 const vector3_t& torqueContactEwrtParam,
-                                 size_t contactIndex) const override {
-    input.segment<3>(wrenchStart(contactIndex) + 3) = torqueContactEwrtParam;
-  }
-
- private:
-  // For clone(): every member copied, the reference to the ModelSettings
-  // included.
+  // For clone(), and for the clone() of a derived model: every member copied,
+  // the reference to the ModelSettings included.
   QuaternionLayoutRobotModel(const QuaternionLayoutRobotModel& other) = default;
 
+ private:
   bool isCentroidal() const {
     return mpc_ == StateInputLayout::Mpc::kCentroidal;
   }
   Eigen::Index baseStart() const {
     return static_cast<Eigen::Index>(getBaseStartindex());
-  }
-  Eigen::Index orientationStart() const {
-    return static_cast<Eigen::Index>(orientationStart_);
   }
   Eigen::Index jointStart() const {
     return static_cast<Eigen::Index>(getJointStartindex());
@@ -457,10 +350,6 @@ class QuaternionLayoutRobotModel final : public MpcRobotModelBase<scalar_t> {
   // The whole body's dp_W, after q.
   Eigen::Index baseLinearVelocityStart() const {
     return static_cast<Eigen::Index>(getConfigurationDim());
-  }
-  Eigen::Index wrenchStart(size_t contactIndex) const {
-    return static_cast<Eigen::Index>(
-        getContactWrenchStartIndices(contactIndex));
   }
 
   /** Fails the test, reporting `caller`: the state has no base angular

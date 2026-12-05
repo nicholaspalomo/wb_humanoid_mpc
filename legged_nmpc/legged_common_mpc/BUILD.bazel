@@ -459,8 +459,8 @@ cc_library(
         ":controller_event",
         ":legged_common_mpc_types",
         ":mpc_reset_supervisor",
-        # The Euler boundary and the tuning layout of the robot models (common/MpcRobotModelBase.h) and of
-        # config/weights/StateInputLayout.h.
+        # The base orientation, the Euler boundary and the tuning layout of the robot models
+        # (common/MpcRobotModelBase.h) and of config/weights/StateInputLayout.h.
         ":orientation",
         # The state layout tag of the CppAD library folder (config/model/ModelSettingsFromConfig.cpp).
         ":state_layout",
@@ -2755,7 +2755,6 @@ cc_library(
         "//lib/ocs2:ocs2_core_types",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/log:absl_check",
-        "@abseil-cpp//absl/status:statusor",
         "@eigen",
         "@googletest//:gtest",
     ],
@@ -2775,7 +2774,6 @@ cc_library(
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_core_types",
         "@abseil-cpp//absl/base:nullability",
-        "@abseil-cpp//absl/status:statusor",
         "@eigen",
     ],
 )

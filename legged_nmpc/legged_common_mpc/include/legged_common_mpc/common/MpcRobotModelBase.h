@@ -35,6 +35,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 
 #include "Eigen/Core"
+#include "Eigen/Geometry"
 #include "absl/base/nullability.h"
 #include "absl/base/optimization.h"
 #include "absl/container/flat_hash_map.h"
@@ -49,9 +50,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/manifold/UnitQuaternionMath.h"
 #include "ocs2_core/misc/LinearInterpolation.h"
 #include "ocs2_core/reference/TargetTrajectories.h"
+#include "ocs2_robotic_tools/common/RotationTransforms.h"
 
 #include "legged_common_mpc/common/ModelSettings.h"
 #include "legged_common_mpc/common/Types.h"
+#include "legged_common_mpc/orientation/BaseOrientation.h"
 #include "legged_common_mpc/orientation/EulerBoundary.h"  // NOLINT(euler-boundary): Euler boundary accessor (design section 4.2)
 
 namespace ocs2::legged {
@@ -141,6 +144,16 @@ inline constexpr int kTwistYawRateIndex = kPositionDim + kZAxisIndex;
  * setTurnAngvelBaseRtWorldEwrtBase) are for the human-facing inputs and
  * outputs only (commands and their knots, the locomotion-heuristic seam,
  * telemetry and display), and are in double precision for every SCALAR_T.
+ *
+ * Defaults. The orientation, Euler boundary, tuning, interpolation, tangent map
+ * and measurement accessors have default implementations for the quaternion
+ * layout above, read through the start indices: the position at
+ * getBaseStartindex(), the quaternion at getBaseOrientationStartIndex(), the
+ * joint angles at getJointStartindex(), and the Pinocchio configuration and
+ * velocity [p_W, xi, q_j] and [v_W, w_B, dq_j]. The input accessors default to
+ * one 6-DoF wrench [f, tau] per contact, at getContactForceStartIndices() and
+ * getContactMomentStartIndices(). A model overrides only what its layout does
+ * differently.
  */
 template <typename SCALAR_T>
 class MpcRobotModelBase {
@@ -303,7 +316,11 @@ class MpcRobotModelBase {
    * conditional on the squared norm, so safe on a tape).
    */
   virtual VECTOR4_T<SCALAR_T> getQuatBaseRtWorldXyzw(
-      const VECTOR_T<SCALAR_T>& state) const = 0;
+      const VECTOR_T<SCALAR_T>& state) const {
+    return safelyNormalizedQuaternion(
+        VECTOR4_T<SCALAR_T>(state.template segment<kQuaternionCoefficients>(
+            getBaseOrientationStartIndex())));
+  }
 
   /**
    * Writes the base orientation `quatBaseRtWorldXyzw` (quaternion coefficients
@@ -311,7 +328,10 @@ class MpcRobotModelBase {
    * is kept: xi and -xi are the same rotation.
    */
   virtual void setQuatBaseRtWorldXyzw(
-      vector_t& state, const vector4_t& quatBaseRtWorldXyzw) const = 0;
+      vector_t& state, const vector4_t& quatBaseRtWorldXyzw) const {
+    state.segment<kQuaternionCoefficients>(getBaseOrientationStartIndex()) =
+        safelyNormalizedQuaternion(quatBaseRtWorldXyzw);
+  }
 
   /**
    * The heading of the base in `state` [rad]: the twist heading
@@ -323,7 +343,9 @@ class MpcRobotModelBase {
    * all of them wrap-safe (cos and sin, wrapped differences,
    * moduloAngleWithReference). Double precision for every SCALAR_T.
    */
-  virtual scalar_t getYawBaseRtWorld(const vector_t& state) const = 0;
+  virtual scalar_t getYawBaseRtWorld(const vector_t& state) const {
+    return yawOf(getDoubleQuatBaseRtWorldXyzw(state));
+  }
 
   // The Euler boundary (quaternion_base_orientation/README.md, section 4.2)
 
@@ -333,7 +355,12 @@ class MpcRobotModelBase {
    * eulerZyxFromQuaternion of the orientation (orientation/EulerBoundary.h), so
    * the yaw and the roll are in (-pi, pi] and the pitch in [-pi/2, pi/2].
    */
-  virtual vector6_t getPoseeulerzyxBaseRtWorld(const vector_t& state) const = 0;
+  virtual vector6_t getPoseeulerzyxBaseRtWorld(const vector_t& state) const {
+    vector6_t poseeulerzyxBaseRtWorld;
+    poseeulerzyxBaseRtWorld << state.segment<kPositionDim>(getBaseStartindex()),
+        getEulerzyxBaseRtWorld(state);
+    return poseeulerzyxBaseRtWorld;
+  }
 
   /**
    * Writes the base pose [x, y, z, yaw, pitch, roll] into `state`:
@@ -343,16 +370,26 @@ class MpcRobotModelBase {
    * of a turn are at most pi / 2 apart (the target calculators subdivide them).
    */
   virtual void setPoseeulerzyxBaseRtWorld(
-      vector_t& state, const vector6_t& poseeulerzyxBaseRtWorld) const = 0;
+      vector_t& state, const vector6_t& poseeulerzyxBaseRtWorld) const {
+    state.segment<kPositionDim>(getBaseStartindex()) =
+        poseeulerzyxBaseRtWorld.head<kPositionDim>();
+    setEulerzyxBaseRtWorld(state,
+                           poseeulerzyxBaseRtWorld.tail<kEulerAnglesZyxDim>());
+  }
 
   /** The ZYX Euler angles (yaw, pitch, roll) of the base in `state`, as
    * getPoseeulerzyxBaseRtWorld(). */
-  virtual vector3_t getEulerzyxBaseRtWorld(const vector_t& state) const = 0;
+  virtual vector3_t getEulerzyxBaseRtWorld(const vector_t& state) const {
+    return eulerZyxFromQuaternion(getDoubleQuatBaseRtWorldXyzw(state));
+  }
 
   /** Writes the ZYX Euler angles (yaw, pitch, roll) of the base into `state`,
    * as setPoseeulerzyxBaseRtWorld(). */
   virtual void setEulerzyxBaseRtWorld(
-      vector_t& state, const vector3_t& eulerzyxBaseRtWorld) const = 0;
+      vector_t& state, const vector3_t& eulerzyxBaseRtWorld) const {
+    state.segment<kQuaternionCoefficients>(getBaseOrientationStartIndex()) =
+        quaternionFromEulerZyx(eulerzyxBaseRtWorld);
+  }
   // NOLINTEND(euler-boundary)
 
   // Base angular velocity (a state that holds the base velocity)
@@ -468,7 +505,9 @@ class MpcRobotModelBase {
    * entries.
    */
   virtual absl::StatusOr<vector_t> stateFromTuning(
-      const vector_t& tuningVector) const = 0;
+      const vector_t& tuningVector) const {
+    return stateFromTuningLayout(tuningVector, tuningLayout_);
+  }
 
   /**
    * The tuning-layout vector of `state`, the inverse of stateFromTuning()
@@ -477,7 +516,9 @@ class MpcRobotModelBase {
    * getStateDim() entries.
    */
   virtual absl::StatusOr<vector_t> tuningFromState(
-      const vector_t& state) const = 0;
+      const vector_t& state) const {
+    return tuningLayoutFromState(state, tuningLayout_);
+  }
 
   // Interpolation
 
@@ -496,18 +537,51 @@ class MpcRobotModelBase {
    * TargetTrajectories::getDesiredState bit for bit), but the orientation,
    * which is slerped along the shorter way (ocs2::quaternionSlerp, the state
    * manifold's interpolate() bit for bit). `times` and `states` have the same,
-   * nonzero size.
+   * nonzero size. The default slerps the quaternion at
+   * getBaseOrientationStartIndex() between the two states of the segment;
+   * outside the times, at a node and between states of different sizes the
+   * linear result is kept, which is then one of the states.
    */
   virtual vector_t interpolateStateTrajectory(
       scalar_t time,
       // NOLINTNEXTLINE(absl-span-param): LinearInterpolation::interpolate takes const std::vector<T>&
       const scalar_array_t& times,
       // NOLINTNEXTLINE(absl-span-param): LinearInterpolation::interpolate takes const std::vector<T>&
-      const vector_array_t& states) const = 0;
+      const vector_array_t& states) const {
+    vector_t interpolated =
+        LinearInterpolation::interpolate(time, times, states);
+    if (states.size() <= 1) return interpolated;
+    const LinearInterpolation::index_alpha_t indexAlpha =
+        LinearInterpolation::timeSegment(time, times);
+    const vector_t& left = states[static_cast<size_t>(indexAlpha.first)];
+    const vector_t& right = states[static_cast<size_t>(indexAlpha.first) + 1];
+    // LinearInterpolation's alpha weighs the left state: 1 at its time, 0 at
+    // the right state's.
+    if (left.size() != right.size() || indexAlpha.second >= 1.0 ||
+        indexAlpha.second <= 0.0) {
+      return interpolated;
+    }
+    const Eigen::Index start =
+        static_cast<Eigen::Index>(getBaseOrientationStartIndex());
+    const vector4_t leftQuatBaseRtWorldXyzw =
+        left.segment<kQuaternionCoefficients>(start);
+    const vector4_t rightQuatBaseRtWorldXyzw =
+        right.segment<kQuaternionCoefficients>(start);
+    interpolated.segment<kQuaternionCoefficients>(start) =
+        quaternionSlerp<scalar_t>(leftQuatBaseRtWorldXyzw,
+                                  rightQuatBaseRtWorldXyzw,
+                                  1.0 - indexAlpha.second);
+    return interpolated;
+  }
 
   /** The state at rest at the origin: zero positions, momenta, velocities and
    * joint angles, the identity orientation. */
-  virtual vector_t getNeutralState() const = 0;
+  virtual vector_t getNeutralState() const {
+    vector_t state = vector_t::Zero(getStateDim());
+    state.segment<kQuaternionCoefficients>(getBaseOrientationStartIndex()) =
+        vector4_t(0.0, 0.0, 0.0, 1.0);
+    return state;
+  }
 
   // Tangent maps
 
@@ -517,8 +591,11 @@ class MpcRobotModelBase {
    * G^T(xi) / |xi|^2 (configurationTangentLift(),
    * orientation/BaseOrientation.h).
    */
-  virtual matrix_t getBaseRotationTangentJacobian(
-      const vector_t& state) const = 0;
+  virtual matrix_t getBaseRotationTangentJacobian(const vector_t& state) const {
+    return configurationTangentLift(
+        vector4_t(state.segment<kQuaternionCoefficients>(
+            getBaseOrientationStartIndex())));
+  }
 
   /**
    * d(Pinocchio configuration tangent) / d(state), getVelocityDim() x
@@ -527,7 +604,18 @@ class MpcRobotModelBase {
    * position and the joint slots, E^+(xi) (getBaseRotationTangentJacobian()) on
    * the quaternion's.
    */
-  virtual matrix_t getPinocchioTangentJacobian(const vector_t& state) const = 0;
+  virtual matrix_t getPinocchioTangentJacobian(const vector_t& state) const {
+    const Eigen::Index jointDim = static_cast<Eigen::Index>(getJointDim());
+    matrix_t jacobian = matrix_t::Zero(getVelocityDim(), getStateDim());
+    jacobian.block<kPositionDim, kPositionDim>(0, getBaseStartindex())
+        .setIdentity();
+    jacobian.block<kRotationTangentDim, kQuaternionCoefficients>(
+        kPositionDim, getBaseOrientationStartIndex()) =
+        getBaseRotationTangentJacobian(state);
+    jacobian.block(kPoseTangentDim, getJointStartindex(), jointDim, jointDim)
+        .setIdentity();
+    return jacobian;
+  }
 
   // Realtime measurement helpers
   /*
@@ -550,7 +638,12 @@ class MpcRobotModelBase {
       const vector3_t& posBaseRtWorldEwrtWorld,
       const vector4_t& quatBaseRtWorldXyzw,
       const vector_t& jointPositions,
-      Eigen::Ref<vector_t> q) const = 0;
+      Eigen::Ref<vector_t> q) const {
+    q.head<kPositionDim>() = posBaseRtWorldEwrtWorld;
+    q.segment<kQuaternionCoefficients>(kPositionDim) =
+        safelyNormalizedQuaternion(quatBaseRtWorldXyzw);
+    q.tail(modelSettings.mpc_joint_dim) = jointPositions;
+  }
 
   /**
    * Writes the Pinocchio velocity v = [R(xi_hat) linvelBaseRtWorldEwrtBase,
@@ -564,7 +657,13 @@ class MpcRobotModelBase {
       const vector3_t& linvelBaseRtWorldEwrtBase,
       const vector3_t& angvelBaseRtWorldEwrtBase,
       const vector_t& jointVelocities,
-      Eigen::Ref<vector_t> v) const = 0;
+      Eigen::Ref<vector_t> v) const {
+    const quaternion_t quatBaseRtWorld(
+        safelyNormalizedQuaternion(quatBaseRtWorldXyzw));
+    v.head<kPositionDim>() = quatBaseRtWorld * linvelBaseRtWorldEwrtBase;
+    v.segment<kRotationTangentDim>(kPositionDim) = angvelBaseRtWorldEwrtBase;
+    v.tail(modelSettings.mpc_joint_dim) = jointVelocities;
+  }
 
   // Contacts
   /**
@@ -583,7 +682,10 @@ class MpcRobotModelBase {
    * model.
    */
   virtual VECTOR6_T<SCALAR_T> getWrenchContactEwrtParam(
-      const VECTOR_T<SCALAR_T>& input, size_t contactIndex) const = 0;
+      const VECTOR_T<SCALAR_T>& input, size_t contactIndex) const {
+    return input.segment(getContactWrenchStartIndices(contactIndex),
+                         kWrenchDim);
+  }
 
   /** Returns the frame getWrenchContactEwrtParam() is expressed in: world axes
    * unless a model overrides it. */
@@ -593,25 +695,39 @@ class MpcRobotModelBase {
   }
 
   virtual VECTOR3_T<SCALAR_T> getForceContactEwrtParam(
-      const VECTOR_T<SCALAR_T>& input, size_t contactIndex) const = 0;
+      const VECTOR_T<SCALAR_T>& input, size_t contactIndex) const {
+    return input.segment(getContactForceStartIndices(contactIndex), kForceDim);
+  }
 
   virtual VECTOR3_T<SCALAR_T> getTorqueContactEwrtParam(
-      const VECTOR_T<SCALAR_T>& input, size_t contactIndex) const = 0;
+      const VECTOR_T<SCALAR_T>& input, size_t contactIndex) const {
+    return input.segment(getContactMomentStartIndices(contactIndex),
+                         kTorqueDim);
+  }
 
   virtual void setWrenchContactEwrtParam(
       VECTOR_T<SCALAR_T>& input,
       const VECTOR6_T<SCALAR_T>& wrenchContactEwrtParam,
-      size_t contactIndex) const = 0;
+      size_t contactIndex) const {
+    input.segment(getContactWrenchStartIndices(contactIndex), kWrenchDim) =
+        wrenchContactEwrtParam;
+  }
 
   virtual void setForceContactEwrtParam(
       VECTOR_T<SCALAR_T>& input,
       const VECTOR3_T<SCALAR_T>& forceContactEwrtParam,
-      size_t contactIndex) const = 0;
+      size_t contactIndex) const {
+    input.segment(getContactForceStartIndices(contactIndex), kForceDim) =
+        forceContactEwrtParam;
+  }
 
   virtual void setTorqueContactEwrtParam(
       VECTOR_T<SCALAR_T>& input,
       const VECTOR3_T<SCALAR_T>& torqueContactEwrtParam,
-      size_t contactIndex) const = 0;
+      size_t contactIndex) const {
+    input.segment(getContactMomentStartIndices(contactIndex), kTorqueDim) =
+        torqueContactEwrtParam;
+  }
 
   // State-aware world-frame contact accessors
 
@@ -699,43 +815,12 @@ class MpcRobotModelBase {
   // the ModelSettings included.
   MpcRobotModelBase(const MpcRobotModelBase& rhs) = default;
 
-  /**
-   * interpolateStateTrajectory() of a layout whose orientation quaternion
-   * starts at getBaseOrientationStartIndex(): LinearInterpolation of every row,
-   * then the orientation slerped between the two states of the segment. Outside
-   * the times, at a node and between states of different sizes the linear
-   * result is kept, which is then one of the states.
-   */
-  vector_t interpolateWithSlerpedQuatBaseRtWorld(
-      scalar_t time,
-      // NOLINTNEXTLINE(absl-span-param): LinearInterpolation::interpolate takes const std::vector<T>&
-      const scalar_array_t& times,
-      // NOLINTNEXTLINE(absl-span-param): LinearInterpolation::interpolate takes const std::vector<T>&
-      const vector_array_t& states) const {
-    vector_t interpolated =
-        LinearInterpolation::interpolate(time, times, states);
-    if (states.size() <= 1) return interpolated;
-    const LinearInterpolation::index_alpha_t indexAlpha =
-        LinearInterpolation::timeSegment(time, times);
-    const vector_t& left = states[static_cast<size_t>(indexAlpha.first)];
-    const vector_t& right = states[static_cast<size_t>(indexAlpha.first) + 1];
-    // LinearInterpolation's alpha weighs the left state: 1 at its time, 0 at
-    // the right state's.
-    if (left.size() != right.size() || indexAlpha.second >= 1.0 ||
-        indexAlpha.second <= 0.0) {
-      return interpolated;
-    }
-    const Eigen::Index start =
-        static_cast<Eigen::Index>(getBaseOrientationStartIndex());
-    const vector4_t leftQuatBaseRtWorldXyzw =
-        left.segment<kQuaternionCoefficients>(start);
-    const vector4_t rightQuatBaseRtWorldXyzw =
-        right.segment<kQuaternionCoefficients>(start);
-    interpolated.segment<kQuaternionCoefficients>(start) =
-        quaternionSlerp<scalar_t>(leftQuatBaseRtWorldXyzw,
-                                  rightQuatBaseRtWorldXyzw,
-                                  1.0 - indexAlpha.second);
-    return interpolated;
+  /** getQuatBaseRtWorldXyzw()'s default of a state in double precision, for
+   * every SCALAR_T. */
+  vector4_t getDoubleQuatBaseRtWorldXyzw(const vector_t& state) const {
+    return safelyNormalizedQuaternion(
+        vector4_t(state.segment<kQuaternionCoefficients>(
+            getBaseOrientationStartIndex())));
   }
 
  public:
