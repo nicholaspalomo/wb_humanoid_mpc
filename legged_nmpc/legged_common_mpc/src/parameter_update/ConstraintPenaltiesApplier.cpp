@@ -86,13 +86,10 @@ constexpr std::array<absl::string_view, 11> kFields = {
 bool carriesContactTerm(const OptimalControlProblem& ocp,
                         absl::Span<const std::string> contactNames,
                         absl::string_view suffix) {
-  for (const std::string& footName : contactNames) {
-    if (carriesTerm(*ocp.softConstraintPtr,
-                    contact_term::name(footName, suffix))) {
-      return true;
-    }
-  }
-  return false;
+  return carriesAnyFootTerm(*ocp.softConstraintPtr, contactNames,
+                            [suffix](absl::string_view footName) {
+                              return contact_term::name(footName, suffix);
+                            });
 }
 
 /** The penalties a reload writes; each is empty when its term is not carried or

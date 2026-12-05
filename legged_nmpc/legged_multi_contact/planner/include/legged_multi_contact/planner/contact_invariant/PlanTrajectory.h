@@ -72,6 +72,11 @@ struct PlanConversion {
   std::string planner;
 };
 
+/** The configuration of the MPC state `state` of `model` by joint name: the
+ * base pose (the quaternion normalized) and the MPC's joints. */
+RobotConfiguration configurationOf(const MpcRobotModelBase<scalar_t>& model,
+                                   const vector_t& state);
+
 /**
  * The plan of `trajectory` (multi_contact_plan.proto): the knots' base pose,
  * joints (the MPC's, by name), joint velocities, momenta (the MPC's

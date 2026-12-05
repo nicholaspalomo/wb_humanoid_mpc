@@ -31,8 +31,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
 #include <cstddef>
-#include <exception>
-#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -40,7 +38,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "absl/base/nullability.h"
-#include "absl/functional/function_ref.h"
 #include "absl/log/check.h"
 #include "absl/log/log.h"
 #include "absl/memory/memory.h"
@@ -108,9 +105,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/ModelSettings.h"
 #include "legged_common_mpc/common/MpcFormulationConfig.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
+#include "legged_common_mpc/common/SetUpExceptions.h"
 #include "legged_common_mpc/common/StateManifoldFactory.h"
 #include "legged_common_mpc/common/StatusMacros.h"
 #include "legged_common_mpc/common/Types.h"
+#include "legged_common_mpc/config/ConfigFiles.h"
 #include "legged_common_mpc/config/contact_planning/ContactPlanningFromConfig.h"
 #include "legged_common_mpc/config/costs/ContactsFromConfig.h"
 #include "legged_common_mpc/config/costs/JointMimicFromConfig.h"
@@ -144,6 +143,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/locomotion_heuristics/LocomotionHeuristicFormulation.h"
 #include "legged_common_mpc/locomotion_heuristics/LocomotionHeuristicLayer.h"
 #include "legged_common_mpc/locomotion_heuristics/LocomotionHeuristicModelParameters.h"
+#include "legged_common_mpc/parameter_update/OcpTermUpdates.h"
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 #include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_common_mpc/reference_manager/LegJointReference.h"
@@ -165,50 +165,15 @@ namespace ocs2::legged {
 
 namespace {
 
-/**
- * NotFound naming `path` when it does not exist; `what` says which of the
- * interface's inputs it is. Create() runs it on every input before anything
- * reads them: the model settings read the URDF as well as the task file, and a
- * missing file used to surface as whatever the first reader threw.
- */
-absl::Status checkInputFileExists(absl::string_view what,
-                                  absl::string_view path) {
-  if (!std::filesystem::exists(std::filesystem::path(path))) {
-    return absl::NotFoundError(
-        absl::StrCat("[CentroidalMpcInterface] ", what, " not found: ", path));
-  }
-  LOG(INFO) << "[CentroidalMpcInterface] " << what << ": " << path;
-  return absl::OkStatus();
-}
+// The name the interface prefixes its messages with, in brackets.
+constexpr absl::string_view kLogOwner = "CentroidalMpcInterface";
 
 /** checkInputFileExists() of the task and reference files the path forms of
  * Create() read. */
 absl::Status checkConfigFilesExist(absl::string_view taskFile,
                                    absl::string_view referenceFile) {
-  RETURN_IF_ERROR(checkInputFileExists("task file", taskFile));
-  return checkInputFileExists("reference file", referenceFile);
-}
-
-/**
- * Runs `steps`, the part of the set-up that builds the models and the problem
- * through OCS2 and Pinocchio, and returns their Status, or InvalidArgument with
- * what was thrown out of them: OCS2's model builders
- * (centroidal_model::createCentroidalModelInfo, the CppAD code generation of
- * the dynamics, the kinematics and the costs) report a model they cannot build
- * by throwing, and the set-up is where that becomes a Status. The configuration
- * itself is typed and converted without exceptions. Nothing here runs on the
- * solver or realtime threads.
- */
-absl::Status catchingModelBuilderExceptions(
-    absl::FunctionRef<absl::Status()> steps) {
-  // NOLINTNEXTLINE(exceptions): OCS2's model builders report a model they cannot build by throwing; converted here, once.
-  try {
-    return steps();
-    // NOLINTNEXTLINE(exceptions): the boundary of the try above.
-  } catch (const std::exception& error) {
-    return absl::InvalidArgumentError(absl::StrCat(
-        "[CentroidalMpcInterface] the MPC was not set up: ", error.what()));
-  }
+  RETURN_IF_ERROR(checkInputFileExists(kLogOwner, "task file", taskFile));
+  return checkInputFileExists(kLogOwner, "reference file", referenceFile);
 }
 
 /** Logs the files of `config` as the textprotos they were read as: the verbose
@@ -389,7 +354,7 @@ CentroidalMpcInterface::build(
     Scope scope,
     std::optional<MultiContactPlanSource> planSource) {
   // The model settings read the URDF.
-  RETURN_IF_ERROR(checkInputFileExists("URDF file", urdfFile));
+  RETURN_IF_ERROR(checkInputFileExists(kLogOwner, "URDF file", urdfFile));
   // The task file's interface.verbose first: it decides the logging of the
   // model settings.
   ASSIGN_OR_RETURN(SolverSettings solverSettings,
@@ -409,7 +374,7 @@ CentroidalMpcInterface::build(
           std::move(config), std::move(modelSettings),
           std::move(solverSettings), std::string(urdfFile)));
   interface->planSource_ = std::move(planSource);
-  RETURN_IF_ERROR(catchingModelBuilderExceptions([&]() -> absl::Status {
+  RETURN_IF_ERROR(catchingSetUpExceptions(kLogOwner, [&]() -> absl::Status {
     // In this order: the robot models first; the reference manager and the
     // contact planner are built on the effective robot model, which the contact
     // input parameterization decides, and the problem on all three. The models
@@ -1854,51 +1819,26 @@ absl::Status CentroidalMpcInterface::addTaskSpaceKinematicsCosts(
 }
 
 std::vector<std::string> CentroidalMpcInterface::getCostNames() const {
-  std::vector<std::string> costNames;
-  for (const std::pair<const std::string, size_t>& term :
-       problemPtr_->costPtr->getTermNameMap()) {
-    costNames.emplace_back(term.first);
-  }
-  return costNames;
+  return termNamesOf(*problemPtr_->costPtr);
 }
 
 std::vector<std::string> CentroidalMpcInterface::getTerminalCostNames() const {
-  std::vector<std::string> terminalCostNames;
-  for (const std::pair<const std::string, size_t>& term :
-       problemPtr_->finalCostPtr->getTermNameMap()) {
-    terminalCostNames.emplace_back(term.first);
-  }
-  return terminalCostNames;
+  return termNamesOf(*problemPtr_->finalCostPtr);
 }
 
 std::vector<std::string> CentroidalMpcInterface::getStateSoftConstraintNames()
     const {
-  std::vector<std::string> costNames;
-  for (const std::pair<const std::string, size_t>& term :
-       problemPtr_->stateSoftConstraintPtr->getTermNameMap()) {
-    costNames.emplace_back(term.first);
-  }
-  return costNames;
+  return termNamesOf(*problemPtr_->stateSoftConstraintPtr);
 }
 
 std::vector<std::string> CentroidalMpcInterface::getSoftConstraintNames()
     const {
-  std::vector<std::string> costNames;
-  for (const std::pair<const std::string, size_t>& term :
-       problemPtr_->softConstraintPtr->getTermNameMap()) {
-    costNames.emplace_back(term.first);
-  }
-  return costNames;
+  return termNamesOf(*problemPtr_->softConstraintPtr);
 }
 
 std::vector<std::string> CentroidalMpcInterface::getEqualityConstraintNames()
     const {
-  std::vector<std::string> costNames;
-  for (const std::pair<const std::string, size_t>& term :
-       problemPtr_->equalityConstraintPtr->getTermNameMap()) {
-    costNames.emplace_back(term.first);
-  }
-  return costNames;
+  return termNamesOf(*problemPtr_->equalityConstraintPtr);
 }
 
 }  // namespace ocs2::legged

@@ -56,36 +56,20 @@ namespace ocs2::legged {
 namespace {
 
 /**
- * A target knot of the whole-body state of `model`: the base at the pose
- * `poseeulerzyxBaseRtWorld` ([x, y, z, yaw, pitch, roll]) and the joints at
- * `jointAngles` (one per joint of the model), every velocity zero.
- */
-vector_t restingTargetKnot(const MpcRobotModelBase<scalar_t>& model,
-                           const vector6_t& poseeulerzyxBaseRtWorld,
-                           const vector_t& jointAngles) {
-  vector_t knot = vector_t::Zero(model.getStateDim());
-  model.setPoseeulerzyxBaseRtWorld(knot, poseeulerzyxBaseRtWorld);
-  model.setJointAngles(knot, jointAngles);
-  return knot;
-}
-
-/**
- * restingTargetKnot() with the base moving at the world-frame planar velocity
+ * `restingKnot`, a TargetTrajectoriesCalculatorBase::restingTargetKnot() of
+ * `model`, with the base moving at the world-frame planar velocity
  * (`cmdLinvelBaseRtWorldEwrtWorldXy`) and turning at `cmdRateYawBaseRtWorld`
  * [rad/s] about the world z axis, the joints still.
  */
 vector_t movingTargetKnot(const MpcRobotModelBase<scalar_t>& model,
-                          const vector6_t& poseeulerzyxBaseRtWorld,
-                          const vector_t& jointAngles,
+                          vector_t restingKnot,
                           const vector2_t& cmdLinvelBaseRtWorldEwrtWorldXy,
                           scalar_t cmdRateYawBaseRtWorld) {
-  vector_t knot =
-      restingTargetKnot(model, poseeulerzyxBaseRtWorld, jointAngles);
   model.setLinvelBaseRtWorldEwrtWorld(
-      knot, vector3_t(cmdLinvelBaseRtWorldEwrtWorldXy(0),
-                      cmdLinvelBaseRtWorldEwrtWorldXy(1), 0.0));
-  model.setTurnAngvelBaseRtWorldEwrtBase(knot, cmdRateYawBaseRtWorld);
-  return knot;
+      restingKnot, vector3_t(cmdLinvelBaseRtWorldEwrtWorldXy(0),
+                             cmdLinvelBaseRtWorldEwrtWorldXy(1), 0.0));
+  model.setTurnAngvelBaseRtWorldEwrtBase(restingKnot, cmdRateYawBaseRtWorld);
+  return restingKnot;
 }
 
 }  // namespace
@@ -159,8 +143,8 @@ WBMpcTargetTrajectoriesCalculator::poseCommandToTargetTrajectories(
   stateTrajectory.reserve(knots.size());
   for (const PoseCommandKnot& knot : knots) {
     timeTrajectory.push_back(knot.time);
-    stateTrajectory.push_back(restingTargetKnot(
-        *mpcRobotModelPtr_, knot.poseeulerzyxBaseRtWorld, targetJointState_));
+    stateTrajectory.push_back(
+        restingTargetKnot(knot.poseeulerzyxBaseRtWorld, targetJointState_));
   }
 
   // desired input trajectory (just right dimensions, they are not used)
@@ -192,7 +176,8 @@ WBMpcTargetTrajectoriesCalculator::velocityCommandToTargetTrajectories(
   for (const VelocityCommandKnot& knot : knots) {
     timeTrajectory.push_back(knot.time);
     stateTrajectory.push_back(movingTargetKnot(
-        *mpcRobotModelPtr_, knot.poseeulerzyxBaseRtWorld, targetJointState_,
+        *mpcRobotModelPtr_,
+        restingTargetKnot(knot.poseeulerzyxBaseRtWorld, targetJointState_),
         knot.cmdLinvelBaseRtWorldEwrtWorldXy, knot.cmdRateYawBaseRtWorld));
   }
 

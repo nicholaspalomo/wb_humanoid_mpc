@@ -63,17 +63,6 @@ constexpr std::array<absl::string_view, 2> kFields = {
 };
 // LINT.ThenChange(//legged_nmpc/legged_mpc_config/task_file.proto)
 
-/** Whether `ocp` includes the foot cost of any foot of `contactNames`. */
-bool carriesFootCost(const OptimalControlProblem& ocp,
-                     absl::Span<const std::string> contactNames) {
-  for (const std::string& footName : contactNames) {
-    if (carriesTerm(*ocp.costPtr, taskSpaceKinematicsCostName(footName))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 }  // namespace
 
 absl::Span<const absl::string_view>
@@ -85,7 +74,8 @@ void CentroidalCostWeightsApplier::apply(HotUpdateTarget& target) {
   const mpc_config::TaskFile& task = target.task();
   const OptimalControlProblem& running = target.runningProblem();
   std::optional<TaskSpaceFootCostSettings> footCost;
-  if (carriesFootCost(running, target.contactNames())) {
+  if (carriesAnyFootTerm(*running.costPtr, target.contactNames(),
+                         &taskSpaceKinematicsCostName)) {
     footCost = convertedOrReported(
         taskSpaceFootCostFromConfig(task.task_space_foot_cost), target.source(),
         "task_space_foot_cost");

@@ -29,14 +29,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "pinocchio/fwd.hpp"  // forward declarations must be included first.
 
-#include <cstdlib>
-#include <filesystem>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
@@ -45,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_centroidal_mpc/CentroidalMpcConfig.h"
 #include "legged_centroidal_mpc/CentroidalMpcInterface.h"
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 
 /*
  * The contact frames of the centroidal MPC's model are model_settings' names:
@@ -66,15 +64,6 @@ constexpr char kReferenceFile[] =
     "reference.textproto";
 constexpr char kUrdfFile[] =
     "robot_models/unitree_g1/g1_description/urdf/g1_29dof.urdf";
-
-/** The absolute path of a data file of this test. */
-std::string runfilePath(absl::string_view relativePath) {
-  const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR");
-  const std::filesystem::path root =
-      srcDir != nullptr ? std::filesystem::path(srcDir) / "_main"
-                        : std::filesystem::current_path();
-  return (root / std::string(relativePath)).string();
-}
 
 CentroidalMpcConfig shippedConfig() {
   absl::StatusOr<CentroidalMpcConfig> config = loadCentroidalMpcConfig(

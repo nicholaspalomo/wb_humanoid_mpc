@@ -1255,23 +1255,6 @@ std::vector<config::MultiContactPlan::ContactPhase> phasesOf(
   return phases;
 }
 
-/** The first failing knots of `report`, for messages. */
-std::string firstFailure(const config::CertifierReport& report) {
-  // How many failing knots a message names.
-  constexpr int kNamedFailures = 3;
-  std::vector<std::string> failures;
-  for (size_t k = 0; k < report.knots.size(); ++k) {
-    const config::CertifierReport::Knot& knot = report.knots[k];
-    if (knot.passed) continue;
-    failures.push_back(
-        absl::StrFormat("knot %d, t = %.3f s [%s]: %s", static_cast<int>(k),
-                        knot.time, absl::StrJoin(knot.active_contacts, ", "),
-                        absl::StrJoin(knot.failures, "; ")));
-    if (static_cast<int>(failures.size()) >= kNamedFailures) break;
-  }
-  return failures.empty() ? "no knot fails" : absl::StrJoin(failures, " | ");
-}
-
 /** Whether every failing knot of `report` fails condition 2 only. */
 bool onlyDynamicFailures(const config::CertifierReport& report) {
   for (const config::CertifierReport::Knot& knot : report.knots) {
@@ -1506,7 +1489,8 @@ absl::StatusOr<config::MultiContactPlan> StanceGraphPlanner::plan(
           "stance_graph: the plan for '%s' fails the certifier at %d of %d "
           "knots; the first: %s",
           loaded.scenario.name, plan.report->failed_knots,
-          static_cast<int>(plan.knots.size()), firstFailure(*plan.report)));
+          static_cast<int>(plan.knots.size()),
+          firstFailingKnots(*plan.report)));
     }
     slowdowns = retimed(slowdowns, *plan.report, segmentOfKnot, firstOfSegment,
                         options_);

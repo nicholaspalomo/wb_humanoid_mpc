@@ -227,9 +227,6 @@ std::vector<JointEffortLimit> constrainedEffortLimits(
     const pinocchio::Model& model,
     const ModelSettings& settings);
 
-/** The first failing knots of `report`, for messages. */
-std::string firstFailingKnots(const config::CertifierReport& report);
-
 /** Whether a knot of `report` fails a static condition (1 or 3). */
 bool failsStaticCondition(const config::CertifierReport& report);
 

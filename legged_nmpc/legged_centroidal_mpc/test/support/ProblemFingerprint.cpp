@@ -51,6 +51,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_centroidal_mpc/CentroidalMpcInterface.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/gait/BipedModes.h"
+#include "legged_common_mpc/parameter_update/OcpTermUpdates.h"
 #include "legged_common_mpc/reference_manager/SwitchedModelReferenceManager.h"
 
 namespace ocs2::legged::test {
@@ -66,11 +67,7 @@ template <typename CollectionT>
 void appendTermNames(Fingerprint& fingerprint,
                      absl::string_view label,
                      const CollectionT& collection) {
-  std::vector<std::string> names;
-  for (const std::pair<const std::string, size_t>& entry :
-       collection.getTermNameMap()) {
-    names.push_back(entry.first);
-  }
+  std::vector<std::string> names = termNamesOf(collection);
   std::sort(names.begin(), names.end());
   std::string line = absl::StrCat(label, ":");
   for (const std::string& name : names) absl::StrAppend(&line, " ", name);

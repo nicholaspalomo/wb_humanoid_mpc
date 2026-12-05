@@ -125,6 +125,34 @@ bool carriesTerm(const Collection<Term>& collection, absl::string_view name) {
   return collection.getTermIndex(std::string(name), index);
 }
 
+/**
+ * Whether `collection` contains the term `termName(footName)` of any foot of
+ * `contactNames`, such as a per-foot cost an applier only reloads when the
+ * problem lists it.
+ */
+template <typename Term>
+bool carriesAnyFootTerm(
+    const Collection<Term>& collection,
+    absl::Span<const std::string> contactNames,
+    absl::FunctionRef<std::string(absl::string_view)> termName) {
+  for (const std::string& footName : contactNames) {
+    if (carriesTerm(collection, termName(footName))) return true;
+  }
+  return false;
+}
+
+/** The names of the terms of `collection`, in the order of its name map (a
+ * hash map's, so unordered). Copies the map. */
+template <typename Term>
+std::vector<std::string> termNamesOf(const Collection<Term>& collection) {
+  std::vector<std::string> names;
+  for (const std::pair<const std::string, size_t>& term :
+       collection.getTermNameMap()) {
+    names.emplace_back(term.first);
+  }
+  return names;
+}
+
 /** Hands `parameters` to every penalty of `softConstraint`. */
 template <typename SoftConstraint>
 void setPenaltyParameters(SoftConstraint& softConstraint,

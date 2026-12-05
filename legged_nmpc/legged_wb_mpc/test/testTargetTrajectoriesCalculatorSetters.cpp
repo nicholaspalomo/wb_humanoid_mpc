@@ -39,9 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 #include <numbers>
 #include <string>
-#include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
@@ -59,6 +57,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/config/reference/ReferenceFromConfig.h"
 #include "legged_common_mpc/config/reference/ReferenceSettings.h"
 #include "legged_mpc_config/reference_file.nproto.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 #include "legged_wb_mpc/command/WBMpcTargetTrajectoriesCalculator.h"
 #include "legged_wb_mpc/common/WBAccelMpcRobotModel.h"
@@ -83,19 +82,6 @@ constexpr scalar_t kInitTime = 0.0;
 // [deg] the turn of the pose command, which the calculator converts with the
 // same expression.
 constexpr scalar_t kTurnDegrees = 90.0;
-
-std::string runfilePath(absl::string_view relativePath) {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  for (const std::filesystem::path& root : roots) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) return candidate.string();
-  }
-  return std::string();
-}
 
 class TargetTrajectoriesCalculatorSettersTest : public ::testing::Test {
  protected:

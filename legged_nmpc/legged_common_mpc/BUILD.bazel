@@ -317,6 +317,8 @@ cc_library(
         "src/common/ContactInputParameterization.cpp",
         "src/common/ModelSettings.cpp",
         "src/common/MpcFormulationConfig.cpp",
+        "src/common/SetUpExceptions.cpp",
+        "src/common/StanceFootGains.cpp",
         "src/common/StateManifoldFactory.cpp",
         "src/constraint/JointLimitsSoftConstraint.cpp",
         "src/constraint/FootCollisionConstraint.cpp",

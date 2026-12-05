@@ -30,15 +30,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "pinocchio/fwd.hpp"  // forward declarations must be included first.
 
 #include <cmath>
-#include <cstdlib>
-#include <filesystem>
+#include <cstddef>
 #include <limits>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/ascii.h"
@@ -63,6 +61,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/reference_manager/SwitchedModelReferenceManager.h"
 #include "legged_common_mpc/swing_foot_planner/SwingTrajectoryPlanner.h"
 #include "legged_mpc_config/task_file.nproto.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_wb_mpc/common/WBAccelMpcRobotModel.h"
 
 /**
@@ -106,19 +105,6 @@ bool namesConeField(absl::string_view message, absl::string_view field) {
       withoutCaseAndUnderscores(message),
       withoutCaseAndUnderscores(absl::StrCat(
           "contacts.contact_wrench_cone_soft_constraint.", field)));
-}
-
-std::string runfilePath(absl::string_view relativePath) {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  for (const std::filesystem::path& root : roots) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) return candidate.string();
-  }
-  return std::string();
 }
 
 class WBContactWrenchConeCreateTest : public ::testing::Test {

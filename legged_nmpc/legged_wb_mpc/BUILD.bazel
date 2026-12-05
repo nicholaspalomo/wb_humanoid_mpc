@@ -200,6 +200,7 @@ cc_test(
         "//robot_models/unitree_g1/g1_wb_mpc",
     ],
     deps = [
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/strings:string_view",
         ":legged_wb_mpc",
         "//legged_nmpc/legged_mpc_config:config_nproto",
@@ -224,6 +225,7 @@ cc_test(
         "//robot_models/unitree_g1/g1_wb_mpc",
     ],
     deps = [
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/strings:string_view",
         ":legged_wb_mpc",
         "//legged_nmpc/legged_mpc_config:config_nproto",
@@ -251,6 +253,7 @@ cc_test(
     ],
     deps = [
         ":legged_wb_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_oc",
@@ -277,6 +280,7 @@ cc_test(
         "//robot_models/unitree_g1/g1_wb_mpc",
     ],
     deps = [
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/types:span",
         ":legged_wb_mpc",
         "//legged_nmpc/legged_common_mpc",
@@ -310,6 +314,7 @@ cc_test(
     deps = [
         ":legged_wb_mpc",
         "//legged_nmpc/legged_common_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core",
         "@abseil-cpp//absl/base:nullability",
@@ -336,6 +341,7 @@ cc_test(
         "//robot_models/unitree_g1/g1_wb_mpc",
     ],
     deps = [
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/strings:string_view",
         ":legged_wb_mpc",
         "@abseil-cpp//absl/base:nullability",
@@ -360,6 +366,7 @@ cc_test(
     ],
     deps = [
         ":legged_wb_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
@@ -386,6 +393,7 @@ cc_test(
     ],
     deps = [
         ":legged_wb_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
@@ -413,6 +421,7 @@ cc_test(
     ],
     linkstatic = True,
     deps = [
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/strings:string_view",
         ":legged_wb_mpc",
         "//legged_nmpc/legged_common_mpc",
@@ -448,6 +457,7 @@ cc_test(
     ],
     linkstatic = True,
     deps = [
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/types:span",
         "@abseil-cpp//absl/strings:string_view",
         ":legged_wb_mpc",
@@ -479,6 +489,7 @@ cc_test(
         "//robot_models/unitree_g1/g1_wb_mpc",
     ],
     deps = [
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/functional:function_ref",
         ":legged_wb_mpc",
         "//legged_nmpc/legged_mpc_config:config_nproto",
@@ -719,6 +730,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_wb_mpc/test/testFootWeightsLoader.cpp:robot_files)
     deps = [
         ":legged_wb_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//tools/nproto:nproto_runtime",
@@ -793,6 +805,7 @@ cc_test(
     ],
     deps = [
         ":legged_wb_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
@@ -815,6 +828,7 @@ cc_test(
         "//robot_models/unitree_g1/g1_wb_mpc",
     ],
     deps = [
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/container:btree",
         ":legged_wb_mpc",
         "//legged_nmpc/legged_common_mpc",
@@ -848,6 +862,7 @@ cc_test(
     deps = [
         ":legged_wb_mpc",
         "//legged_nmpc/legged_common_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core",
         "@abseil-cpp//absl/base:nullability",
@@ -966,6 +981,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_wb_mpc/test/testExternalTorqueQuadraticCostCreate.cpp:robot_files)
     deps = [
         ":legged_wb_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
@@ -996,6 +1012,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_wb_mpc/test/testJointMimicDynamicsConstraint.cpp:robot_files)
     deps = [
         ":legged_wb_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//lib/ocs2:ocs2_core",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
@@ -1044,6 +1061,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_wb_mpc/test/testJointTorqueStateInputOverloads.cpp:robot_files)
     deps = [
         ":legged_wb_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -1108,6 +1126,7 @@ cc_test(
         "//legged_nmpc/legged_common_mpc",
         # The tuning layout of the robot model (orientation/EulerBoundary.h), which the orientation-row case reads Q by.
         "//legged_nmpc/legged_common_mpc:orientation",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//lib/ocs2:ocs2_core",

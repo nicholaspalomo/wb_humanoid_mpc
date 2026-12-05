@@ -29,7 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "pinocchio/fwd.hpp"  // forward declarations must be included first.
 
-#include <cstdlib>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -40,7 +40,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/container/btree_map.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
@@ -51,6 +50,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "legged_common_mpc/common/ModelSettings.h"
 #include "legged_common_mpc/common/Types.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_wb_mpc/WBMpcInterface.h"
 #include "legged_wb_mpc/common/WBAccelMpcRobotModel.h"
 #include "legged_wb_mpc/dynamics/DynamicsHelperFunctions.h"
@@ -68,21 +68,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 namespace ocs2::legged {
 namespace {
-
-std::string runfilePath(absl::string_view relativePath) {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  for (const std::filesystem::path& root : roots) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) {
-      return std::filesystem::absolute(candidate).string();
-    }
-  }
-  return std::string();
-}
 
 /** The files of `folder`, by name, with their contents. */
 absl::btree_map<std::string, std::string> readFiles(

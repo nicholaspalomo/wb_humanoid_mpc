@@ -41,9 +41,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Types.h"
 #include "ocs2_core/constraint/ConstraintOrder.h"
 #include "ocs2_core/constraint/StateInputConstraint.h"
-#include "ocs2_core/misc/Numerics.h"
 
 #include "legged_common_mpc/common/ModelSettings.h"
+#include "legged_common_mpc/common/StanceFootGains.h"
 #include "legged_common_mpc/common/StatusMacros.h"
 #include "legged_common_mpc/reference_manager/SwitchedModelReferenceManager.h"
 #include "legged_wb_mpc/constraint/EndEffectorDynamicsAccelerationsConstraint.h"
@@ -135,32 +135,13 @@ ZeroAccelerationConstraintCppAd::getLinearApproximation(
 EndEffectorDynamicsAccelerationsConstraint::Config
 stanceFootAccelerationConstraintConfig(
     const ModelSettings::FootConstraintConfig& gains) {
+  const StanceFootGainMatrices matrices = stanceFootGainMatrices(gains);
   EndEffectorDynamicsAccelerationsConstraint::Config config;
   config.b.setZero(ZeroAccelerationConstraintCppAd::kNumConstraints);
-  config.Ax.setZero(ZeroAccelerationConstraintCppAd::kNumConstraints,
-                    ZeroAccelerationConstraintCppAd::kNumConstraints);
-  config.Av.setIdentity(ZeroAccelerationConstraintCppAd::kNumConstraints,
-                        ZeroAccelerationConstraintCppAd::kNumConstraints);
+  config.Ax = matrices.Ax;
+  config.Av = matrices.Av;
   config.Aa.setIdentity(ZeroAccelerationConstraintCppAd::kNumConstraints,
                         ZeroAccelerationConstraintCppAd::kNumConstraints);
-  if (!numerics::almost_eq(gains.positionErrorGain_z, /*y=*/0.0)) {
-    config.Ax(kHeightRow, kHeightRow) = gains.positionErrorGain_z;
-  }
-  if (!numerics::almost_eq(gains.orientationErrorGain, /*y=*/0.0)) {
-    config.Ax.block(kOrientationErrorRowStart, kOrientationErrorRowStart,
-                    kRotationTangentDim, kRotationTangentDim) =
-        Eigen::MatrixXd::Identity(kRotationTangentDim, kRotationTangentDim) *
-        gains.orientationErrorGain;
-  }
-  config.Av.block(0, 0, kHorizontalPositionDim, kHorizontalPositionDim) =
-      Eigen::MatrixXd::Identity(kHorizontalPositionDim,
-                                kHorizontalPositionDim) *
-      gains.linearVelocityErrorGain_xy;
-  config.Av(kHeightRow, kHeightRow) = gains.linearVelocityErrorGain_z;
-  config.Av.block(kOrientationErrorRowStart, kOrientationErrorRowStart,
-                  kRotationTangentDim, kRotationTangentDim) =
-      Eigen::MatrixXd::Identity(kRotationTangentDim, kRotationTangentDim) *
-      gains.angularVelocityErrorGain;
   config.Aa.block(0, 0, kHorizontalPositionDim, kHorizontalPositionDim) =
       Eigen::MatrixXd::Identity(kHorizontalPositionDim,
                                 kHorizontalPositionDim) *

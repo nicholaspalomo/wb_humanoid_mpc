@@ -32,6 +32,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,6 +45,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_format.h"
+#include "absl/strings/str_join.h"
 #include "absl/strings/string_view.h"
 #include "absl/types/span.h"
 #include "ocs2_core/Dimensions.h"
@@ -64,6 +66,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace ocs2::legged::multi_contact {
 namespace {
+
+// How many failing knots a message names.
+constexpr int kNamedFailures = 3;
 
 using ReportKnot = config::CertifierReport::Knot;
 using PlanKnot = config::MultiContactPlan::Knot;
@@ -505,6 +510,20 @@ absl::StatusOr<config::CertifierReport> StabilityCertifier::certifyKnots(
     report.knots.push_back(std::move(knotReport));
   }
   return report;
+}
+
+std::string firstFailingKnots(const config::CertifierReport& report) {
+  std::vector<std::string> failures;
+  for (size_t k = 0; k < report.knots.size(); ++k) {
+    const config::CertifierReport::Knot& knot = report.knots[k];
+    if (knot.passed) continue;
+    failures.push_back(
+        absl::StrFormat("knot %d, t = %.3f s [%s]: %s", static_cast<int>(k),
+                        knot.time, absl::StrJoin(knot.active_contacts, ", "),
+                        absl::StrJoin(knot.failures, "; ")));
+    if (static_cast<int>(failures.size()) >= kNamedFailures) break;
+  }
+  return failures.empty() ? "no knot fails" : absl::StrJoin(failures, " | ");
 }
 
 }  // namespace ocs2::legged::multi_contact

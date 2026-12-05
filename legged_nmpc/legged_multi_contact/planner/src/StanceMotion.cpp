@@ -228,6 +228,44 @@ bool separatedAlong(
   return secondLow - firstHigh >= margin || firstLow - secondHigh >= margin;
 }
 
+/**
+ * The intervals a step from `from` to `to` of `model` is sampled in at the
+ * resolution `sweep`: enough that no joint turns, and the base moves, no more
+ * than the resolution between two samples, and at least its minIntervals.
+ */
+int sweepIntervals(const pinocchio::Model& model,
+                   const SweepResolution& sweep,
+                   const Eigen::VectorXd& from,
+                   const Eigen::VectorXd& to) {
+  const Eigen::VectorXd tangent = pinocchio::difference(model, from, to);
+  const double samples = std::max(
+      tangent.tail(tangent.size() - kPositionDim).lpNorm<Eigen::Infinity>() /
+          sweep.joint,
+      tangent.head<kPositionDim>().norm() / sweep.baseTranslation);
+  return std::max(sweep.minIntervals, static_cast<int>(std::ceil(samples)));
+}
+
+/** The CoM and every pad of a robot at one configuration. Passive data. */
+struct ComAndPads {
+  Eigen::Vector3d posComRtWorldEwrtWorld;
+  // One per candidate of the robot's contact set, in its order.
+  std::vector<Eigen::Vector3d> posPadsRtWorldEwrtWorld;
+};
+
+/** Sets `robot` to the configuration `q` and returns its CoM and pads there;
+ * fails as RobotStanceModel::setGeneralizedPosition(). */
+absl::StatusOr<ComAndPads> comAndPadsAt(RobotStanceModel& robot,
+                                        const Eigen::VectorXd& q) {
+  RETURN_IF_ERROR(robot.setGeneralizedPosition(q));
+  ComAndPads comAndPads;
+  comAndPads.posComRtWorldEwrtWorld = robot.getPosComRtWorldEwrtWorld();
+  for (int pad = 0; pad < robot.contactSet().size(); ++pad) {
+    comAndPads.posPadsRtWorldEwrtWorld.push_back(
+        robot.getPosPadRtWorldEwrtWorld(pad));
+  }
+  return comAndPads;
+}
+
 }  // namespace
 
 bool placementsOverlap(const ContactPlacement& first,
@@ -497,14 +535,8 @@ absl::StatusOr<std::optional<std::string>> StanceMotion::sweptClearance(
     const Eigen::VectorXd& to,
     const StancePlacements& stance) {
   if (!options_.sweep.has_value()) return std::optional<std::string>();
-  const Eigen::VectorXd tangent =
-      pinocchio::difference(model().model(), from, to);
-  const double samples = std::max(
-      tangent.tail(tangent.size() - kPositionDim).lpNorm<Eigen::Infinity>() /
-          options_.sweep->joint,
-      tangent.head<kPositionDim>().norm() / options_.sweep->baseTranslation);
-  const int intervals = std::max(options_.sweep->minIntervals,
-                                 static_cast<int>(std::ceil(samples)));
+  const int intervals =
+      sweepIntervals(model().model(), *options_.sweep, from, to);
   ASSIGN_OR_RETURN(std::optional<std::string> chord,
                    padChordCollision(from, to, stance, intervals));
   if (chord.has_value()) return chord;
@@ -546,14 +578,8 @@ absl::StatusOr<std::optional<std::string>> StanceMotion::jumpComDefect(
   if (!options_.sweep.has_value() || stance.empty()) {
     return std::optional<std::string>();
   }
-  const Eigen::VectorXd tangent =
-      pinocchio::difference(model().model(), from, to);
-  const double samples = std::max(
-      tangent.tail(tangent.size() - kPositionDim).lpNorm<Eigen::Infinity>() /
-          options_.sweep->joint,
-      tangent.head<kPositionDim>().norm() / options_.sweep->baseTranslation);
-  const int intervals = std::max(options_.sweep->minIntervals,
-                                 static_cast<int>(std::ceil(samples)));
+  const int intervals =
+      sweepIntervals(model().model(), *options_.sweep, from, to);
   ASSIGN_OR_RETURN(
       const std::vector<Eigen::Vector2d> supportPosComRtWorldEwrtWorldXySamples,
       polygonOf(stance));
@@ -731,16 +757,10 @@ absl::StatusOr<std::optional<std::string>> StanceMotion::knotJump(
   // A knot may lag its interpolation: twice the steps the intervals allow.
   constexpr double kAllowedLag = 2.0;
   RobotStanceModel& robot = model();
-  RETURN_IF_ERROR(robot.setGeneralizedPosition(from));
-  const Eigen::Vector3d initPosComRtWorldEwrtWorld =
-      robot.getPosComRtWorldEwrtWorld();
-  std::vector<Eigen::Vector3d> initPosPadsRtWorldEwrtWorld;
-  for (int pad = 0; pad < robot.contactSet().size(); ++pad) {
-    initPosPadsRtWorldEwrtWorld.push_back(robot.getPosPadRtWorldEwrtWorld(pad));
-  }
+  ASSIGN_OR_RETURN(const ComAndPads init, comAndPadsAt(robot, from));
   RETURN_IF_ERROR(robot.setGeneralizedPosition(to));
   const double normErrPosComRtWorldEwrtWorld =
-      (robot.getPosComRtWorldEwrtWorld() - initPosComRtWorldEwrtWorld).norm();
+      (robot.getPosComRtWorldEwrtWorld() - init.posComRtWorldEwrtWorld).norm();
   if (normErrPosComRtWorldEwrtWorld >
       kAllowedLag * options_.knotMaxNormErrPosComRtWorldEwrtWorld) {
     return std::optional<std::string>(
@@ -750,7 +770,7 @@ absl::StatusOr<std::optional<std::string>> StanceMotion::knotJump(
   for (const int pad : movingPads) {
     const double normErrPosPadRtWorldEwrtWorld =
         (robot.getPosPadRtWorldEwrtWorld(pad) -
-         initPosPadsRtWorldEwrtWorld[pad])
+         init.posPadsRtWorldEwrtWorld[pad])
             .norm();
     if (normErrPosPadRtWorldEwrtWorld >
         kAllowedLag * options_.knotMaxNormErrPosPadRtWorldEwrtWorld) {
@@ -782,21 +802,15 @@ absl::StatusOr<int> StanceMotion::segmentIntervals(const Eigen::VectorXd& from,
                                                    const Eigen::VectorXd& to,
                                                    double swingLength) {
   RobotStanceModel& robot = model();
-  RETURN_IF_ERROR(robot.setGeneralizedPosition(from));
-  const Eigen::Vector3d initPosComRtWorldEwrtWorld =
-      robot.getPosComRtWorldEwrtWorld();
-  std::vector<Eigen::Vector3d> initPosPadsRtWorldEwrtWorld;
-  for (int pad = 0; pad < robot.contactSet().size(); ++pad) {
-    initPosPadsRtWorldEwrtWorld.push_back(robot.getPosPadRtWorldEwrtWorld(pad));
-  }
+  ASSIGN_OR_RETURN(const ComAndPads init, comAndPadsAt(robot, from));
   RETURN_IF_ERROR(robot.setGeneralizedPosition(to));
   double intervals =
-      (robot.getPosComRtWorldEwrtWorld() - initPosComRtWorldEwrtWorld).norm() /
+      (robot.getPosComRtWorldEwrtWorld() - init.posComRtWorldEwrtWorld).norm() /
       options_.knotMaxNormErrPosComRtWorldEwrtWorld;
   for (int pad = 0; pad < robot.contactSet().size(); ++pad) {
     intervals =
         std::max(intervals, (robot.getPosPadRtWorldEwrtWorld(pad) -
-                             initPosPadsRtWorldEwrtWorld[pad])
+                             init.posPadsRtWorldEwrtWorld[pad])
                                     .norm() /
                                 options_.knotMaxNormErrPosPadRtWorldEwrtWorld);
   }

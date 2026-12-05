@@ -31,13 +31,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cmath>
 #include <cstdlib>
-#include <filesystem>
 #include <memory>
 #include <optional>
 #include <ostream>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
@@ -62,6 +60,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 #include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_mpc_config/locomotion_heuristics_config.nproto.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 #include "support/TypedConfigFiles.h"
 
@@ -119,22 +118,6 @@ constexpr CentroidalRobot kCentroidalRobots[] = {
 // clang-format off
 // LINT.ThenChange(//legged_nmpc/legged_centroidal_mpc/BUILD.bazel:nominal_pendulum_data, //tools/locomotion_heuristics/derive_parameters.py:derive_parameters_robots)
 // clang-format on
-
-/** The absolute path of a data file of this test, or empty when the runfiles do
- * not contain it. */
-std::string runfilePath(absl::string_view relativePath) {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-    roots.emplace_back(std::filesystem::path(srcDir) / "wb_humanoid_mpc");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  for (const std::filesystem::path& root : roots) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) return candidate.string();
-  }
-  return std::string();
-}
 
 /** A number a robot's files ship, by its field; always aggregate-initialized,
  * both members given. */

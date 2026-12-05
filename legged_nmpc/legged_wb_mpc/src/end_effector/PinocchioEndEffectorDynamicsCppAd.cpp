@@ -34,10 +34,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "Eigen/Core"
 #include "absl/base/nullability.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
@@ -88,16 +90,46 @@ vector_t planeNormalParameters(
   return params;
 }
 
-/** The kPoseTangentDim-row blocks of `values`, a pose's change against the
- * plane, one per end effector of `numEndEffectors`. */
-std::vector<vector6_t> xeeBlocks(const vector_t& values,
-                                 size_t numEndEffectors) {
-  std::vector<vector6_t> blocks;
+/** The kRows-row blocks of `values`, one per end effector of
+ * `numEndEffectors`, in order. */
+template <int kRows>
+std::vector<Eigen::Matrix<scalar_t, kRows, 1>> splitBlocks(
+    const vector_t& values, size_t numEndEffectors) {
+  std::vector<Eigen::Matrix<scalar_t, kRows, 1>> blocks;
   blocks.reserve(numEndEffectors);
   for (size_t i = 0; i < numEndEffectors; ++i) {
-    blocks.emplace_back(values.segment<kPoseTangentDim>(kPoseTangentDim * i));
+    blocks.emplace_back(values.segment<kRows>(kRows * i));
   }
   return blocks;
+}
+
+/**
+ * The linear approximations of the `rows`-row blocks of a stacked function,
+ * one per end effector of `numEndEffectors`, from its `values` and its
+ * `jacobian` with respect to [state; input] (`stateDim` columns of the state,
+ * then `inputDim` of the input). Without an `inputDim` the function is of the
+ * state only, and dfdu is left empty.
+ */
+std::vector<VectorFunctionLinearApproximation> splitLinearApproximations(
+    const vector_t& values,
+    const matrix_t& jacobian,
+    Eigen::Index rows,
+    Eigen::Index stateDim,
+    std::optional<Eigen::Index> inputDim,
+    size_t numEndEffectors) {
+  std::vector<VectorFunctionLinearApproximation> approximations;
+  approximations.reserve(numEndEffectors);
+  for (size_t i = 0; i < numEndEffectors; ++i) {
+    const Eigen::Index row = rows * static_cast<Eigen::Index>(i);
+    VectorFunctionLinearApproximation approximation;
+    approximation.f = values.segment(row, rows);
+    approximation.dfdx = jacobian.block(row, 0, rows, stateDim);
+    if (inputDim.has_value()) {
+      approximation.dfdu = jacobian.block(row, stateDim, rows, *inputDim);
+    }
+    approximations.emplace_back(std::move(approximation));
+  }
+  return approximations;
 }
 
 /**
@@ -113,21 +145,10 @@ std::vector<VectorFunctionLinearApproximation> xeeLinearApproximations(
     const vector_t& params,
     size_t numEndEffectors) {
   const vector_t stateInput = stateAndInput(state, input);
-  const vector_t values = library.getFunctionValue(stateInput, params);
-  const matrix_t jacobian = library.getJacobian(stateInput, params);
-
-  std::vector<VectorFunctionLinearApproximation> approximations;
-  approximations.reserve(numEndEffectors);
-  for (size_t i = 0; i < numEndEffectors; ++i) {
-    VectorFunctionLinearApproximation approximation;
-    approximation.f = values.segment<kPoseTangentDim>(kPoseTangentDim * i);
-    approximation.dfdx =
-        jacobian.block(kPoseTangentDim * i, 0, kPoseTangentDim, state.rows());
-    approximation.dfdu = jacobian.block(kPoseTangentDim * i, state.rows(),
-                                        kPoseTangentDim, input.rows());
-    approximations.emplace_back(std::move(approximation));
-  }
-  return approximations;
+  return splitLinearApproximations(library.getFunctionValue(stateInput, params),
+                                   library.getJacobian(stateInput, params),
+                                   kPoseTangentDim, state.rows(), input.rows(),
+                                   numEndEffectors);
 }
 
 /*
@@ -503,111 +524,48 @@ const std::vector<std::string>& PinocchioEndEffectorDynamicsCppAd::getIds()
 std::vector<PinocchioEndEffectorDynamicsCppAd::vector3_t>
 PinocchioEndEffectorDynamicsCppAd::getPosEesRtWorldEwrtWorld(
     const vector_t& state) const {
-  const vector_t stackedPosEesRtWorldEwrtWorld =
-      positionCppAdInterfacePtr_->getFunctionValue(state);
-
-  std::vector<vector3_t> posEesRtWorldEwrtWorld;
-  posEesRtWorldEwrtWorld.reserve(endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    posEesRtWorldEwrtWorld.emplace_back(
-        stackedPosEesRtWorldEwrtWorld.segment<kPositionDim>(kPositionDim * i));
-  }
-  return posEesRtWorldEwrtWorld;
+  return splitBlocks<kPositionDim>(
+      positionCppAdInterfacePtr_->getFunctionValue(state),
+      endEffectorIds_.size());
 }
 
 std::vector<VectorFunctionLinearApproximation>
 PinocchioEndEffectorDynamicsCppAd::getLinearApproximationPosEesRtWorldEwrtWorld(
     const vector_t& state) const {
-  const vector_t stackedPosEesRtWorldEwrtWorld =
-      positionCppAdInterfacePtr_->getFunctionValue(state);
-  const matrix_t stackedJacobianPosEesRtWorldEwrtWorld =
-      positionCppAdInterfacePtr_->getJacobian(state);
-
-  std::vector<VectorFunctionLinearApproximation> approxPosEesRtWorldEwrtWorld;
-  approxPosEesRtWorldEwrtWorld.reserve(endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    VectorFunctionLinearApproximation approxPosEeRtWorldEwrtWorld;
-    approxPosEeRtWorldEwrtWorld.f =
-        stackedPosEesRtWorldEwrtWorld.segment<kPositionDim>(kPositionDim * i);
-    approxPosEeRtWorldEwrtWorld.dfdx =
-        stackedJacobianPosEesRtWorldEwrtWorld.block(kPositionDim * i, 0,
-                                                    kPositionDim, state.rows());
-    approxPosEesRtWorldEwrtWorld.emplace_back(
-        std::move(approxPosEeRtWorldEwrtWorld));
-  }
-  return approxPosEesRtWorldEwrtWorld;
+  return splitLinearApproximations(
+      positionCppAdInterfacePtr_->getFunctionValue(state),
+      positionCppAdInterfacePtr_->getJacobian(state), kPositionDim,
+      state.rows(), /*inputDim=*/std::nullopt, endEffectorIds_.size());
 }
 
 std::vector<PinocchioEndEffectorDynamicsCppAd::vector3_t>
 PinocchioEndEffectorDynamicsCppAd::getLinvelEesRtWorldEwrtWorld(
     const vector_t& state, const vector_t& input) const {
-  vector_t stateInput(state.rows() + input.rows());
-  stateInput << state, input;
-  const vector_t stackedLinvelEesRtWorldEwrtWorld =
-      velocityCppAdInterfacePtr_->getFunctionValue(stateInput);
-
-  std::vector<vector3_t> linvelEesRtWorldEwrtWorld;
-  linvelEesRtWorldEwrtWorld.reserve(endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    linvelEesRtWorldEwrtWorld.emplace_back(
-        stackedLinvelEesRtWorldEwrtWorld.segment<kPositionDim>(kPositionDim *
-                                                               i));
-  }
-  return linvelEesRtWorldEwrtWorld;
+  return splitBlocks<kPositionDim>(
+      velocityCppAdInterfacePtr_->getFunctionValue(stateAndInput(state, input)),
+      endEffectorIds_.size());
 }
 
 std::vector<VectorFunctionLinearApproximation>
 PinocchioEndEffectorDynamicsCppAd::
     getLinearApproximationLinvelEesRtWorldEwrtWorld(
         const vector_t& state, const vector_t& input) const {
-  vector_t stateInput(state.rows() + input.rows());
-  stateInput << state, input;
-  const vector_t stackedLinvelEesRtWorldEwrtWorld =
-      velocityCppAdInterfacePtr_->getFunctionValue(stateInput);
-  const matrix_t stackedJacobianLinvelEesRtWorldEwrtWorld =
-      velocityCppAdInterfacePtr_->getJacobian(stateInput);
-
-  std::vector<VectorFunctionLinearApproximation>
-      approxLinvelEesRtWorldEwrtWorld;
-  approxLinvelEesRtWorldEwrtWorld.reserve(endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    VectorFunctionLinearApproximation approxLinvelEeRtWorldEwrtWorld;
-    approxLinvelEeRtWorldEwrtWorld.f =
-        stackedLinvelEesRtWorldEwrtWorld.segment<kPositionDim>(kPositionDim *
-                                                               i);
-    approxLinvelEeRtWorldEwrtWorld.dfdx =
-        stackedJacobianLinvelEesRtWorldEwrtWorld.block(
-            kPositionDim * i, 0, kPositionDim, state.rows());
-    approxLinvelEeRtWorldEwrtWorld.dfdu =
-        stackedJacobianLinvelEesRtWorldEwrtWorld.block(
-            kPositionDim * i, state.rows(), kPositionDim, input.rows());
-    approxLinvelEesRtWorldEwrtWorld.emplace_back(
-        std::move(approxLinvelEeRtWorldEwrtWorld));
-  }
-  return approxLinvelEesRtWorldEwrtWorld;
+  const vector_t stateInput = stateAndInput(state, input);
+  return splitLinearApproximations(
+      velocityCppAdInterfacePtr_->getFunctionValue(stateInput),
+      velocityCppAdInterfacePtr_->getJacobian(stateInput), kPositionDim,
+      state.rows(), input.rows(), endEffectorIds_.size());
 }
 
 std::vector<PinocchioEndEffectorDynamicsCppAd::vector3_t>
 PinocchioEndEffectorDynamicsCppAd::getTiltEesRtSurfaceEwrtWorld(
     const vector_t& state,
     absl::Span<const vector3_t> normalSurfacesEwrtWorld) const {
-  vector_t params(kPlaneNormalDim * endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    params.segment<kPlaneNormalDim>(kPlaneNormalDim * i) =
-        normalSurfacesEwrtWorld[i];
-  }
-
-  const vector_t stackedTiltEesRtSurfaceEwrtWorld =
-      tiltEesCppAdInterfacePtr_->getFunctionValue(state, params);
-
-  std::vector<vector3_t> tiltEesRtSurfaceEwrtWorld;
-  tiltEesRtSurfaceEwrtWorld.reserve(endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    tiltEesRtSurfaceEwrtWorld.emplace_back(
-        stackedTiltEesRtSurfaceEwrtWorld.segment<kRotationTangentDim>(
-            kRotationTangentDim * i));
-  }
-  return tiltEesRtSurfaceEwrtWorld;
+  return splitBlocks<kRotationTangentDim>(
+      tiltEesCppAdInterfacePtr_->getFunctionValue(
+          state, planeNormalParameters(
+                     normalSurfacesEwrtWorld.first(endEffectorIds_.size()))),
+      endEffectorIds_.size());
 }
 
 std::vector<VectorFunctionLinearApproximation>
@@ -615,80 +573,33 @@ PinocchioEndEffectorDynamicsCppAd::
     getLinearApproximationTiltEesRtSurfaceEwrtWorld(
         const vector_t& state,
         absl::Span<const vector3_t> normalSurfacesEwrtWorld) const {
-  vector_t params(kPlaneNormalDim * endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    params.segment<kPlaneNormalDim>(kPlaneNormalDim * i) =
-        normalSurfacesEwrtWorld[i];
-  }
-  const vector_t stackedTiltEesRtSurfaceEwrtWorld =
-      tiltEesCppAdInterfacePtr_->getFunctionValue(state, params);
-  const matrix_t stackedJacobianTiltEesRtSurfaceEwrtWorld =
-      tiltEesCppAdInterfacePtr_->getJacobian(state, params);
-
-  std::vector<VectorFunctionLinearApproximation>
-      approxTiltEesRtSurfaceEwrtWorld;
-  approxTiltEesRtSurfaceEwrtWorld.reserve(endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    VectorFunctionLinearApproximation approxTiltEeRtSurfaceEwrtWorld;
-    approxTiltEeRtSurfaceEwrtWorld.f =
-        stackedTiltEesRtSurfaceEwrtWorld.segment<kRotationTangentDim>(
-            kRotationTangentDim * i);
-    approxTiltEeRtSurfaceEwrtWorld.dfdx =
-        stackedJacobianTiltEesRtSurfaceEwrtWorld.block(
-            kRotationTangentDim * i, 0, kRotationTangentDim, state.rows());
-    approxTiltEesRtSurfaceEwrtWorld.emplace_back(
-        std::move(approxTiltEeRtSurfaceEwrtWorld));
-  }
-  return approxTiltEesRtSurfaceEwrtWorld;
+  const vector_t params = planeNormalParameters(
+      normalSurfacesEwrtWorld.first(endEffectorIds_.size()));
+  return splitLinearApproximations(
+      tiltEesCppAdInterfacePtr_->getFunctionValue(state, params),
+      tiltEesCppAdInterfacePtr_->getJacobian(state, params),
+      kRotationTangentDim, state.rows(), /*inputDim=*/std::nullopt,
+      endEffectorIds_.size());
 }
 
 std::vector<PinocchioEndEffectorDynamicsCppAd::vector3_t>
 PinocchioEndEffectorDynamicsCppAd::getLinaccEesRtWorldEwrtWorld(
     const vector_t& state, const vector_t& input) const {
-  vector_t stateInput(state.rows() + input.rows());
-  stateInput << state, input;
-  const vector_t stackedLinaccEesRtWorldEwrtWorld =
-      linearAccelerationCppAdInterfacePtr_->getFunctionValue(stateInput);
-
-  std::vector<vector3_t> linaccEesRtWorldEwrtWorld;
-  linaccEesRtWorldEwrtWorld.reserve(endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    linaccEesRtWorldEwrtWorld.emplace_back(
-        stackedLinaccEesRtWorldEwrtWorld.segment<kPositionDim>(kPositionDim *
-                                                               i));
-  }
-  return linaccEesRtWorldEwrtWorld;
+  return splitBlocks<kPositionDim>(
+      linearAccelerationCppAdInterfacePtr_->getFunctionValue(
+          stateAndInput(state, input)),
+      endEffectorIds_.size());
 }
 
 std::vector<VectorFunctionLinearApproximation>
 PinocchioEndEffectorDynamicsCppAd::
     getLinearApproximationLinaccEesRtWorldEwrtWorld(
         const vector_t& state, const vector_t& input) const {
-  vector_t stateInput(state.rows() + input.rows());
-  stateInput << state, input;
-  const vector_t stackedLinaccEesRtWorldEwrtWorld =
-      linearAccelerationCppAdInterfacePtr_->getFunctionValue(stateInput);
-  const matrix_t stackedJacobianLinaccEesRtWorldEwrtWorld =
-      linearAccelerationCppAdInterfacePtr_->getJacobian(stateInput);
-
-  std::vector<VectorFunctionLinearApproximation>
-      approxLinaccEesRtWorldEwrtWorld;
-  approxLinaccEesRtWorldEwrtWorld.reserve(endEffectorIds_.size());
-  for (size_t i = 0; i < endEffectorIds_.size(); ++i) {
-    VectorFunctionLinearApproximation approxLinaccEeRtWorldEwrtWorld;
-    approxLinaccEeRtWorldEwrtWorld.f =
-        stackedLinaccEesRtWorldEwrtWorld.segment<kPositionDim>(kPositionDim *
-                                                               i);
-    approxLinaccEeRtWorldEwrtWorld.dfdx =
-        stackedJacobianLinaccEesRtWorldEwrtWorld.block(
-            kPositionDim * i, 0, kPositionDim, state.rows());
-    approxLinaccEeRtWorldEwrtWorld.dfdu =
-        stackedJacobianLinaccEesRtWorldEwrtWorld.block(
-            kPositionDim * i, state.rows(), kPositionDim, input.rows());
-    approxLinaccEesRtWorldEwrtWorld.emplace_back(
-        std::move(approxLinaccEeRtWorldEwrtWorld));
-  }
-  return approxLinaccEesRtWorldEwrtWorld;
+  const vector_t stateInput = stateAndInput(state, input);
+  return splitLinearApproximations(
+      linearAccelerationCppAdInterfacePtr_->getFunctionValue(stateInput),
+      linearAccelerationCppAdInterfacePtr_->getJacobian(stateInput),
+      kPositionDim, state.rows(), input.rows(), endEffectorIds_.size());
 }
 
 std::vector<PinocchioEndEffectorDynamicsCppAd::vector6_t>
@@ -696,10 +607,11 @@ PinocchioEndEffectorDynamicsCppAd::getXeeRate(
     const vector_t& state,
     const vector_t& input,
     absl::Span<const vector3_t> normalSurfacesEwrtWorld) const {
-  return xeeBlocks(xeeRateCppAdInterfacePtr_->getFunctionValue(
-                       stateAndInput(state, input),
-                       planeNormalParameters(normalSurfacesEwrtWorld)),
-                   endEffectorIds_.size());
+  return splitBlocks<kPoseTangentDim>(
+      xeeRateCppAdInterfacePtr_->getFunctionValue(
+          stateAndInput(state, input),
+          planeNormalParameters(normalSurfacesEwrtWorld)),
+      endEffectorIds_.size());
 }
 
 std::vector<PinocchioEndEffectorDynamicsCppAd::vector6_t>
@@ -707,10 +619,11 @@ PinocchioEndEffectorDynamicsCppAd::getXeeSecondRate(
     const vector_t& state,
     const vector_t& input,
     absl::Span<const vector3_t> normalSurfacesEwrtWorld) const {
-  return xeeBlocks(xeeSecondRateCppAdInterfacePtr_->getFunctionValue(
-                       stateAndInput(state, input),
-                       planeNormalParameters(normalSurfacesEwrtWorld)),
-                   endEffectorIds_.size());
+  return splitBlocks<kPoseTangentDim>(
+      xeeSecondRateCppAdInterfacePtr_->getFunctionValue(
+          stateAndInput(state, input),
+          planeNormalParameters(normalSurfacesEwrtWorld)),
+      endEffectorIds_.size());
 }
 
 std::vector<VectorFunctionLinearApproximation>

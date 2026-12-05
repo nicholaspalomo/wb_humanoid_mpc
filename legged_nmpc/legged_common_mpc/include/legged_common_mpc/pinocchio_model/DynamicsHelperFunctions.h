@@ -273,19 +273,18 @@ namespace internal {
 
 /**
  * The weight-compensating input of every weightCompensatingInput() overload:
- * the robot's weight shared evenly by the contacts `contactFlags` says are
- * active, as vertical forces, and zero joint velocities; zero when no contact
- * is active. With `state` null the force is written through the input-only
- * setter, otherwise through the world-frame setter at `*state`. A biped's
- * reference is bit-identical whichever overload it is built with, since all of
- * them divide the weight by the count here.
+ * `weight` [N] shared evenly by the contacts `contactFlags` says are active, as
+ * vertical forces, and zero joint velocities; zero when no contact is active.
+ * With `state` null the force is written through the input-only setter,
+ * otherwise through the world-frame setter at `*state`. A biped's reference is
+ * bit-identical whichever overload it is built with, since all of them divide
+ * the weight by the count here.
  */
 inline vector_t weightCompensatingInputOfMask(
-    const PinocchioInterface& pinocchioInterface,
+    scalar_t weight,
     ContactMask contactFlags,
     const MpcRobotModelBase<scalar_t>& mpcRobotModel,
     const vector_t* absl_nullable state) {
-  const scalar_t weight = computeRobotWeight(pinocchioInterface);
   const size_t numStanceContacts = contactFlags.numActive();
   vector_t input = vector_t::Zero(mpcRobotModel.getInputDim());
   if (numStanceContacts == 0) return input;
@@ -331,8 +330,9 @@ inline vector_t weightCompensatingInput(
     const BipedFeetArray<bool>& contactFlags,
     const MpcRobotModelBase<scalar_t>& mpcRobotModel) {
   return internal::weightCompensatingInputOfMask(
-      pinocchioInterface, internal::contactMaskOfBipedFlags(contactFlags),
-      mpcRobotModel, /*state=*/nullptr);
+      computeRobotWeight(pinocchioInterface),
+      internal::contactMaskOfBipedFlags(contactFlags), mpcRobotModel,
+      /*state=*/nullptr);
 }
 
 inline vector_t weightCompensatingInput(
@@ -340,7 +340,8 @@ inline vector_t weightCompensatingInput(
     ContactMask contactFlags,
     const MpcRobotModelBase<scalar_t>& mpcRobotModel) {
   return internal::weightCompensatingInputOfMask(
-      pinocchioInterface, contactFlags, mpcRobotModel, /*state=*/nullptr);
+      computeRobotWeight(pinocchioInterface), contactFlags, mpcRobotModel,
+      /*state=*/nullptr);
 }
 
 inline vector_t weightCompensatingInput(
@@ -349,8 +350,8 @@ inline vector_t weightCompensatingInput(
     const MpcRobotModelBase<scalar_t>& mpcRobotModel,
     const vector_t& state) {
   return internal::weightCompensatingInputOfMask(
-      pinocchioInterface, internal::contactMaskOfBipedFlags(contactFlags),
-      mpcRobotModel, &state);
+      computeRobotWeight(pinocchioInterface),
+      internal::contactMaskOfBipedFlags(contactFlags), mpcRobotModel, &state);
 }
 
 inline vector_t weightCompensatingInput(
@@ -359,7 +360,20 @@ inline vector_t weightCompensatingInput(
     const MpcRobotModelBase<scalar_t>& mpcRobotModel,
     const vector_t& state) {
   return internal::weightCompensatingInputOfMask(
-      pinocchioInterface, contactFlags, mpcRobotModel, &state);
+      computeRobotWeight(pinocchioInterface), contactFlags, mpcRobotModel,
+      &state);
+}
+
+/** weightCompensatingInput() of a robot whose weight [N] is `robotWeight`
+ * rather than the total mass of a Pinocchio model, such as the centroidal
+ * model info's robotMass times kGravityMagnitude. */
+inline vector_t weightCompensatingInput(
+    scalar_t robotWeight,
+    ContactMask contactFlags,
+    const MpcRobotModelBase<scalar_t>& mpcRobotModel,
+    const vector_t& state) {
+  return internal::weightCompensatingInputOfMask(robotWeight, contactFlags,
+                                                 mpcRobotModel, &state);
 }
 
 template <typename SCALAR_T>

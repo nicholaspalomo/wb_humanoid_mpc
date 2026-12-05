@@ -80,13 +80,11 @@ void WholeBodyCostWeightsApplier::apply(HotUpdateTarget& target) {
 
 void WholeBodyCostWeightsApplier::applyFootCostWeights(
     HotUpdateTarget& target) {
-  bool carried = false;
-  for (const std::string& footName : target.contactNames()) {
-    carried =
-        carried || carriesTerm(*target.runningProblem().costPtr,
-                               EndEffectorDynamicsFootCost::termName(footName));
+  if (!carriesAnyFootTerm(*target.runningProblem().costPtr,
+                          target.contactNames(),
+                          &EndEffectorDynamicsFootCost::termName)) {
+    return;
   }
-  if (!carried) return;
   const absl::StatusOr<EndEffectorDynamicsWeights> weights =
       wholeBodyFootCostWeightsFromConfig(target.task().task_space_foot_cost);
   if (!weights.ok()) {

@@ -29,18 +29,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "pinocchio/fwd.hpp"  // forward declarations must be included first.
 
-#include <cstdlib>
-#include <filesystem>
 #include <optional>
 #include <ostream>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "absl/strings/strip.h"
 #include "absl/types/span.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -62,6 +60,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 #include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_mpc_config/contact_planning_file.nproto.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_nmpc/legged_common_mpc/test/support/StatusTestMacros.h"
 #include "support/TypedConfigFiles.h"
 
@@ -110,28 +109,6 @@ constexpr ShippedPlannerFile kShippedPlannerFiles[] = {
 };
 // LINT.ThenChange(//legged_nmpc/legged_centroidal_mpc/BUILD.bazel:shipped_contact_planning_files_data)
 
-/** The directories the main repository's runfiles may be rooted at, most
- * specific first. */
-std::vector<std::filesystem::path> runfilesRoots() {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-    roots.emplace_back(std::filesystem::path(srcDir) / "wb_humanoid_mpc");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  return roots;
-}
-
-/** The absolute path of a data file of this test, or empty when the runfiles do
- * not contain it. */
-std::string runfilePath(absl::string_view relativePath) {
-  for (const std::filesystem::path& root : runfilesRoots()) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) return candidate.string();
-  }
-  return std::string();
-}
-
 class ShippedContactPlanningFile
     : public ::testing::TestWithParam<ShippedPlannerFile> {
  protected:
@@ -148,8 +125,10 @@ class ShippedContactPlanningFile
         << GetParam().robot << ": task.textproto is not in the runfiles";
     ASSERT_EQ(contactPlanningFileBeside(taskFile_), plannerFile_)
         << "the interface must find this file beside the task file";
+    // The reference file is in the command/ directory beside mpc/.
     const std::string referenceFile = runfilePath(
-        absl::StrCat(GetParam().directory, "/../command/reference.textproto"));
+        absl::StrCat(absl::StripSuffix(GetParam().directory, "/mpc"),
+                     "/command/reference.textproto"));
     ASSERT_FALSE(referenceFile.empty())
         << GetParam().robot << ": reference.textproto is not in the runfiles";
     // The files as CentroidalMpcInterface reads them: the task, the reference,

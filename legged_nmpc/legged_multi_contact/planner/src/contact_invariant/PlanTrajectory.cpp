@@ -69,19 +69,6 @@ constexpr double kPatchProbeDepth = 0.02;
 // cos(45 degrees), below which the face its normal faces is taken.
 constexpr double kMinimumFaceAlignment = 0.7071;
 
-/** The configuration of the MPC state `state` by joint name. */
-RobotConfiguration configurationOf(const MpcRobotModelBase<scalar_t>& model,
-                                   const vector_t& state) {
-  RobotConfiguration configuration;
-  configuration.posBaseRtWorldEwrtWorld =
-      model.getPosBaseRtWorldEwrtWorld(state);
-  configuration.quatBaseRtWorld.coeffs() = model.getQuatBaseRtWorldXyzw(state);
-  configuration.quatBaseRtWorld.normalize();
-  configuration.jointNames = model.modelSettings.mpcModelJointNames;
-  configuration.jointPositions = model.getJointAngles(state);
-  return configuration;
-}
-
 /** The knot of node `k` of `trajectory`, without its phases. */
 PlanKnot knotOf(const MpcTrajectory& trajectory,
                 const PlanConversion& conversion,
@@ -182,6 +169,18 @@ PlanPhase phaseOf(absl::Span<const Eigen::Vector3d> posPadRtWorldEwrtWorldTraj,
 }
 
 }  // namespace
+
+RobotConfiguration configurationOf(const MpcRobotModelBase<scalar_t>& model,
+                                   const vector_t& state) {
+  RobotConfiguration configuration;
+  configuration.posBaseRtWorldEwrtWorld =
+      model.getPosBaseRtWorldEwrtWorld(state);
+  configuration.quatBaseRtWorld.coeffs() = model.getQuatBaseRtWorldXyzw(state);
+  configuration.quatBaseRtWorld.normalize();
+  configuration.jointNames = model.modelSettings.mpcModelJointNames;
+  configuration.jointPositions = model.getJointAngles(state);
+  return configuration;
+}
 
 std::vector<int> candidateIndicesOf(absl::Span<const std::string> contactNames,
                                     const ContactSet& contactSet) {

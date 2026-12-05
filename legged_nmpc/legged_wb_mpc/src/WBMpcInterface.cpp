@@ -32,11 +32,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <exception>
-#include <filesystem>
 #include <memory>
 #include <string>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -71,6 +68,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/CostTermNames.h"
 #include "legged_common_mpc/common/ModelSettings.h"
 #include "legged_common_mpc/common/MpcFormulationConfig.h"
+#include "legged_common_mpc/common/SetUpExceptions.h"
 #include "legged_common_mpc/common/StateManifoldFactory.h"
 #include "legged_common_mpc/common/StatusMacros.h"
 #include "legged_common_mpc/config/ConfigFiles.h"
@@ -114,22 +112,8 @@ namespace ocs2::legged {
 
 namespace {
 
-/**
- * NotFound naming `path` when it does not exist; `what` says which of the
- * interface's three inputs it is. The path forms of the factories run it on all
- * three before anything reads them: the model settings read the URDF as well as
- * the task file.
- */
-absl::Status checkInputFileExists(absl::string_view what,
-                                  absl::string_view path) {
-  std::error_code error;
-  if (!std::filesystem::exists(std::filesystem::path(path), error)) {
-    return absl::NotFoundError(
-        absl::StrCat("[WBMpcInterface] ", what, " not found: ", path));
-  }
-  LOG(INFO) << "[WBMpcInterface] " << what << ": " << path;
-  return absl::OkStatus();
-}
+// The name the interface prefixes its messages with, in brackets.
+constexpr absl::string_view kLogOwner = "WBMpcInterface";
 
 // The error of a typed file's conversion, prefixed with the file it is about
 // ("<file>: <message>", withConfigFile()), or unchanged when there is no file
@@ -141,26 +125,6 @@ template <typename T>
 absl::StatusOr<T> fromFile(absl::StatusOr<T> result, absl::string_view source) {
   if (result.ok()) return result;
   return fromFile(result.status(), source);
-}
-
-/**
- * Runs `steps`, the part of a factory that builds the models and the problem,
- * and returns their Status, or InvalidArgument with what was thrown out of
- * them: OCS2's CppAD code generation reports a library it cannot build or load
- * by throwing (CppAdInterface::loadModels() on a stale library), and so do
- * Pinocchio and OCS2's gait tiling for a model or schedule they cannot set up.
- * Nothing here runs on the solver or realtime threads.
- */
-absl::Status catchingLibraryExceptions(
-    absl::FunctionRef<absl::Status()> steps) {
-  // NOLINTNEXTLINE(exceptions): OCS2's CppAD code generation and Pinocchio report failures by throwing; converted to a Status here, once.
-  try {
-    return steps();
-    // NOLINTNEXTLINE(exceptions): the boundary of the try above.
-  } catch (const std::exception& error) {
-    return absl::InvalidArgumentError(absl::StrCat(
-        "[WBMpcInterface] the MPC was not set up: ", error.what()));
-  }
 }
 
 /** Logs the solver settings of `taskFile` (multiple_shooting, rollout, mpc) as
@@ -396,9 +360,10 @@ absl::StatusOr<std::unique_ptr<WBMpcInterface>> WBMpcInterface::buildFromFiles(
     Scope scope) {
   // The inputs exist before anything reads them; the model settings read the
   // URDF as well.
-  RETURN_IF_ERROR(checkInputFileExists("task file", taskFile));
-  RETURN_IF_ERROR(checkInputFileExists("URDF file", urdfFile));
-  RETURN_IF_ERROR(checkInputFileExists("reference file", referenceFile));
+  RETURN_IF_ERROR(checkInputFileExists(kLogOwner, "task file", taskFile));
+  RETURN_IF_ERROR(checkInputFileExists(kLogOwner, "URDF file", urdfFile));
+  RETURN_IF_ERROR(
+      checkInputFileExists(kLogOwner, "reference file", referenceFile));
   ASSIGN_OR_RETURN(const mpc_config::TaskFile task, loadTaskFile(taskFile));
   ASSIGN_OR_RETURN(const mpc_config::ReferenceFile reference,
                    loadReferenceFile(referenceFile));
@@ -415,7 +380,7 @@ absl::StatusOr<std::unique_ptr<WBMpcInterface>> WBMpcInterface::build(
     const ConfigSources& sources,
     Scope scope) {
   std::unique_ptr<WBMpcInterface> interface;
-  RETURN_IF_ERROR(catchingLibraryExceptions([&]() -> absl::Status {
+  RETURN_IF_ERROR(catchingSetUpExceptions(kLogOwner, [&]() -> absl::Status {
     // The solver settings first: their interface.verbose decides the logging of
     // everything after them.
     ASSIGN_OR_RETURN(

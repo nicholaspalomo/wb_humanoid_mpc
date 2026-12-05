@@ -88,6 +88,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_multi_contact/planner/contact_invariant/TrajectoryInitializer.h"
 #include "legged_multi_contact/scenarios/Scenario.h"
 #include "legged_multi_contact/stability/RobotStanceModel.h"
+#include "legged_multi_contact/stability/StabilityCertifier.h"
 #include "legged_multi_contact/stability/certifier_report.nproto.h"
 #include "legged_multi_contact/terrain/TerrainModel.h"
 
@@ -577,15 +578,8 @@ absl::StatusOr<MpcTrajectory> thresholdedGuessOf(
   std::vector<std::vector<double>> activations;
   for (const vector_t& augmented : trajectory.states) {
     const vector_t state = augmented.head(n);
-    RobotConfiguration configuration;
-    configuration.posBaseRtWorldEwrtWorld =
-        model.getPosBaseRtWorldEwrtWorld(state);
-    configuration.quatBaseRtWorld.coeffs() =
-        model.getQuatBaseRtWorldXyzw(state);
-    configuration.quatBaseRtWorld.normalize();
-    configuration.jointNames = model.modelSettings.mpcModelJointNames;
-    configuration.jointPositions = model.getJointAngles(state);
-    RETURN_IF_ERROR(robot.stanceModel->setConfiguration(configuration));
+    RETURN_IF_ERROR(
+        robot.stanceModel->setConfiguration(configurationOf(model, state)));
     std::vector<double> node;
     for (size_t i = 0; i < k; ++i) {
       const double distance = loaded.terrain.signedDistance<double>(
@@ -645,14 +639,7 @@ void logStage(const StageSolution& solution,
     const vector_t state = augmented.head(n);
     const vector_t input =
         solution.trajectory.inputs[node].head(model.getInputDim());
-    RobotConfiguration configuration;
-    configuration.posBaseRtWorldEwrtWorld =
-        model.getPosBaseRtWorldEwrtWorld(state);
-    configuration.quatBaseRtWorld.coeffs() =
-        model.getQuatBaseRtWorldXyzw(state);
-    configuration.quatBaseRtWorld.normalize();
-    configuration.jointNames = model.modelSettings.mpcModelJointNames;
-    configuration.jointPositions = model.getJointAngles(state);
+    const RobotConfiguration configuration = configurationOf(model, state);
     if (!robot.stanceModel->setConfiguration(configuration).ok()) continue;
     std::string line =
         absl::StrFormat("%s t=%.2f base=(%.3f %.3f %.3f) com=(%.3f %.3f %.3f)",

@@ -37,6 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
+#include "absl/log/log.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
@@ -219,6 +220,18 @@ loadContactPlanningFileBeside(absl::string_view taskFile) {
     return file.status();
   }
   return std::optional<mpc_config::ContactPlanningFile>(*std::move(file));
+}
+
+absl::Status checkInputFileExists(absl::string_view owner,
+                                  absl::string_view what,
+                                  absl::string_view path) {
+  std::error_code error;
+  if (!std::filesystem::exists(std::filesystem::path(path), error)) {
+    return absl::NotFoundError(
+        absl::StrCat("[", owner, "] ", what, " not found: ", path));
+  }
+  LOG(INFO) << "[" << owner << "] " << what << ": " << path;
+  return absl::OkStatus();
 }
 
 absl::Status withConfigFile(const absl::Status& status,

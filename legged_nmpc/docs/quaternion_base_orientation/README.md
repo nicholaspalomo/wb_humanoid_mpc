@@ -910,8 +910,8 @@ These hold at any attitude with cos θ ≠ 0, not only for small errors. Three m
   off-tape evaluation at the tape point), and throws an error reporting the folder: "It is stale (for example from before a change
   of the state layout): delete the folder, or set the task file's model_settings.recompile_libraries_cpp_ad: true, to
   regenerate it." (`test_cppad_library_dimension_check`). The interfaces' set-up converts it to an InvalidArgument
-  Status at their one exception boundary (`catchingModelBuilderExceptions()`, `catchingLibraryExceptions()`). A library with
-  the same dimensions and other arithmetic cannot be told apart; that is what the tag is for.
+  Status at their one exception boundary (`catchingSetUpExceptions()`, legged_common_mpc/common/SetUpExceptions.h). A
+  library with the same dimensions and other arithmetic cannot be told apart; that is what the tag is for.
 - Every shipped task file sets `model_settings.recompile_libraries_cpp_ad: false`, so a library is
   generated once, on first use, and reused while its `.so` and its generator stamp (`kCppAdGeneratorTag`,
   `test_cppad_generator_stamp`) match. The first start of each robot compiles all its libraries into

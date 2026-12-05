@@ -29,13 +29,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "pinocchio/fwd.hpp"  // forward declarations must be included first.
 
-#include <cstdlib>
-#include <filesystem>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
@@ -50,6 +48,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_mpc_validation/closed_loop/LockstepStateEstimator.h"
 #include "legged_mpc_validation/closed_loop/RobotConfiguration.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_state_estimator/ContactEstimationInputs.h"
 #include "legged_state_estimator/StateEstimator.h"
 #include "legged_state_estimator/StateEstimatorNames.h"
@@ -96,14 +95,6 @@ std::vector<WheeledRobot> wheeledRobots() {
 }
 /** [m] The base height of the probe state. */
 constexpr double kBaseHeight = 0.75;
-
-std::string runfilePath(absl::string_view relativePath) {
-  const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR");
-  const std::filesystem::path root =
-      srcDir != nullptr ? std::filesystem::path(srcDir) / "_main"
-                        : std::filesystem::current_path();
-  return (root / std::string(relativePath)).string();
-}
 
 /** The G1's model settings, robot description and a standing state of it. */
 struct G1 {

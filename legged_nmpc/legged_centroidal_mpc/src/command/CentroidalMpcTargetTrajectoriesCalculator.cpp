@@ -170,11 +170,8 @@ CentroidalMpcTargetTrajectoriesCalculator::poseCommandToTargetTrajectories(
   stateTrajectory.reserve(knots.size());
   for (const PoseCommandKnot& knot : knots) {
     timeTrajectory.push_back(knot.time);
-    vector_t state = vector_t::Zero(mpcRobotModelPtr_->getStateDim());
-    mpcRobotModelPtr_->setPoseeulerzyxBaseRtWorld(state,
-                                                  knot.poseeulerzyxBaseRtWorld);
-    mpcRobotModelPtr_->setJointAngles(state, targetJointState_);
-    stateTrajectory.push_back(std::move(state));
+    stateTrajectory.push_back(
+        restingTargetKnot(knot.poseeulerzyxBaseRtWorld, targetJointState_));
   }
 
   // desired input trajectory (just right dimensions, they are not used)

@@ -108,8 +108,6 @@ constexpr double kWrenchConeBarrierMu = 1.0;
 constexpr double kWrenchConeBarrierDelta = 1.0;  // [N]
 // [s] Node times closer than this are one time (an event's two nodes).
 constexpr double kTimeTolerance = 1.0e-9;
-// How many failing knots a message names.
-constexpr int kNamedFailures = 3;
 
 // The names of the terms solve 3 adds to the MPC's problem.
 constexpr char kQuasiStaticTorqueTermName[] = "quasiStaticTorque";
@@ -215,19 +213,6 @@ std::vector<UnloadingWindow> unloadingWindowsOf(
   return windows;
 }
 
-/** The configuration of the MPC state `state` by joint name. */
-RobotConfiguration configurationOf(const MpcRobotModelBase<scalar_t>& model,
-                                   const vector_t& state) {
-  RobotConfiguration configuration;
-  configuration.posBaseRtWorldEwrtWorld =
-      model.getPosBaseRtWorldEwrtWorld(state);
-  configuration.quatBaseRtWorld.coeffs() = model.getQuatBaseRtWorldXyzw(state);
-  configuration.quatBaseRtWorld.normalize();
-  configuration.jointNames = model.modelSettings.mpcModelJointNames;
-  configuration.jointPositions = model.getJointAngles(state);
-  return configuration;
-}
-
 /** The solution at `times`: its state interpolated on the manifold, its input
  * the one of the interval that starts at or before the time (the solver's
  * zero-order hold; at an event, the interval after it). */
@@ -274,20 +259,6 @@ RefinementOptions::RefinementOptions()
       clearanceBarrier(kClearanceBarrierMu, kClearanceBarrierDelta),
       polygonBarrier(kPolygonBarrierMu, kPolygonBarrierDelta),
       wrenchConeBarrier(kWrenchConeBarrierMu, kWrenchConeBarrierDelta) {}
-
-std::string firstFailingKnots(const config::CertifierReport& report) {
-  std::vector<std::string> failures;
-  for (size_t k = 0; k < report.knots.size(); ++k) {
-    const config::CertifierReport::Knot& knot = report.knots[k];
-    if (knot.passed) continue;
-    failures.push_back(
-        absl::StrFormat("knot %d, t = %.3f s [%s]: %s", static_cast<int>(k),
-                        knot.time, absl::StrJoin(knot.active_contacts, ", "),
-                        absl::StrJoin(knot.failures, "; ")));
-    if (static_cast<int>(failures.size()) >= kNamedFailures) break;
-  }
-  return failures.empty() ? "no knot fails" : absl::StrJoin(failures, " | ");
-}
 
 bool failsStaticCondition(const config::CertifierReport& report) {
   for (const config::CertifierReport::Knot& knot : report.knots) {

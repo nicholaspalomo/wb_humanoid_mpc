@@ -395,7 +395,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_centroidal_mpc/test/testFormulationNames.cpp:dcm_terminal_cost_robots)
     deps = [
         ":legged_centroidal_mpc",
-        "//robot_runtime/robot_core:resource_paths",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         ":typed_config_support",
         ":problem_fingerprint",
         ":effective_model_ad_support",
@@ -626,6 +626,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_centroidal_mpc/test/testShippedContactPlanningFiles.cpp:shipped_contact_planning_files)
     deps = [
         ":legged_centroidal_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
@@ -661,6 +662,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_centroidal_mpc/test/testJointMimicKinematicConstraint.cpp:robot_files)
     deps = [
         ":legged_centroidal_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//lib/ocs2:ocs2_core",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
@@ -704,6 +706,7 @@ cc_test(
     # LINT.ThenChange(//legged_nmpc/legged_centroidal_mpc/test/testNominalPendulum.cpp:nominal_pendulum_robots)
     deps = [
         ":legged_centroidal_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
@@ -915,6 +918,7 @@ cc_test(
     deps = [
         ":legged_centroidal_mpc",
         "//legged_nmpc/legged_common_mpc",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",

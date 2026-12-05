@@ -31,6 +31,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "absl/status/statusor.h"
@@ -211,5 +212,10 @@ class StabilityCertifier {
  */
 absl::StatusOr<std::vector<CertifierKnot>> certifierKnotsOf(
     const config::MultiContactPlan& plan);
+
+/** Returns the first failing knots of `report` (at most three), with their
+ * times, active contacts and failures, for messages; "no knot fails" when
+ * every knot passes. */
+std::string firstFailingKnots(const config::CertifierReport& report);
 
 }  // namespace ocs2::legged::multi_contact

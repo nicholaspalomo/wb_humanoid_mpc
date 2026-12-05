@@ -571,6 +571,7 @@ cc_test(
         ":lockstep_state_estimator",
         "//legged_nmpc/legged_common_mpc",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
+        "//legged_nmpc/legged_common_mpc:runfile_paths",
         "//legged_nmpc/legged_common_mpc_app/robot:robot_process",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//legged_state_estimation/legged_state_estimator:state_estimator",

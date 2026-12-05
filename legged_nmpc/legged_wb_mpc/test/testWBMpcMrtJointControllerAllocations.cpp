@@ -32,8 +32,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <algorithm>
 #include <atomic>
 #include <cstddef>
-#include <cstdlib>
-#include <filesystem>
 #include <iterator>
 #include <limits>
 #include <memory>
@@ -66,6 +64,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_nmpc/legged_common_mpc/test/NullMpcLink.h"
 #include "legged_nmpc/legged_common_mpc/test/ScriptedPolicyMpcLink.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_wb_mpc/common/WBAccelMpcRobotModel.h"
 #include "legged_wb_mpc/dynamics/DynamicsHelperFunctions.h"
 #include "legged_wb_mpc/mrt/WBMpcMrtJointController.h"
@@ -95,15 +94,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace ocs2::legged {
 namespace {
-
-std::string runfilePath(absl::string_view relativePath) {
-  const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR");
-  const std::filesystem::path candidate =
-      srcDir != nullptr ? std::filesystem::path(srcDir) / "_main" /
-                              std::filesystem::path(relativePath)
-                        : std::filesystem::path(relativePath);
-  return candidate.string();
-}
 
 class CountingSink final : public ControllerEventSink {
  public:

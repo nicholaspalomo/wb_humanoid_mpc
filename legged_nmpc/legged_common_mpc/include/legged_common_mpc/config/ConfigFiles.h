@@ -173,6 +173,18 @@ absl::StatusOr<std::optional<mpc_config::ContactPlanningFile>>
 loadContactPlanningFileBeside(absl::string_view taskFile);
 
 /**
+ * NotFound naming `path` when it does not exist, or when it cannot be looked
+ * at; logs it otherwise. `what` says which of the inputs of `owner` (the class
+ * that reads it, such as "WBMpcInterface", which prefixes the messages in
+ * brackets) it is ("task file"). For the factories that take their files by
+ * path, to check every input before anything reads one: a missing file would
+ * otherwise surface as whatever its first reader reports.
+ */
+absl::Status checkInputFileExists(absl::string_view owner,
+                                  absl::string_view what,
+                                  absl::string_view path);
+
+/**
  * `status` with its message prefixed by `path` ("<path>: <message>"), for an
  * error of a conversion of the file at `path`, whose messages report the field
  * but not the file; OK stays OK.

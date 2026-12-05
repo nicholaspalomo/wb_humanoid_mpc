@@ -69,20 +69,23 @@ constexpr std::array<absl::string_view, 1> kFields = {
  */
 bool carriesContactImplicitTerms(const OptimalControlProblem& ocp,
                                  absl::Span<const std::string> contactNames) {
-  for (const std::string& footName : contactNames) {
-    if (carriesTerm(*ocp.softConstraintPtr,
-                    contact_term::name(
-                        footName, contact_term::kContactComplementarity)) ||
-        carriesTerm(*ocp.softConstraintPtr,
-                    contact_term::name(footName,
-                                       contact_term::kForceWeightedSlipName)) ||
-        carriesTerm(
-            *ocp.stateSoftConstraintPtr,
-            contact_term::name(footName, contact_term::kGroundPenetration))) {
-      return true;
-    }
-  }
-  return false;
+  return carriesAnyFootTerm(*ocp.softConstraintPtr, contactNames,
+                            [](absl::string_view footName) {
+                              return contact_term::name(
+                                  footName,
+                                  contact_term::kContactComplementarity);
+                            }) ||
+         carriesAnyFootTerm(*ocp.softConstraintPtr, contactNames,
+                            [](absl::string_view footName) {
+                              return contact_term::name(
+                                  footName,
+                                  contact_term::kForceWeightedSlipName);
+                            }) ||
+         carriesAnyFootTerm(*ocp.stateSoftConstraintPtr, contactNames,
+                            [](absl::string_view footName) {
+                              return contact_term::name(
+                                  footName, contact_term::kGroundPenetration);
+                            });
 }
 
 }  // namespace

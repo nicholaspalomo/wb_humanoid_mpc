@@ -158,6 +158,15 @@ scalar_t TargetTrajectoriesCalculatorBase::computeRefPosBaseRtWorldEwrtWorldZ(
   return getPosSurfaceRtWorldEwrtWorldZ() + refPosBaseRtSurfaceEwrtWorldZ;
 }
 
+vector_t TargetTrajectoriesCalculatorBase::restingTargetKnot(
+    const vector6_t& poseeulerzyxBaseRtWorld,
+    const vector_t& jointAngles) const {
+  vector_t knot = vector_t::Zero(mpcRobotModelPtr_->getStateDim());
+  mpcRobotModelPtr_->setPoseeulerzyxBaseRtWorld(knot, poseeulerzyxBaseRtWorld);
+  mpcRobotModelPtr_->setJointAngles(knot, jointAngles);
+  return knot;
+}
+
 vector6_t TargetTrajectoriesCalculatorBase::getFinalPoseeulerzyxBaseRtWorld(
     const vector4_t& poseCommand,
     const vector6_t& poseeulerzyxHeadingRtWorld) const {

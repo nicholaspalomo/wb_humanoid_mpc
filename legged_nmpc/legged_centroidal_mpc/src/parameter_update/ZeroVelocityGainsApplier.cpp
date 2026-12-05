@@ -38,7 +38,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/strings/string_view.h"
 #include "absl/types/span.h"
 #include "ocs2_core/Dimensions.h"
-#include "ocs2_core/misc/Numerics.h"
 #include "ocs2_core/soft_constraint/StateInputSoftConstraint.h"
 #include "ocs2_oc/oc_problem/OptimalControlProblem.h"
 
@@ -47,6 +46,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/ContactTermNames.h"
 #include "legged_common_mpc/common/CostTermNames.h"
 #include "legged_common_mpc/common/ModelSettings.h"
+#include "legged_common_mpc/common/StanceFootGains.h"
 #include "legged_common_mpc/constraint/EndEffectorKinematicsTwistConstraint.h"
 #include "legged_common_mpc/parameter_update/HotUpdateTarget.h"
 #include "legged_common_mpc/parameter_update/OcpTermUpdates.h"
@@ -74,32 +74,11 @@ absl::Span<const absl::string_view> ZeroVelocityGainsApplier::staticFields() {
 
 EndEffectorKinematicsTwistConstraint::Config footTwistConfig(
     const ModelSettings::FootConstraintConfig& gains) {
+  const StanceFootGainMatrices matrices = stanceFootGainMatrices(gains);
   EndEffectorKinematicsTwistConstraint::Config config;
   config.b.setZero(kPoseTangentDim);
-  config.Ax.setZero(kPoseTangentDim, kPoseTangentDim);
-  config.Av.setZero(kPoseTangentDim, kPoseTangentDim);
-  if (!numerics::almost_eq(gains.positionErrorGain_z, /*y=*/0.0)) {
-    config.Ax(kZAxisIndex, kZAxisIndex) = gains.positionErrorGain_z;
-  }
-  if (!numerics::almost_eq(gains.orientationErrorGain, /*y=*/0.0)) {
-    config.Ax.block(kTwistConstraintOrientationRowsStartIndex,
-                    kTwistConstraintOrientationRowsStartIndex,
-                    kRotationTangentDim, kRotationTangentDim) =
-        Eigen::MatrixXd::Identity(kRotationTangentDim, kRotationTangentDim) *
-        gains.orientationErrorGain;
-  }
-  config.Av(kXAxisIndex, kXAxisIndex) = gains.linearVelocityErrorGain_xy;
-  config.Av(kYAxisIndex, kYAxisIndex) = gains.linearVelocityErrorGain_xy;
-  config.Av(kZAxisIndex, kZAxisIndex) = gains.linearVelocityErrorGain_z;
-  config.Av(kTwistConstraintOrientationRowsStartIndex + kXAxisIndex,
-            kTwistConstraintOrientationRowsStartIndex + kXAxisIndex) =
-      gains.angularVelocityErrorGain;
-  config.Av(kTwistConstraintOrientationRowsStartIndex + kYAxisIndex,
-            kTwistConstraintOrientationRowsStartIndex + kYAxisIndex) =
-      gains.angularVelocityErrorGain;
-  config.Av(kTwistConstraintOrientationRowsStartIndex + kZAxisIndex,
-            kTwistConstraintOrientationRowsStartIndex + kZAxisIndex) =
-      gains.angularVelocityErrorGain;
+  config.Ax = matrices.Ax;
+  config.Av = matrices.Av;
   return config;
 }
 

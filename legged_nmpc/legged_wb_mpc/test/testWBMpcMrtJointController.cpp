@@ -75,6 +75,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 #include "legged_common_mpc/pinocchio_model/createPinocchioModel.h"
 #include "legged_mpc_config/task_file.nproto.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_wb_mpc/common/WBAccelMpcRobotModel.h"
 #include "legged_wb_mpc/dynamics/DynamicsHelperFunctions.h"
 #include "legged_wb_mpc/mrt/WBMpcMrtJointController.h"
@@ -119,19 +120,6 @@ const robot::model::JointAction& actionOf(
     return kNoAction;
   }
   return *entry;
-}
-
-std::string runfilePath(absl::string_view relativePath) {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  for (const std::filesystem::path& root : roots) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) return candidate.string();
-  }
-  return std::string();
 }
 
 /** The G1 whole-body controller around a scripted solver, and the robot it

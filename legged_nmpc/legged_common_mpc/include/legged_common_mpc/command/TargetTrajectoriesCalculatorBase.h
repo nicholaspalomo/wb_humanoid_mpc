@@ -421,6 +421,15 @@ class TargetTrajectoriesCalculatorBase {
   virtual vector6_t getPoseeulerzyxHeadingRtWorld(const vector_t& state) const;
 
   /**
+   * Returns a target knot of the model's state at rest: the base at the pose
+   * `poseeulerzyxBaseRtWorld` ([x, y, z, yaw, pitch, roll]), the joints at
+   * `jointAngles` (one per joint of the model), and every other entry (the
+   * velocities or the momenta) zero.
+   */
+  vector_t restingTargetKnot(const vector6_t& poseeulerzyxBaseRtWorld,
+                             const vector_t& jointAngles) const;
+
+  /**
    * Returns the absolute target pose [x, y, z, yaw, pitch, roll] in the world
    * that `poseCommand` asks for from `poseeulerzyxHeadingRtWorld`: its delta x
    * and y turned out of the heading frame, its height and its turn added.

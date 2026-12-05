@@ -205,3 +205,18 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The failing knots a message names: at most three, with their times, contacts and failures, and "no knot fails" for a
+# report without one.
+cc_test(
+    name = "first_failing_knots_test",
+    size = "small",
+    srcs = ["test/testFirstFailingKnots.cpp"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        ":certifier",
+        ":certifier_report_nproto",
+        "@abseil-cpp//absl/strings:string_view",
+        "@googletest//:gtest_main",
+    ],
+)

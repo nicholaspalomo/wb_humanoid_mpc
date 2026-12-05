@@ -31,12 +31,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <stdlib.h>
 
-#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <utility>
-#include <vector>
 
 #include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
@@ -46,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/automatic_differentiation/Types.h"
 
 #include "legged_common_mpc/common/ModelSettings.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_wb_mpc/WBMpcInterface.h"
 #include "legged_wb_mpc/common/WBAccelMpcRobotModel.h"
 #include "legged_wb_mpc/cost/EndEffectorDynamicsCostHelpers.h"
@@ -91,21 +90,6 @@ class CountingRobotModel final : public WBAccelMpcRobotModel<ad_scalar_t> {
     ++liveInstances;
   }
 };
-
-std::string runfilePath(absl::string_view relativePath) {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  for (const std::filesystem::path& root : roots) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) {
-      return std::filesystem::absolute(candidate).string();
-    }
-  }
-  return std::string();
-}
 
 /**
  * The G1 controller models (no optimal control problem), in a working directory

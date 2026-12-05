@@ -36,7 +36,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 #include <system_error>
 #include <utility>
-#include <vector>
 
 #include "absl/base/log_severity.h"
 #include "absl/base/nullability.h"
@@ -60,7 +59,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/MpcFormulationConfig.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_mpc_config/task_file.nproto.h"
-#include "robot_core/ResourcePaths.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "support/EffectiveMpcRobotModelAD.h"
 #include "support/ProblemFingerprint.h"
 #include "support/TypedConfigFiles.h"
@@ -107,14 +106,6 @@ constexpr CentroidalRobot kDcmTerminalCostRobots[] = {
              "zq_sa01.urdf"},
 };
 // LINT.ThenChange(//legged_nmpc/legged_centroidal_mpc/BUILD.bazel:formulation_names_data)
-
-/** The runfiles path of `relativePath`; a missing file fails the test and is
- * empty. */
-std::string runfilePath(absl::string_view relativePath) {
-  absl::StatusOr<std::string> path = robot::resolveResourcePath(relativePath);
-  EXPECT_TRUE(path.ok()) << path.status();
-  return path.ok() ? *std::move(path) : std::string();
-}
 
 /** Whether `list` names `entry`. */
 bool lists(absl::Span<const std::string> list, absl::string_view entry) {

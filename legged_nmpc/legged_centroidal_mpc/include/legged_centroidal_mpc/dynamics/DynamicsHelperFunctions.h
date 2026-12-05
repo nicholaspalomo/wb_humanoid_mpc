@@ -32,8 +32,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "pinocchio/fwd.hpp"
 
-#include <cstddef>
-
 #include "cppad/cg.hpp"
 #include "ocs2_centroidal_model/CentroidalModelInfo.h"
 #include "ocs2_core/PhysicalConstants.h"
@@ -41,7 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "legged_common_mpc/common/ContactMask.h"
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
-#include "legged_common_mpc/common/Types.h"
+#include "legged_common_mpc/pinocchio_model/DynamicsHelperFunctions.h"
 
 namespace ocs2::legged {
 
@@ -56,19 +54,8 @@ inline vector_t weightCompensatingInput(
     ContactMask contactFlags,
     const MpcRobotModelBase<scalar_t>& mpcRobotModel,
     const vector_t& state) {
-  const scalar_t robotWeight = info.robotMass * kGravityMagnitude;
-  const size_t numStanceContacts = contactFlags.numActive();
-  vector_t input = vector_t::Zero(mpcRobotModel.getInputDim());
-  if (numStanceContacts == 0) return input;
-  const vector3_t forceContactEwrtWorld(
-      0.0, 0.0, robotWeight / static_cast<scalar_t>(numStanceContacts));
-  for (size_t i = 0; i < contactFlags.size(); ++i) {
-    if (contactFlags[i]) {
-      mpcRobotModel.setForceContactEwrtWorld(state, input,
-                                             forceContactEwrtWorld, i);
-    }
-  }
-  return input;
+  return weightCompensatingInput(info.robotMass * kGravityMagnitude,
+                                 contactFlags, mpcRobotModel, state);
 }
 
 }  // namespace ocs2::legged

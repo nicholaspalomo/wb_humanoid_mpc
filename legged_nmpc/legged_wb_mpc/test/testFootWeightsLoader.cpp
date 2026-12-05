@@ -28,11 +28,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
 #include <array>
-#include <cstdlib>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <string>
-#include <vector>
 
 #include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
@@ -47,6 +46,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/config/ConfigFiles.h"
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_mpc_config/task_file.pb.h"
+#include "legged_nmpc/legged_common_mpc/test/support/RunfilePaths.h"
 #include "legged_wb_mpc/config/costs/EndEffectorDynamicsWeightsFromConfig.h"
 #include "legged_wb_mpc/cost/EndEffectorDynamicsCostHelpers.h"
 #include "nproto/Textproto.h"
@@ -85,19 +85,6 @@ constexpr size_t kNumWeights = kWeightGroups.size() * kAxes.size();
 std::string weightField(size_t index) {
   return absl::StrCat(kWeightGroups[index / kAxes.size()], "_",
                       kAxes[index % kAxes.size()]);
-}
-
-std::string runfilePath(absl::string_view relativePath) {
-  std::vector<std::filesystem::path> roots;
-  if (const char* absl_nullable srcDir = std::getenv("TEST_SRCDIR")) {
-    roots.emplace_back(std::filesystem::path(srcDir) / "_main");
-  }
-  roots.emplace_back(std::filesystem::current_path());
-  for (const std::filesystem::path& root : roots) {
-    const std::filesystem::path candidate = root / std::string(relativePath);
-    if (std::filesystem::exists(candidate)) return candidate.string();
-  }
-  return std::string();
 }
 
 /**
