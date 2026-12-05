@@ -140,6 +140,44 @@ cc_library(
     ],
 )
 
+# The part of the MRT joint controllers both formulations share (mrt/MrtJointControllerCore.h): the MPC link, the PD
+# gains, the measured contact state, the control modes and the control cycle, with the formulation's part of the cycle
+# behind mrt/MrtPolicyFormulation.h. A target of its own because it evaluates policies with
+# :lookahead_policy_evaluator, which depends on this package's main library through //legged_nmpc/legged_mpc_ipc.
+_MRT_JOINT_CONTROLLER_CORE_HDRS = [
+    "include/legged_common_mpc/mrt/MrtJointControllerCore.h",
+    "include/legged_common_mpc/mrt/MrtPolicyFormulation.h",
+]
+
+cc_library(
+    name = "mrt_joint_controller_core",
+    srcs = ["src/mrt/MrtJointControllerCore.cpp"],
+    hdrs = _MRT_JOINT_CONTROLLER_CORE_HDRS,
+    includes = ["include"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        ":controller_event",
+        ":legged_common_mpc",
+        ":legged_common_mpc_types",
+        ":lookahead_policy_evaluator",
+        ":mpc_reset_supervisor",
+        ":mrt_control_thread",
+        "//legged_nmpc/legged_mpc_config:config_nproto",
+        "//legged_nmpc/legged_mpc_ipc",
+        "//lib/ocs2:ocs2_core",
+        "//lib/ocs2:ocs2_core_types",
+        "//lib/ocs2:ocs2_mpc",
+        "//robot_runtime/robot_model",
+        "@abseil-cpp//absl/base:nullability",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
+        "@eigen",
+        "@pinocchio",
+    ],
+)
+
 # The name of the state layout the CppAD library folders are tagged with (design decision D14 of
 # legged_nmpc/docs/quaternion_base_orientation/README.md), header only.
 _STATE_LAYOUT_HDRS = [
@@ -381,6 +419,7 @@ cc_library(
         "src/mrt/InProcessMpcLink.cpp",
         "src/mrt/JointPdGains.cpp",
         "src/mrt/JointPdGainsMailbox.cpp",
+        "src/mrt/JointPdGainsSource.cpp",
         "src/mrt/MpcLink.cpp",
         # The one evaluation of the tuning layout's rows (orientation/TuningLayoutDeviation.h): here, not in :orientation,
         # because it reads the robot model, and the quadratic state costs of this library store one.
@@ -407,7 +446,7 @@ cc_library(
     hdrs = glob(
         ["include/**"],
         exclude = _CONTACT_PLANNING_CORE_HDRS + _COMMON_TYPES_HDRS + _CONTROLLER_EVENT_HDRS + _MRT_CONTROL_THREAD_HDRS +
-                  _LOOKAHEAD_POLICY_EVALUATOR_HDRS +
+                  _LOOKAHEAD_POLICY_EVALUATOR_HDRS + _MRT_JOINT_CONTROLLER_CORE_HDRS +
                   _ORIENTATION_HDRS + _STATE_LAYOUT_HDRS + _WALKING_VELOCITY_COMMAND_HDRS + [
                       "include/legged_common_mpc/mrt/MpcResetSupervisor.h",
                   ],

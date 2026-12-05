@@ -85,6 +85,9 @@ Both controllers (`CentroidalMpcMrtJointController`, `WBMpcMrtJointController`) 
 (`legged_common_mpc/mrt/MpcLink.h`), whose `MpcResetSupervisor` (`legged_common_mpc/mrt/`) is the hand-over with
 whatever solves: the MPC node behind the remote link in every simulation and on the robot
 (`docs/distributed_runtime/README.md`), and `InProcessMpcLink` in the controller tests and the lockstep closed loop of `legged_mpc_validation` (its solver thread, or the iterations its caller runs). The controller supplies the reset target; the link serves the resets.
+The link, the modes, the hold and the ramp below are one implementation, `MrtJointControllerCore`
+(`legged_common_mpc/mrt/`), which each controller owns; the controller adds its formulation's observation and policy
+execution (`MrtPolicyFormulation`) and, in the centroidal controller, the divergence check.
 
 <!-- LINT.IfChange(controller_reset_events) -->
 | Event | Reset | Until a policy of the new epoch is in use |
@@ -173,7 +176,7 @@ library of an older residual is never loaded in its place.
 
 ## 6. The whole-body controller
 
-`WBMpcMrtJointController` has the modes of the centroidal one: ZERO_TORQUE, JOINT_PD (the nominal posture with the
+`WBMpcMrtJointController` has the modes of the centroidal one, from the same `MrtJointControllerCore`: ZERO_TORQUE, JOINT_PD (the nominal posture with the
 gravity torques of the base-held robot), GRAVITY_COMP, SAFETY (the shared decay law of
 `legged_common_mpc/mrt/SafetyDecay.h`) and WB_MPC with the hold of section 3. The robot process
 (`legged_common_mpc_app/robot`) passes it the FSM mode and the nominal posture every cycle, so that JOINT_PD,

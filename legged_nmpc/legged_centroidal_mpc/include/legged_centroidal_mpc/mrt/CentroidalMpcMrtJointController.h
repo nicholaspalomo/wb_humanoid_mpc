@@ -30,22 +30,17 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
-#include <algorithm>
-#include <atomic>
-#include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/base/nullability.h"
-#include "absl/base/thread_annotations.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
-#include "absl/synchronization/mutex.h"
 #include "absl/types/span.h"
 #include "ocs2_core/Types.h"
 #include "ocs2_core/manifold/StateManifold.h"
@@ -63,15 +58,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/MpcRobotModelBase.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/contact/ContactWrenchGate.h"
-#include "legged_common_mpc/mrt/ContactEstimateIntake.h"
-#include "legged_common_mpc/mrt/ControllerEvent.h"
 #include "legged_common_mpc/mrt/ControllerEventSink.h"
 #include "legged_common_mpc/mrt/JointPdGains.h"
-#include "legged_common_mpc/mrt/JointPdGainsMailbox.h"
-#include "legged_common_mpc/mrt/LookaheadPolicyEvaluator.h"
+#include "legged_common_mpc/mrt/JointPdGainsSource.h"
 #include "legged_common_mpc/mrt/MpcLink.h"
 #include "legged_common_mpc/mrt/MpcResetSupervisor.h"
-#include "legged_common_mpc/mrt/SafetyDecay.h"
+#include "legged_common_mpc/mrt/MrtJointControllerCore.h"
+#include "legged_common_mpc/mrt/MrtPolicyFormulation.h"
 #include "legged_common_mpc/pinocchio_model/RealtimeRigidBodyDynamics.h"
 #include "legged_mpc_config/joint_pd_gains_file.nproto.h"
 #include "robot_model/ContactEstimator.h"
@@ -88,12 +81,21 @@ namespace ocs2::legged {
  * evaluates the policy in use and commands each joint a PD target with an
  * inverse-dynamics feedforward, or the action of a passive mode (ZERO_TORQUE,
  * JOINT_PD, GRAVITY_COMP, SAFETY). Build it with Create().
+ *
+ * What it shares with WBMpcMrtJointController (the link, the PD gains, the
+ * measured contact state, the modes and the control cycle) is its
+ * MrtJointControllerCore, whose documentation the forwarding methods below
+ * refer to; the controller is the core's MrtPolicyFormulation: the centroidal
+ * observation, the execution of a centroidal policy and the weight
+ * compensation before the first one.
+ *
  * computeJointControlAction() and the mode setters run on the control thread;
  * setPdGains(), pollPdGainsFile() and requestMpcReset() may be called from any
  * other thread, as each says.
  */
 class CentroidalMpcMrtJointController final
-    : public ::robot::model::ControlBase {
+    : public ::robot::model::ControlBase,
+      public MrtPolicyFormulation {
  public:
   /**
    * A controller whose MPC runs in this process (InProcessMpcLink over `mpc`).
@@ -161,35 +163,22 @@ class CentroidalMpcMrtJointController final
   CentroidalMpcMrtJointController& operator=(
       const CentroidalMpcMrtJointController&) = delete;
 
-  bool ready() {
-    mpcLink_->updatePolicy();
-    return mpcLink_->initialPolicyReceived();
-  }
-  bool ready() const override { return mpcLink_->initialPolicyReceived(); }
+  /** Takes the newest policy into use, then whether one has arrived. */
+  bool ready() { return core_.ready(); }
+  bool ready() const override { return core_.ready(); }
 
   /**
-   * Handles the low level controller loop that updates the mpc observation,
-   * reads out the latest policy and sets the joint control action.
-   *
-   * In WB_MPC the policy is read one lookahead (the time since the previous
-   * cycle, clamped to [kMinPolicyLookahead, kMaxPolicyLookahead]) after the
-   * measurement (the joint targets and the feedforward), while its feedback
-   * acts on the error at the measurement time (LookaheadPolicyEvaluator): a
-   * robot exactly on a moving plan gets exactly the feedforward. Every
-   * feedforward torque is clamped to its joint's max_joint_torque, in every
-   * mode.
-   *
-   * In the passive modes (ZERO_TORQUE, JOINT_PD, GRAVITY_COMP, SAFETY), the
-   * hold of WB_MPC, its weight compensation before a policy and the execution
-   * of a policy it allocates nothing once the controller is built (Pinocchio
-   * runs on the FreeFlyer twin of the model; see RealtimeRigidBodyDynamics,
-   * legged_common_mpc_app/robot/README.md), takes no lock and writes no log
-   * line (reports go to the event sink). A policy the realtime evaluator
-   * refuses is never evaluated by MRT_BASE (which allocates, and aborts on a
-   * malformed policy): the robot is held with the JOINT_PD action, and
-   * kPolicyRefused posted, until a policy it evaluates is in use.
-   * `robotJointAction` is one of the controller's RobotDescription: its joints
-   * are reached without a check, which the constructor made once.
+   * One control cycle (MrtJointControllerCore::computeJointControlAction()).
+   * In WB_MPC the planned joint angles and velocities are the PD targets and
+   * the feedforward is the floating-base inverse dynamics at the measured
+   * state with the planned contact wrenches, gated by the measured contact
+   * state; a policy that diverged from the measured joints by more than
+   * max_policy_joint_error requests a solver reset (one per post-reset policy,
+   * at most one per kDivergenceResetInterval) and has its targets clamped
+   * around the measurement. `robotJointAction` is one of the controller's
+   * RobotDescription: its joints are reached without a check, which the
+   * constructor made once. `time` is unused: the observation time is the
+   * RobotState's.
    */
   void computeJointControlAction(
       scalar_t time,
@@ -198,192 +187,100 @@ class CentroidalMpcMrtJointController final
 
   /** Starts the MPC link (MpcLink::start()) from the observation of
    * `initRobotState`. Call it once, before the control loop. */
-  void startMpcThread(const ::robot::model::RobotState& initRobotState);
+  void startMpcThread(const ::robot::model::RobotState& initRobotState) {
+    core_.startMpcThread(initRobotState, *this);
+  }
 
-  /**
-   * Passes the controller the joint PD gains of a complete gains file (as the
-   * tuning GUI publishes it on operator/pd_gains), without writing the file.
-   * Thread-safe, for any non-realtime thread: the gains are resolved on the
-   * caller's thread (jointPdGainsFromConfig()) into a preallocated set of
-   * gains, which the control thread takes into use at its next cycle without
-   * locking or allocating (JointPdGainsMailbox). Gains jointPdGainsFromConfig()
-   * refuses are returned as its InvalidArgument and change nothing. Of files
-   * passed in concurrently (here, or by pollPdGainsFile()), the last one passed
-   * in wins, whichever is resolved first.
-   */
-  absl::Status setPdGains(const mpc_config::JointPdGainsFile& gains);
-
-  /**
-   * Reloads the PD gains file of the constructor when it has been written since
-   * it was last read; the file watcher of the gains, for a non-realtime thread
-   * to call at the rate it should be checked. Like setPdGains(): a file that
-   * does not parse is reported and leaves the gains as they are. A file written
-   * before the gains setPdGains() was last handed (a Save followed by more
-   * tuning within one poll period) is an older edit and is not applied over
-   * them. Thread-safe.
-   */
-  void pollPdGainsFile();
-
+  /** MrtJointControllerCore::setPdGains(). Thread-safe. */
+  absl::Status setPdGains(const mpc_config::JointPdGainsFile& gains) {
+    return core_.setPdGains(gains);
+  }
+  /** MrtJointControllerCore::pollPdGainsFile(). Thread-safe. */
+  void pollPdGainsFile() { core_.pollPdGainsFile(); }
   /** The gains the control thread commands. Control thread. */
-  const JointPdGains& getPdGains() const { return pdGains_; }
+  const JointPdGains& getPdGains() const { return core_.getPdGains(); }
 
-  /**
-   * @brief Set the active control mode. The passive modes (ZERO_TORQUE,
-   * JOINT_PD, GRAVITY_COMP, SAFETY) compute their action here, independent of
-   * the MPC; WB_MPC (or MPC_ACTIVE) executes the MPC policy.
-   *
-   * Entering WB_MPC from a passive mode resets the MPC from the observation at
-   * that moment (requestMpcResetAndHold()): the controller keeps the action of
-   * the mode it came from (JOINT_PD for ZERO_TORQUE, which holds nothing) until
-   * a policy solved after that reset is active, then ramps into it over
-   * mpcEntryBlendTime (0: at once), the torque of each joint moving linearly
-   * from the held action's to the MPC action's
-   * (blendJointActionLinearInTorque()). No policy solved before the entry
-   * reaches the robot. Call it from the thread that runs
-   * computeJointControlAction().
-   */
-  void setControlMode(absl::string_view mode);
-  const std::string& getControlMode() const { return controlMode_; }
+  /** MrtJointControllerCore::setControlMode(). Control thread. */
+  void setControlMode(absl::string_view mode) { core_.setControlMode(mode); }
+  const std::string& getControlMode() const { return core_.getControlMode(); }
 
-  /**
-   * @brief Requests a reset of the MPC, served by the solver thread before its
-   * next solve: the solver, the reference manager and every synchronized module
-   * go back to their state after construction (MPC_BASE::reset()), the policy
-   * waiting in the MRT buffer is dropped, and the MPC restarts from the
-   * observation current when the reset is served. Callable from any thread.
-   *
-   * The policy in use is executed until the first policy solved after the reset
-   * replaces it, as when the gantry is unlocked under a robot standing in
-   * WB_MPC. Where nothing solved before may reach the robot, use
-   * requestMpcResetAndHold().
-   */
-  void requestMpcReset() {
-    // The policy in use no longer counts as solved after every reset requested
-    // (getPlannedContactFlags()).
-    policyActivated_.store(false);
-    mpcLink_->requestReset();
+  /** MrtJointControllerCore::requestMpcReset(). Callable from any thread. */
+  void requestMpcReset() { core_.requestMpcReset(); }
+  /** MrtJointControllerCore::requestMpcResetAndHold(): for discontinuities of
+   * the plant (a fall caught on the gantry, a reset of the simulator) and for
+   * entering WB_MPC. Control thread. */
+  void requestMpcResetAndHold(bool holdGravityComp = false) {
+    core_.requestMpcResetAndHold(holdGravityComp);
   }
 
-  /**
-   * @brief requestMpcReset(), and WB_MPC holds the robot until a policy solved
-   * after the reset is active: with the GRAVITY_COMP action when
-   * `holdGravityComp`, with the JOINT_PD action otherwise, then it ramps into
-   * the MPC action over mpcEntryBlendTime. For discontinuities of the plant (a
-   * fall caught on the gantry, a reset of the simulator, the clock going
-   * backwards) and for entering WB_MPC. Call it from the thread that runs
-   *        computeJointControlAction().
-   */
-  void requestMpcResetAndHold(bool holdGravityComp = false);
-
-  /**
-   * False while the MPC solver keeps failing (MpcResetSupervisor): WB_MPC then
-   * holds the robot with the JOINT_PD action, and the solver retries from a
-   * full reset with an exponential back-off until a solve succeeds.
-   */
-  bool isMpcHealthy() const { return mpcLink_->isHealthy(); }
+  /** MrtJointControllerCore::isMpcHealthy(). */
+  bool isMpcHealthy() const { return core_.isMpcHealthy(); }
   const MpcResetSupervisor& getResetSupervisor() const {
-    return mpcLink_->getResetSupervisor();
+    return core_.getResetSupervisor();
   }
 
-  /**
-   * @brief Set nominal joint positions for JOINT_PD mode.
-   */
+  /** MrtJointControllerCore::setNominalJointPositions(). */
   void setNominalJointPositions(absl::Span<const scalar_t> jointPositions) {
-    // assign() reuses the capacity reserved at construction: no allocation on
-    // the control thread.
-    nominalJointPositions_.assign(jointPositions.begin(), jointPositions.end());
+    core_.setNominalJointPositions(jointPositions);
   }
 
-  const ocs2::SystemObservation& getCurrentObservation() const {
-    return currentMpcObservation_;
+  const SystemObservation& getCurrentObservation() const {
+    return core_.getCurrentObservation();
   }
 
-  /**
-   * Contact flags the MPC policy being executed plans for `time`. Empty until a
-   * policy solved after every reset requested so far is in use (in WB_MPC; the
-   * passive modes leave the last answer). Call from the thread that runs
-   * computeJointControlAction(): the policy is not thread-safe.
-   */
-  std::optional<ContactMask> getPlannedContactFlags(scalar_t time) const;
-
-  /**
-   * Each contact's time [s] since its last and until its next planned switch
-   * around `time` in the mode schedule of the policy being executed
-   * (plannedContactSwitchTimes(), +infinity where it shows none), written to
-   * the first entries of `timeSinceSwitch` and `timeToSwitch`. False, with
-   * nothing written, while getPlannedContactFlags() is empty. Allocates
-   * nothing; the same thread as getPlannedContactFlags().
+  /** MrtJointControllerCore::getPlannedContactFlags(). Control thread. */
+  std::optional<ContactMask> getPlannedContactFlags(scalar_t time) const {
+    return core_.getPlannedContactFlags(time);
+  }
+  /** MrtJointControllerCore::getPlannedContactSwitchTimes(). Control thread.
    */
   bool getPlannedContactSwitchTimes(scalar_t time,
                                     absl::Span<scalar_t> timeSinceSwitch,
-                                    absl::Span<scalar_t> timeToSwitch) const;
+                                    absl::Span<scalar_t> timeToSwitch) const {
+    return core_.getPlannedContactSwitchTimes(time, timeSinceSwitch,
+                                              timeToSwitch);
+  }
 
-  /**
-   * Source of the measured contact state (robot_model/ContactEstimator.h). It
-   * is asked once per control cycle; its answer is the observation mode handed
-   * to the MPC and decides which planned contact wrenches the inverse dynamics
-   * projects into feedforward torques (ContactWrenchGate). Defaults to the
-   * flags of the RobotState (RobotStateContactEstimator); in simulation the
-   * nodes install a CheaterSimContactEstimator. Control thread, between cycles
-   * (the robot process swaps it live, RobotProcess::applyControllerSettings()):
-   * a non-null estimator is taken without allocating, as its getName() is a
-   * view of a static literal; a null pointer restores the default, which
-   * allocates it and is for start-up only.
-   */
+  /** MrtJointControllerCore::setContactEstimator(); in simulation the nodes
+   * install a CheaterSimContactEstimator, and the robot process swaps it live
+   * (RobotProcess::applyControllerSettings()). Control thread. */
   void setContactEstimator(
-      std::shared_ptr<::robot::model::ContactEstimator> contactEstimator);
+      std::shared_ptr<::robot::model::ContactEstimator> contactEstimator) {
+    core_.setContactEstimator(std::move(contactEstimator));
+  }
   const ::robot::model::ContactEstimator& getContactEstimator() const {
-    return *contactEstimator_;
+    return core_.getContactEstimator();
   }
-  /** Measured contact flags of the last control cycle (updateMpcObservation),
-   * as reported by the contact estimator: a mask of the model's contact set
-   * (ModelSettings::contactNames), all inactive before the first cycle. */
   const ContactMask& getMeasuredContactFlags() const {
-    return measuredContactFlags_;
+    return core_.getMeasuredContactFlags();
   }
-  /**
-   * The control cycles whose contact estimate was refused because it did not
-   * include one flag per contact point: a configuration error of the estimator,
-   * after which the measured contact flags stay those of the cycle before. The
-   * first refusal of each run posts
-   * ControllerEventCode::kContactEstimateRefused to the event sink, which the
-   * robot process logs as a warning (ContactEstimateIntake). Thread-safe.
-   */
+  /** MrtJointControllerCore::getNumRefusedContactEstimates(). Thread-safe. */
   uint64_t getNumRefusedContactEstimates() const {
-    return contactEstimateIntake_.numRefused();
+    return core_.getNumRefusedContactEstimates();
   }
 
-  /**
-   * Shaping of the planned contact wrenches at touch-down in the inverse
-   * dynamics (ContactWrenchGate: debounce and ramp after measured contact; task
-   * file `contact_wrench_gate`, hot-reloadable). Defaults to the instantaneous
-   * gate. A configuration ContactWrenchGate::validateConfig() refuses keeps the
-   * gate in use and posts kContactWrenchGateRefused; the callers validate what
-   * they read, so it never ends the process on the control thread.
-   */
-  void setContactWrenchGateConfig(const ContactWrenchGate::Config& config);
+  /** MrtJointControllerCore::setContactWrenchGateConfig() (task file
+   * `contact_wrench_gate`, hot-reloadable). */
+  void setContactWrenchGateConfig(const ContactWrenchGate::Config& config) {
+    core_.setContactWrenchGateConfig(config);
+  }
   const ContactWrenchGate& getContactWrenchGate() const {
-    return contactWrenchGate_;
+    return core_.getContactWrenchGate();
   }
 
-  /**
-   * Where the control thread's reports go (ControllerEventSink.h), so that
-   * computeJointControlAction() and the setters the control loop calls write no
-   * log line: the robot process hands its RealtimeEventLog. nullptr (the
-   * default): LoggingControllerEventSink, which logs at once, for tests and
-   * tools. Set it before the control loop runs; the sink must outlive the
-   * controller.
-   */
-  void setEventSink(ControllerEventSink* absl_nullable eventSink);
+  /** MrtJointControllerCore::setEventSink(): the robot process hands its
+   * RealtimeEventLog. The sink must outlive the controller. */
+  void setEventSink(ControllerEventSink* absl_nullable eventSink) {
+    core_.setEventSink(eventSink);
+  }
 
-  /** The joint names of the robot description the controller was built for, by
-   * joint index. */
   const std::vector<std::string>& getRobotJointNames() const {
-    return robotJointNames_;
+    return core_.getRobotJointNames();
   }
-
-  const vector_t& getLatestPolicyInput() const { return latestPolicyInput_; }
-  const CommandData& getCommandData() const { return mpcLink_->getCommand(); }
+  const vector_t& getLatestPolicyInput() const {
+    return core_.getLatestPolicyInput();
+  }
+  const CommandData& getCommandData() const { return core_.getCommandData(); }
 
   /**
    * @brief Enable/disable using gravity compensation instead of full inverse
@@ -393,67 +290,28 @@ class CentroidalMpcMrtJointController final
     useGravityCompFeedforward_ = enable;
   }
 
-  /**
-   * Duration [s] of the ramp into WB_MPC (the task file's
-   * `mpc_entry_blend_time`, 0: switch at once). Entering WB_MPC from a passive
-   * mode always keeps sending that mode's action until the first policy solved
-   * after the entry reset is active (see setControlMode()); this duration then
-   * blends the commanded torque of every joint linearly from the held action's
-   * to the MPC action's, at every measured state
-   * (blendJointActionLinearInTorque()). Without it the feedforward jumps in one
-   * cycle from the gravity term of the passive mode to the inverse dynamics of
-   * the MPC. The same ramp follows every hold of requestMpcResetAndHold() and
-   * the recovery of an unhealthy solver.
-   */
+  /** MrtJointControllerCore::setMpcEntryBlendTime() (the task file's
+   * `mpc_entry_blend_time`). */
   void setMpcEntryBlendTime(scalar_t seconds) {
-    mpcEntryBlendTime_ = std::max(0.0, seconds);
+    core_.setMpcEntryBlendTime(seconds);
   }
-  scalar_t getMpcEntryBlendTime() const { return mpcEntryBlendTime_; }
+  scalar_t getMpcEntryBlendTime() const { return core_.getMpcEntryBlendTime(); }
   /** True while the entry into WB_MPC is being held or blended (for tests and
    * diagnostics). */
-  bool isEnteringMpc() const {
-    return awaitingPostResetPolicy_.load() ||
-           entryBlendStartTime_.load() >= 0.0;
-  }
+  bool isEnteringMpc() const { return core_.isEnteringMpc(); }
 
-  /**
-   * Time constant [s] of the SAFETY torque decay (the task file's
-   * `safety_decay_time_constant`).
-   *
-   * In SAFETY the robot holds the posture it had at mode entry with a joint PD
-   * whose gains are both multiplied by alpha(t) = exp(-t / tau), so the
-   * commanded torque is alpha * (kp * (q_hold - q) - kd * qd) and decays
-   * smoothly to nothing instead of being cut in one cycle. Once alpha falls
-   * below safety_decay::kCutoff the joints are commanded zero gain and zero
-   * feedforward, i.e. true zero torque; at the default tau that takes about 4 *
-   * tau seconds. alpha is latched (safety_decay::latchedFactor()): it never
-   * rises within one stay in SAFETY, so neither a clock step back within the
-   * rewind tolerance nor a longer tau set mid-decay gives the joints their
-   * stiffness back.
-   */
+  /** MrtJointControllerCore::setSafetyDecayTimeConstant() (the task file's
+   * `safety_decay_time_constant`). */
   void setSafetyDecayTimeConstant(scalar_t seconds) {
-    safetyDecayTimeConstant_ =
-        std::max(safety_decay::kMinTimeConstant, seconds);
+    core_.setSafetyDecayTimeConstant(seconds);
   }
   scalar_t getSafetyDecayTimeConstant() const {
-    return safetyDecayTimeConstant_;
+    return core_.getSafetyDecayTimeConstant();
   }
 
  private:
-  /** The latched SAFETY decay factor alpha at the observation time `time`
-   * (safety_decay::latchedFactor(), legged_common_mpc/mrt/SafetyDecay.h); 1
-   * when SAFETY has not been entered. */
-  scalar_t currentSafetyDecayFactor(scalar_t time) const;
-
-  /** The gains a controller starts on, and the write time of their file when
-   * they were read (pollPdGainsFile()). */
-  struct InitialPdGains {
-    std::filesystem::file_time_type writeTime;
-    JointPdGains gains;
-  };
-
-  /** The controller of Create(), on the gains it loaded; checkConstruction()
-   * then checks the link the factory made. */
+  /** The controller of Create(), on the gains it loaded; Create() then checks
+   * the link the factory made (MrtJointControllerCore::checkMpcLink()). */
   CentroidalMpcMrtJointController(
       const ::robot::model::RobotDescription& robotDescription,
       const ModelSettings& modelSettings,
@@ -461,13 +319,38 @@ class CentroidalMpcMrtJointController final
       const MpcLinkFactory& mpcLinkFactory,
       PinocchioInterface pinocchioInterface,
       std::string pdGainsFile,
-      const MpcRobotModelBase<scalar_t>* absl_nullable effectiveMpcRobotModel,
-      InitialPdGains initialPdGains,
+      const MpcRobotModelBase<scalar_t>& effectiveMpcRobotModel,
+      JointPdGainsSource::Initial initialPdGains,
       std::shared_ptr<const StateManifold> stateManifold,
       std::unique_ptr<RealtimeRigidBodyDynamics> rigidBodyDynamics);
 
-  /** InvalidArgument when the link factory of the constructor made no link. */
-  absl::Status checkConstruction() const;
+  // MrtPolicyFormulation, called by core_ on the control thread.
+
+  /** The centroidal state of the measurement, with the measured joint
+   * velocities in the input's joint-velocity block. */
+  void writeMpcObservation(const ::robot::model::RobotState& robotState,
+                           SystemObservation& observation) override;
+  /**
+   * The planned joint angles and velocities as the MPC joints' PD targets
+   * (clamped around the measurement for a diverged policy), and the
+   * floating-base inverse dynamics at the measured state, with zero joint
+   * accelerations and the gated planned contact wrenches, as their
+   * feedforward (or the gravity torques with setUseGravityCompFeedforward()).
+   */
+  void fillPolicyAction(
+      const vector_t& mpcPolicyState,
+      const vector_t& mpcPolicyInput,
+      const ::robot::model::RobotState& robotState,
+      ::robot::model::RobotJointAction& robotJointAction) override;
+  /** The MPC joints held at the nominal posture with the base-held inverse
+   * dynamics of the robot's weight shared by the feet measured in contact. */
+  void fillWeightCompensationAction(
+      const ::robot::model::RobotState& robotState,
+      vector_t& mpcPolicyState,
+      vector_t& mpcPolicyInput,
+      ::robot::model::RobotJointAction& robotJointAction) override;
+  /** Lets the divergence check request a reset at once again. */
+  void onClockRewind() override { lastDivergenceResetTime_ = -1.0; }
 
   /**
    * Moves the force of each rolling contact in wrenchContactsEwrtWorld_ from
@@ -488,30 +371,8 @@ class CentroidalMpcMrtJointController final
   TargetTrajectories currentObservationToResetTrajectory(
       const SystemObservation& currentObservation);
 
-  /**
-   * The gains of `pdGainsFile` (loadRequiredJointPdGains()), with the file's
-   * write time, read first so that a save landing in between is reloaded by the
-   * next poll. Its errors when the file is empty, missing or refused.
-   */
-  static absl::StatusOr<InitialPdGains> loadInitialPdGains(
-      absl::string_view pdGainsFile, const ModelSettings& modelSettings);
-
-  /**
-   * Posts `gains` (resolved from `source`, for the log) to the control thread
-   * with `ticket`, taken from the mailbox when they were handed in; an error is
-   * logged and returned, and posts nothing. Caller's thread.
-   */
-  absl::Status postPdGains(const absl::StatusOr<JointPdGains>& gains,
-                           absl::string_view source,
-                           uint64_t ticket);
-
-  /** Control thread: keeps the elapsed times of the time-keyed actions across a
-   * rewind of `rewind` seconds, and holds. */
-  void handleClockRewind(scalar_t rewind);
-
-  /** Arms the hold of requestMpcResetAndHold() without requesting a reset. */
-  void armHold(bool holdGravityComp);
-
+  /** Writes the centroidal state of the measurement into `mpcState`, and its
+   * Pinocchio q and v into qPinocchio_ and vPinocchio_. */
   void updateMpcState(vector_t& mpcState,
                       const ::robot::model::RobotState& robotState);
   /**
@@ -520,80 +381,15 @@ class CentroidalMpcMrtJointController final
    * plannedCoordinates_, without allocating. Control thread.
    */
   void fillPlannedCoordinates(const vector_t& state);
-  void updateMpcObservation(ocs2::SystemObservation& mpcObservation,
-                            const ::robot::model::RobotState& robotState);
 
-  /** JOINT_PD action: PD to the nominal posture with gravity compensation
-   * feedforward on the MPC joints. */
-  void fillJointPdAction(const ::robot::model::RobotState& robotState,
-                         ::robot::model::RobotJointAction& robotJointAction);
-  /** GRAVITY_COMP action: gravity compensation with light damping, joints move
-   * compliantly. */
-  void fillGravityCompAction(
-      const ::robot::model::RobotState& robotState,
-      ::robot::model::RobotJointAction& robotJointAction);
-  /** The action held while entering WB_MPC: that of the mode the controller
-   * came from. */
-  void fillEntryHoldAction(const ::robot::model::RobotState& robotState,
-                           ::robot::model::RobotJointAction& robotJointAction);
-  /** ZERO_TORQUE action: no gain and no feedforward on any joint. The simulator
-   * does not apply it; hardware would get nothing. */
-  void fillZeroJointTorqueAction(
-      const ::robot::model::RobotState& robotState,
-      ::robot::model::RobotJointAction& robotJointAction);
+  // The shared part of the controller: the MPC link, the PD gains, the
+  // measured contact state, the modes and the control cycle. First, so that
+  // its link is destroyed last; the destructor stops the link before anything
+  // its reset target reads goes away.
+  MrtJointControllerCore core_;
 
-  void fillSafetyAction(const ::robot::model::RobotState& robotState,
-                        ::robot::model::RobotJointAction& robotJointAction);
-  /** Blends the MPC action in `robotJointAction` with the held action according
-   * to the entry ramp, if one is running. */
-  void applyEntryBlend(const ::robot::model::RobotState& robotState,
-                       ::robot::model::RobotJointAction& robotJointAction);
-  /** One joint of applyEntryBlend(): the action at `index`, a of the way from
-   * holdAction_'s to its own. */
-  void blendJointAction(
-      size_t index,
-      scalar_t a,
-      ::robot::model::RobotJointAction& robotJointAction) const;
-
-  /** `jointTorque` clamped to the torque limit of MPC joint `mpcJoint` (|ff| <=
-   * max_joint_torque). Control thread. */
-  scalar_t clampedMpcJointFeedforward(size_t mpcJoint,
-                                      scalar_t jointTorque) const;
-
-  /**
-   * Posts kPolicyUpdateLockContended once per run of failed try-locks of the
-   * MRT's policy buffer longer than
-   * MRT_BASE::kPolicyUpdateLockContentionThreshold, which MRT_BASE counts
-   * instead of logging. Control thread.
-   */
-  void reportPolicyUpdateLockContention();
-
-  /** Passes an event to the event sink. Control thread. */
-  void postEvent(ControllerEventCode code,
-                 scalar_t value0 = 0.0,
-                 scalar_t value1 = 0.0,
-                 absl::string_view text = {});
-
-  // The MPC: observations out, policies in, resets and health (MpcLink). Made
-  // by the constructor's factory, first, so that it is destroyed last; the
-  // destructor stops it before anything its reset target reads goes away.
-  std::unique_ptr<MpcLink> mpcLink_;
-  std::shared_ptr<::robot::model::ContactEstimator> contactEstimator_;
-  ContactMask measuredContactFlags_;  // of the last control cycle, from
-                                      // contactEstimator_; sized to the
-                                      // contact set at construction
-  ContactEstimateIntake
-      contactEstimateIntake_;  // takes or refuses each estimate into
-                               // measuredContactFlags_
-  ContactWrenchGate
-      contactWrenchGate_;  // advanced with measuredContactFlags_ every cycle
-  // The policy in use was solved after every reset requested so far
-  // (MRT_BASE::isActivePolicyCurrent() and no reset outstanding). Written by
-  // the control thread, read by getPlannedContactFlags().
-  std::atomic<bool> policyActivated_{false};
-  // The reset hand-over with the solver, its failure back-off and the clock
-  // check are the link's (MpcResetSupervisor). [s] Observation time of the last
-  // reset the divergence check requested; < 0: none. Control thread.
+  // [s] Observation time of the last reset the divergence check requested;
+  // < 0: none. Control thread.
   scalar_t lastDivergenceResetTime_ = -1.0;
   // LINT.IfChange(divergence_reset_interval)
   /// [s] The divergence check requests at most one reset per post-reset policy,
@@ -602,7 +398,6 @@ class CentroidalMpcMrtJointController final
   // LINT.ThenChange(//legged_nmpc/docs/mpc_reset/README.md:controller_reset_events)
 
   PinocchioInterface pinocchioInterface_;
-  ocs2::SystemObservation currentMpcObservation_;
   std::unique_ptr<CentroidalMpcRobotModel<scalar_t>> mpcRobotModelPtr_;
   /// Owned clone of the model matching the OCP input layout (basis-vector
   /// decorator or wrench model). Every input read or write goes through it;
@@ -611,17 +406,6 @@ class CentroidalMpcMrtJointController final
   /// get...ContactEwrtParam accessors return the contact-frame wrench in
   /// basis-vector mode.
   std::unique_ptr<MpcRobotModelBase<scalar_t>> effectiveModelPtr_;
-  std::vector<size_t> mpcJointIndices_;
-  std::vector<size_t> otherJointIndices_;
-
-  // Where the control thread reports (setEventSink()); never null.
-  ControllerEventSink* absl_nonnull eventSink_;
-  /// The weight-compensating action of WB_MPC without a policy was reported
-  /// since the last mode change.
-  bool noPolicyReported_ = false;
-  /// A refused policy (kPolicyRefused) was reported since the last cycle that
-  /// evaluated one.
-  bool refusedPolicyReported_ = false;
 
   // Workspaces of the control thread, sized by the constructor, so that a cycle
   // allocates nothing in them.
@@ -630,10 +414,6 @@ class CentroidalMpcMrtJointController final
   vector_t vPinocchio_;  ///< generalized velocities of the measured state
   vector_t mpcJointPositions_;   ///< the MPC joints' measured positions
   vector_t mpcJointVelocities_;  ///< the MPC joints' measured velocities
-  std::vector<bool> estimatedContactFlags_;  ///< the contact estimator's answer
-  vector_t gravityCoordinates_;  ///< computeGravityCompensation()'s generalized
-                                 ///< coordinates
-  vector_t gravityJointPositions_;  ///< and joint positions
   vector_t plannedCoordinates_;  ///< the generalized coordinates of a planned
                                  ///< state (the wrenches' frames)
   vector_t
@@ -649,116 +429,10 @@ class CentroidalMpcMrtJointController final
   /// fixed point or a surface contact, whose wrench the controller keeps as
   /// planned. Set at construction.
   ContactArray<scalar_t> rollingWheelRadii_;
-  ::robot::model::RobotJointAction
-      holdAction_;  ///< the held action the entry ramp blends from
-                    ///< (applyEntryBlend())
-
-  // The state manifold of the model's layout (stateManifoldOf()), never null;
-  // declared before policyEvaluator_, which retains a pointer to it. A
-  // std::shared_ptr because the MRT and the rollout of OCS2 take the manifold
-  // as one.
-  const std::shared_ptr<const StateManifold> stateManifold_;
-  // The policy in use, evaluated without MRT_BASE::evaluatePolicy()'s heap
-  // allocations and logging (legged_mpc_ipc/RealtimePolicyEvaluator.h) for a
-  // command one lookahead after the measurement: the plan and the feedforward
-  // at the lookahead, the feedback at the measurement
-  // (LookaheadPolicyEvaluator.h), into outputs sized once for the effective
-  // model.
-  LookaheadPolicyEvaluator policyEvaluator_;
-  vector_t mpcPolicyState_;
-  vector_t mpcPolicyInput_;
-  // The gravity torques, the centroidal momentum of the observation, the
-  // orientations of the sole frames and the inverse dynamics of a policy and of
-  // the weight compensation, without a heap allocation (on the FreeFlyer twin
-  // of pinocchioInterface_'s model). Never null.
-  std::unique_ptr<RealtimeRigidBodyDynamics> rigidBodyDynamics_;
-  // [N] The weight the feet measured in contact share in WB_MPC before a policy
-  // (computeRobotWeight()).
-  scalar_t robotWeight_ = 0.0;
-
-  std::string controlMode_ =
-      "WB_MPC";  ///< Active control mode (JOINT_PD, WB_MPC, etc.)
-  std::vector<scalar_t>
-      nominalJointPositions_;  ///< Nominal positions for JOINT_PD mode
-  scalar_t previousObservationTime_ =
-      0.0;                      ///< Previous sim time for computing actual dt
-  vector_t latestPolicyInput_;  ///< Latest MPC policy input (e.g. contact
-                                ///< forces, joint accelerations)
-
-  /** The gains file the controller reads and watches; empty: none. */
-  const std::string pdGainsFile_;
-  const std::vector<std::string>
-      robotJointNames_;  ///< the joints of the robot description, by joint
-                         ///< index
-  const std::vector<std::string> mpcModelJointNames_;
-  const std::vector<std::string> fixedJointNames_;
-  // The file watcher of the gains (pollPdGainsFile()). Declared ahead of
-  // pdGains_: the constructor records the file's write time BEFORE it reads the
-  // initial gains, so that a save landing in between is reloaded by the next
-  // poll.
-  absl::Mutex pdGainsFileMutex_;
-  std::filesystem::file_time_type pdGainsLastWriteTime_
-      ABSL_GUARDED_BY(pdGainsFileMutex_);
-  // When setPdGains() was last handed gains, on the clock of the file's
-  // modification times: a gains file written before it is an older edit than
-  // those gains, and pollPdGainsFile() does not apply it. nullopt: never.
-  std::optional<std::filesystem::file_time_type> liveGainsArrival_
-      ABSL_GUARDED_BY(pdGainsFileMutex_);
-  // The joint PD gains: those the control thread commands, and the mailbox the
-  // other threads post new ones to.
-  JointPdGains pdGains_;
-  JointPdGainsMailbox pdGainsMailbox_;
 
   bool useGravityCompFeedforward_ =
       false;  ///< When true, use gravity comp instead of full ID torques in
               ///< WB_MPC mode
-
-  // Hand-over into WB_MPC (setMpcEntryBlendTime). Written from the mode-switch
-  // caller, read in the control loop.
-  scalar_t mpcEntryBlendTime_ = 0.0;  ///< [s] 0: immediate switch (default)
-  std::atomic<bool> awaitingPostResetPolicy_{
-      false};  ///< holding the previous mode's action until a post-reset policy
-               ///< is active
-  std::atomic<bool> entryHoldGravityComp_{
-      false};  ///< the held action is GRAVITY_COMP (else JOINT_PD)
-  std::atomic<scalar_t> entryBlendStartTime_{
-      -1.0};  ///< observation time the ramp started at, < 0: no ramp running
-
-  // SAFETY damped decay (setSafetyDecayTimeConstant, law in
-  // safety_decay::factor). Armed by the mode switch, captured and read in the
-  // control loop.
-  scalar_t safetyDecayTimeConstant_ =
-      safety_decay::kDefaultTimeConstant;  ///< [s] time constant of alpha(t) =
-                                           ///< exp(-t / tau)
-  std::atomic<bool> safetyDecayCaptured_{
-      false};  ///< the start time and the posture are captured (set after the
-               ///< start time is stored)
-  /// Observation time at entry, read only while safetyDecayCaptured_; any
-  /// value, negative too once a clock rewind has shifted it
-  /// (handleClockRewind()).
-  std::atomic<scalar_t> safetyDecayStartTime_{0.0};
-  std::atomic<bool> safetyDecayComplete_{
-      false};  ///< alpha has reached the cutoff, commanding zero torque
-  /// The alpha of the last SAFETY cycle, which the next may not exceed
-  /// (safety_decay::latchedFactor()); 1 at entry. Control thread.
-  scalar_t safetyDecayLatchedFactor_ = 1.0;
-  vector_t safetyHoldMpcJointPositions_;    ///< posture held by the MPC joints,
-                                            ///< captured at entry
-  vector_t safetyHoldOtherJointPositions_;  ///< posture held by the non-MPC
-                                            ///< joints, captured at entry
-
-  /**
-   * The base-held gravity torques g_j(q), via Pinocchio's nonLinearEffects at
-   * zero velocity: what each joint must apply to hold the chain distal to it,
-   * with the base externally supported and the feet carrying nothing. Correct
-   * for a robot hanging on the gantry, which is how GRAVITY_COMP is operated.
-   *
-   * NOT what a robot standing on its own feet needs: those joint rows also
-   * include -J_{c,j}^T f, see fillGravityCompAction. The result is a workspace
-   * of this controller, valid until the next call.
-   */
-  const vector_t& computeGravityCompensation(
-      const ::robot::model::RobotState& robotState);
 };
 
 }  // namespace ocs2::legged

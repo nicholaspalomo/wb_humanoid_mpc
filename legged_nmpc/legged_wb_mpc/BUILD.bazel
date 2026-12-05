@@ -38,7 +38,7 @@ cc_library(
         # The Euler boundary of the robot model (include/legged_wb_mpc/common/WBAccelMpcRobotModel.h).
         "//legged_nmpc/legged_common_mpc:orientation",
         "//lib/ocs2:ocs2_robotic_tools",
-        "//legged_nmpc/legged_common_mpc:lookahead_policy_evaluator",
+        "//legged_nmpc/legged_common_mpc:mrt_joint_controller_core",
         "//robot_runtime/robot_model",
         "//lib/ocs2:ocs2_core",
         "//lib/ocs2:ocs2_centroidal_model",

@@ -102,6 +102,35 @@ const ::robot::model::JointAction& actionOf(
   return *entry;
 }
 
+/**
+ * Runs one control cycle of `controller` on the robot `robotDesc` at `time`
+ * advanced by 10 ms and expects every joint with an action to command its
+ * measured position in `robotState`, except the joints below `numNominal`,
+ * which command `nominal`. `label` names the case in failures.
+ */
+void expectJointTargets(CentroidalMpcMrtJointController& controller,
+                        const ::robot::model::RobotDescription& robotDesc,
+                        ::robot::model::RobotState& robotState,
+                        scalar_t& time,
+                        absl::string_view label,
+                        size_t numNominal,
+                        scalar_t nominal) {
+  time += 0.01;
+  robotState.setTime(time);
+  ::robot::model::RobotJointAction action(robotDesc);
+  controller.computeJointControlAction(time, robotState, action);
+  size_t checkedJoints = 0;
+  for (size_t index = 0; index < robotDesc.getNumJoints(); ++index) {
+    if (!action.at(index).has_value()) continue;
+    const scalar_t expected =
+        index < numNominal ? nominal : robotState.getJointPosition(index);
+    EXPECT_DOUBLE_EQ(actionOf(action, index).q_des, expected)
+        << label << ", joint " << index;
+    ++checkedJoints;
+  }
+  EXPECT_GT(checkedJoints, 1U) << label;
+}
+
 /** A URDF of two revolute joints that no MPC model of the test robots names. */
 constexpr char kTwoJointUrdf[] = R"(<?xml version="1.0"?>
 <robot name="two_joints">
@@ -270,6 +299,54 @@ TEST_F(CentroidalMpcMrtJointControllerTest, testPdGainsHotReloading) {
     controller.computeJointControlAction(/*time=*/0.02, robotState,
                                          jointAction);
   });
+}
+
+// A joint the nominal posture has no entry for holds its measured position, as
+// in WBMpcMrtJointController. The controller used to read the posture by joint
+// index without a bounds check: an empty posture commanded every joint of
+// JOINT_PD, of GRAVITY_COMP's other joints and of WB_MPC's other joints to 0
+// rad, and a posture shorter than the robot's joints was read past its end
+// (stale entries of a longer posture set before).
+TEST_F(CentroidalMpcMrtJointControllerTest,
+       testJointsWithoutANominalEntryHoldTheirMeasuredPosition) {
+  absl::StatusOr<::robot::model::RobotDescription> robotDescOrStatus =
+      ::robot::model::RobotDescription::Create(testingModelInterface_.urdfFile);
+  ASSERT_TRUE(robotDescOrStatus.ok()) << robotDescOrStatus.status();
+  ::robot::model::RobotDescription& robotDesc = *robotDescOrStatus;
+  ::robot::model::RobotState robotState(robotDesc);
+  const size_t numJoints = robotDesc.getNumJoints();
+  ASSERT_GT(numJoints, 1U);
+  for (size_t index = 0; index < numJoints; ++index) {
+    robotState.setJointPosition(index,
+                                0.3 + 0.01 * static_cast<scalar_t>(index));
+  }
+  absl::StatusOr<std::unique_ptr<CentroidalMpcMrtJointController>>
+      controllerOrStatus = createController(robotDesc);
+  ASSERT_TRUE(controllerOrStatus.ok()) << controllerOrStatus.status();
+  CentroidalMpcMrtJointController& controller = **controllerOrStatus;
+
+  scalar_t time = 0.0;
+  // WB_MPC, the mode a controller starts in, before its first policy: the
+  // weight compensation.
+  expectJointTargets(controller, robotDesc, robotState, time,
+                     "WB_MPC without a posture",
+                     /*numNominal=*/0, /*nominal=*/0.0);
+  controller.setControlMode("JOINT_PD");
+  expectJointTargets(controller, robotDesc, robotState, time,
+                     "JOINT_PD without a posture", /*numNominal=*/0,
+                     /*nominal=*/0.0);
+
+  // A posture of one entry, set after one for every joint: the joints past its
+  // end hold their measured positions, not the entries of the longer posture.
+  const scalar_t staleNominal = 0.7;
+  const scalar_t firstNominal = -0.5;
+  const std::vector<scalar_t> fullPosture(numJoints, staleNominal);
+  controller.setNominalJointPositions(fullPosture);
+  const std::vector<scalar_t> shortPosture = {firstNominal};
+  controller.setNominalJointPositions(shortPosture);
+  expectJointTargets(controller, robotDesc, robotState, time,
+                     "JOINT_PD with a short posture", /*numNominal=*/1,
+                     firstNominal);
 }
 
 // SAFETY must be a damped joint PD about the posture held at mode entry whose
