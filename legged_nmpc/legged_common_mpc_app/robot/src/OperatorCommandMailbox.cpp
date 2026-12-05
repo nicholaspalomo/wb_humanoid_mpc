@@ -61,7 +61,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_config/joint_pd_gains_file.nproto.pb.h"
 #include "legged_mpc_config/joint_pd_gains_update.pb.h"
 #include "legged_mpc_config/mpc_parameter_update.nproto.h"
-#include "legged_mpc_config/mpc_parameter_update.nproto.pb.h"
 #include "legged_mpc_config/mpc_parameter_update.pb.h"
 #include "legged_mpc_ipc/Topics.h"
 #include "legged_mpc_msgs/dodgeball_throw.nproto.h"
@@ -326,29 +325,21 @@ void OperatorCommandMailbox::onMpcParameters(
     const legged_mpc_config::MpcParameterUpdate& message) {
   const std::filesystem::file_time_type arrival =
       std::filesystem::file_time_type::clock::now();
-  if (const absl::Status refused = checkMpcParameterUpdate(
-          message, config_.robotName, config_.taskFileIdentity);
-      !refused.ok()) {
+  const absl::StatusOr<mpc_config::MpcParameterUpdate> update =
+      acceptMpcParameterUpdate(message, config_.robotName,
+                               config_.taskFileIdentity);
+  if (!update.ok()) {
     controllerSettingsRejected_.fetch_add(1);
     LOG_EVERY_N_SEC(WARNING, kLogPeriodSeconds)
         << "[OperatorCommandMailbox] Ignoring operator/mpc_parameters: "
-        << refused.message() << "; nothing was applied.";
-    return;
-  }
-  mpc_config::MpcParameterUpdate update;
-  const absl::Status converted = mpc_config::FromProto(message, &update);
-  if (!converted.ok()) {
-    controllerSettingsRejected_.fetch_add(1);
-    LOG(WARNING) << "[OperatorCommandMailbox] Ignoring "
-                    "operator/mpc_parameters, which does not convert: "
-                 << converted.message();
+        << update.status().message() << "; nothing was applied.";
     return;
   }
   {
     absl::MutexLock lock(&mpcParametersArrivalMutex_);
     lastMpcParametersArrival_ = arrival;
   }
-  postControllerSettings(controllerSideSettingsFromConfig(update.task),
+  postControllerSettings(controllerSideSettingsFromConfig(update->task),
                          "operator/mpc_parameters");
 }
 

@@ -42,7 +42,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/base/nullability.h"
 #include "absl/base/thread_annotations.h"
 #include "absl/container/flat_hash_map.h"
-#include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
@@ -72,11 +71,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/scalar_group.pb.h"
 #include "legged_mpc_msgs/telemetry_series.pb.h"
 #include "legged_mpc_msgs/visualization_scene.pb.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "legged_nmpc/legged_common_mpc_app/visualization/test/VisualizationTestRobot.h"
 #include "robot_ipc/Bus.h"
-#include "robot_ipc/BusOptions.h"
 #include "robot_ipc/Delivery.h"
 #include "robot_ipc/TopicStatistics.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/robot_ipc/test/TestNetwork.h"
 #include "web_viewer/ViewerThreadPriority.h"
 
@@ -84,18 +84,6 @@ namespace ocs2::legged::visualization {
 namespace {
 
 constexpr absl::Duration kTimeout = absl::Seconds(20);
-
-bool waitFor(absl::FunctionRef<bool()> condition,
-             absl::Duration timeout = kTimeout) {
-  const absl::Time deadline = absl::Now() + timeout;
-  while (absl::Now() < deadline) {
-    if (condition()) {
-      return true;
-    }
-    absl::SleepFor(absl::Milliseconds(1));
-  }
-  return condition();
-}
 
 /** Records what the publisher publishes; can buffer the telemetry until
  * released, like a slow network. */
@@ -210,12 +198,7 @@ class VisualizationPublisherTest : public ::testing::Test {
                     absl::StrCat("rerun_scene_frequency: ", frequency)}});
     EXPECT_NE(replaced, original)
         << "the G1's task file does not set rerun_scene_frequency: 30";
-    const char* absl_nullable directory = std::getenv("TEST_TMPDIR");
-    const std::string path =
-        absl::StrCat(directory != nullptr ? directory : "/tmp",
-                     "/task_scene_frequency.textproto");
-    std::ofstream(path) << replaced;
-    return path;
+    return writeTestTmpFile("task_scene_frequency.textproto", replaced);
   }
 
   static legged_mpc_msgs::RobotStateSample sampleAt(double time) {
@@ -243,7 +226,7 @@ class VisualizationPublisherTest : public ::testing::Test {
     if (!publisher.ok()) return -1;
     EXPECT_TRUE((*publisher)->start().ok());
     EXPECT_TRUE((*publisher)->pushRobotState(sampleAt(/*time=*/0.0)));
-    EXPECT_TRUE(waitFor([&policy] { return policy != -1; }));
+    EXPECT_TRUE(robot::waitUntil([&policy] { return policy != -1; }, kTimeout));
     (*publisher)->stop();
     return policy;
   }
@@ -263,7 +246,8 @@ TEST_F(VisualizationPublisherTest, EverySampleBecomesOneSeriesInOrder) {
     times.push_back(0.01 * sample);
     ASSERT_TRUE(publisher->pushRobotState(sampleAt(times.back())));
   }
-  ASSERT_TRUE(waitFor([&] { return sink_.telemetryCount() >= times.size(); }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&] { return sink_.telemetryCount() >= times.size(); }, kTimeout));
   publisher->stop();
   EXPECT_EQ(sink_.telemetryTimes(), times);
   const VisualizationPublisher::Statistics statistics = publisher->statistics();
@@ -282,7 +266,7 @@ TEST_F(VisualizationPublisherTest,
   sink_.holdTelemetry();
   ASSERT_TRUE(publisher->start().ok());
   ASSERT_TRUE(publisher->pushRobotState(sampleAt(0.0)));
-  ASSERT_TRUE(waitFor([&] { return sink_.holdingOne(); }));
+  ASSERT_TRUE(robot::waitUntil([&] { return sink_.holdingOne(); }, kTimeout));
 
   // The visualization thread is stuck publishing: every feeding call still
   // returns at once, and the queue keeps at most its capacity (one slot is the
@@ -315,7 +299,8 @@ TEST_F(VisualizationPublisherTest,
   EXPECT_EQ(publisher->statistics().policiesSet, pushes);
 
   sink_.release();
-  ASSERT_TRUE(waitFor([&] { return sink_.telemetryCount() >= 1 + accepted; }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&] { return sink_.telemetryCount() >= 1 + accepted; }, kTimeout));
   absl::SleepFor(absl::Milliseconds(50));
   publisher->stop();
   EXPECT_EQ(sink_.telemetryCount(), 1 + accepted);
@@ -332,7 +317,8 @@ TEST_F(VisualizationPublisherTest, TheSceneIsPublishedAtMostAtItsFrequency) {
   SystemObservation observation =
       robot_->observation(/*time=*/0.0, kBipedModeStance);
   publisher->setObservation(observation);
-  ASSERT_TRUE(waitFor([&] { return sink_.sceneCount() >= 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&] { return sink_.sceneCount() >= 1; }, kTimeout));
   const size_t first = sink_.sceneCount();
   const absl::Duration window = absl::Seconds(1);
   const absl::Time end = absl::Now() + window;
@@ -359,12 +345,14 @@ TEST_F(VisualizationPublisherTest, NothingNewPublishesNoScene) {
   EXPECT_EQ(sink_.sceneCount(), 0u) << "a scene without anything to draw";
   publisher->setObservation(
       robot_->observation(/*time=*/0.0, kBipedModeStance));
-  ASSERT_TRUE(waitFor([&] { return sink_.sceneCount() >= 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&] { return sink_.sceneCount() >= 1; }, kTimeout));
   absl::SleepFor(absl::Milliseconds(300));
   EXPECT_EQ(sink_.sceneCount(), 1u);
   publisher->setObservation(
       robot_->observation(/*time=*/0.1, kBipedModeStance));
-  ASSERT_TRUE(waitFor([&] { return sink_.sceneCount() >= 2; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&] { return sink_.sceneCount() >= 2; }, kTimeout));
   publisher->stop();
   EXPECT_EQ(publisher->statistics().scenesPublished, 2u);
 }
@@ -385,14 +373,17 @@ TEST_F(VisualizationPublisherTest, TheSceneDrawsTheLatestPolicyAndSample) {
   EXPECT_EQ(publisher->statistics().policiesSet, 1u);
   EXPECT_EQ(publisher->statistics().observationsSet, 1u);
   ASSERT_TRUE(publisher->pushRobotState(sampleAt(0.05)));
-  ASSERT_TRUE(waitFor([&] {
-    for (const legged_mpc_msgs::VisualizationScene& scene : sink_.scenes()) {
-      if (scene.robots_size() == 3 && scene.time() == 0.05) {
-        return true;
-      }
-    }
-    return false;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&] {
+        for (const legged_mpc_msgs::VisualizationScene& scene :
+             sink_.scenes()) {
+          if (scene.robots_size() == 3 && scene.time() == 0.05) {
+            return true;
+          }
+        }
+        return false;
+      },
+      kTimeout));
   publisher->stop();
 }
 
@@ -428,17 +419,19 @@ TEST_F(VisualizationPublisherTest, AStaleSampleGivesWayToTheObservation) {
       publisher->postSolveObserver()(command, solution, PerformanceIndex())
           .ok());
   ASSERT_TRUE(publisher->pushRobotState(sampleAt(0.05)));
-  ASSERT_TRUE(waitFor([&] {
-    return hasMeasuredSceneAt(sink_.scenes(), /*time=*/0.05);
-  })) << "the recent sample is drawn";
+  ASSERT_TRUE(robot::waitUntil(
+      [&] { return hasMeasuredSceneAt(sink_.scenes(), /*time=*/0.05); },
+      kTimeout))
+      << "the recent sample is drawn";
   absl::SleepFor(absl::Milliseconds(600));
   publisher->setObservation(
       robot_->observation(/*time=*/0.5, kBipedModeStance));
   // The scene takes its time from the sample whenever it draws one, so 0.5
   // means the stale sample was left out.
-  ASSERT_TRUE(waitFor([&] {
-    return hasMeasuredSceneAt(sink_.scenes(), /*time=*/0.5);
-  })) << "the observation replaces the stale sample";
+  ASSERT_TRUE(robot::waitUntil(
+      [&] { return hasMeasuredSceneAt(sink_.scenes(), /*time=*/0.5); },
+      kTimeout))
+      << "the observation replaces the stale sample";
   EXPECT_EQ(publisher->statistics().robotStatesRejected, 0u)
       << "the sample was dropped for its age, not rejected";
   publisher->stop();
@@ -452,10 +445,12 @@ TEST_F(VisualizationPublisherTest,
   legged_mpc_msgs::RobotStateSample sample = sampleAt(0.0);
   sample.mutable_joint_positions()->RemoveLast();
   ASSERT_TRUE(publisher->pushRobotState(sample));
-  ASSERT_TRUE(waitFor(
-      [&] { return publisher->statistics().robotStatesRejected == 1; }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&] { return publisher->statistics().robotStatesRejected == 1; },
+      kTimeout));
   ASSERT_TRUE(publisher->pushRobotState(sampleAt(0.01)));
-  ASSERT_TRUE(waitFor([&] { return sink_.telemetryCount() == 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&] { return sink_.telemetryCount() == 1; }, kTimeout));
   publisher->stop();
   EXPECT_EQ(sink_.telemetryTimes(), std::vector<double>{0.01});
 }
@@ -467,10 +462,12 @@ TEST_F(VisualizationPublisherTest, AClockThatGoesBackIsPlottedToo) {
   for (const double time : {5.0, 5.01, 0.0, 0.01}) {
     ASSERT_TRUE(publisher->pushRobotState(sampleAt(time)));
   }
-  ASSERT_TRUE(waitFor([&] { return sink_.telemetryCount() == 4; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&] { return sink_.telemetryCount() == 4; }, kTimeout));
   publisher->setObservation(
       robot_->observation(/*time=*/0.02, kBipedModeStance));
-  ASSERT_TRUE(waitFor([&] { return sink_.sceneCount() >= 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&] { return sink_.sceneCount() >= 1; }, kTimeout));
   publisher->stop();
   EXPECT_EQ(sink_.telemetryTimes(),
             (std::vector<double>{5.0, 5.01, 0.0, 0.01}));
@@ -527,23 +524,15 @@ TEST_F(VisualizationPublisherTest, InvalidOptionsAreRefused) {
             absl::StatusCode::kInvalidArgument);
 }
 
-std::unique_ptr<robot::ipc::Bus> createBus(std::string name) {
-  robot::ipc::BusOptions options;
-  options.network = robot::ipc::isolatedTestNetwork({name});
-  options.nodeName = std::move(name);
-  absl::StatusOr<std::unique_ptr<robot::ipc::Bus>> bus =
-      robot::ipc::Bus::Create(std::move(options));
-  EXPECT_TRUE(bus.ok()) << bus.status();
-  return bus.ok() ? std::move(*bus) : nullptr;
-}
-
 // robot/state from a robot process reaches the plots over the bus: the
 // subscription, the queue, the thread and the publish on the MPC node's bus.
 TEST_F(VisualizationPublisherTest, RobotStateOnTheBusBecomesTelemetryOnTheBus) {
-  std::unique_ptr<robot::ipc::Bus> mpcBus = createBus("mpc");
-  std::unique_ptr<robot::ipc::Bus> robotBus = createBus("robot");
-  std::unique_ptr<robot::ipc::Bus> bridgeBus = createBus("bridge");
-  ASSERT_TRUE(mpcBus != nullptr && robotBus != nullptr && bridgeBus != nullptr);
+  std::unique_ptr<robot::ipc::Bus> mpcBus =
+      robot::ipc::createIsolatedTestBus("mpc");
+  std::unique_ptr<robot::ipc::Bus> robotBus =
+      robot::ipc::createIsolatedTestBus("robot");
+  std::unique_ptr<robot::ipc::Bus> bridgeBus =
+      robot::ipc::createIsolatedTestBus("bridge");
   absl::StatusOr<std::unique_ptr<VisualizationPublisher>> publisher =
       VisualizationPublisher::Create(robot_->model(), *mpcBus, testOptions());
   ASSERT_TRUE(publisher.ok()) << publisher.status();
@@ -564,14 +553,16 @@ TEST_F(VisualizationPublisherTest, RobotStateOnTheBusBecomesTelemetryOnTheBus) {
   ASSERT_TRUE((*publisher)->start().ok());
 
   double time = 0.0;
-  ASSERT_TRUE(waitFor([&] {
-    time += 0.01;
-    EXPECT_TRUE(
-        robotBus->publish(ipc::topics::kRobotState, sampleAt(time)).ok());
-    absl::SleepFor(absl::Milliseconds(5));
-    absl::MutexLock lock(&mutex);
-    return received.size() >= 5;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&] {
+        time += 0.01;
+        EXPECT_TRUE(
+            robotBus->publish(ipc::topics::kRobotState, sampleAt(time)).ok());
+        absl::SleepFor(absl::Milliseconds(5));
+        absl::MutexLock lock(&mutex);
+        return received.size() >= 5;
+      },
+      kTimeout));
   (*publisher)->stop();
   bridgeBus->stop();
   robotBus->stop();
@@ -589,26 +580,30 @@ TEST_F(VisualizationPublisherTest, RobotStateOnTheBusBecomesTelemetryOnTheBus) {
 // the topic at all; Bus::publish() would have serialized and queued it at once.
 TEST_F(VisualizationPublisherTest,
        TheBusPublishesTheVisualizationFromItsIoThread) {
-  std::unique_ptr<robot::ipc::Bus> mpcBus = createBus("mpc");
-  ASSERT_NE(mpcBus, nullptr);
+  std::unique_ptr<robot::ipc::Bus> mpcBus =
+      robot::ipc::createIsolatedTestBus("mpc");
   absl::StatusOr<std::unique_ptr<VisualizationPublisher>> publisher =
       VisualizationPublisher::Create(robot_->model(), *mpcBus, testOptions());
   ASSERT_TRUE(publisher.ok()) << publisher.status();
   ASSERT_TRUE((*publisher)->start().ok());
   ASSERT_TRUE((*publisher)->pushRobotState(sampleAt(/*time=*/0.0)));
-  ASSERT_TRUE(waitFor(
-      [&] { return (*publisher)->statistics().telemetryPublished == 1; }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&] { return (*publisher)->statistics().telemetryPublished == 1; },
+      kTimeout));
   EXPECT_FALSE(mpcBus->statistics().contains(ipc::topics::kVizTelemetry))
       << "the visualization thread called Bus::publish()";
   ASSERT_TRUE(mpcBus->start().ok());
-  EXPECT_TRUE(waitFor([&] {
-    const absl::flat_hash_map<std::string, robot::ipc::TopicStatistics>
-        statistics = mpcBus->statistics();
-    const absl::flat_hash_map<std::string,
-                              robot::ipc::TopicStatistics>::const_iterator it =
-        statistics.find(ipc::topics::kVizTelemetry);
-    return it != statistics.end() && it->second.written == 1;
-  })) << "the IO thread sends what waited";
+  EXPECT_TRUE(robot::waitUntil(
+      [&] {
+        const absl::flat_hash_map<std::string, robot::ipc::TopicStatistics>
+            statistics = mpcBus->statistics();
+        const absl::flat_hash_map<
+            std::string, robot::ipc::TopicStatistics>::const_iterator it =
+            statistics.find(ipc::topics::kVizTelemetry);
+        return it != statistics.end() && it->second.written == 1;
+      },
+      kTimeout))
+      << "the IO thread sends what waited";
   EXPECT_EQ((*publisher)->statistics().publishFailures, 0u);
   (*publisher)->stop();
   mpcBus->stop();
@@ -620,10 +615,12 @@ TEST_F(VisualizationPublisherTest,
 // viz/scene on that bus once the node starts it.
 TEST_F(VisualizationPublisherTest,
        TheBusAttacherPublishesOnTheNodesBusFromTheRobotAndTheObserver) {
-  std::unique_ptr<robot::ipc::Bus> mpcBus = createBus("mpc");
-  std::unique_ptr<robot::ipc::Bus> robotBus = createBus("robot");
-  std::unique_ptr<robot::ipc::Bus> bridgeBus = createBus("bridge");
-  ASSERT_TRUE(mpcBus != nullptr && robotBus != nullptr && bridgeBus != nullptr);
+  std::unique_ptr<robot::ipc::Bus> mpcBus =
+      robot::ipc::createIsolatedTestBus("mpc");
+  std::unique_ptr<robot::ipc::Bus> robotBus =
+      robot::ipc::createIsolatedTestBus("robot");
+  std::unique_ptr<robot::ipc::Bus> bridgeBus =
+      robot::ipc::createIsolatedTestBus("bridge");
   std::unique_ptr<VisualizationPublisher> publisher;
   VisualizationPublisher::BusAttacher attacher =
       VisualizationPublisher::MakeBusAttacher(robot_->model(), testOptions(),
@@ -666,17 +663,19 @@ TEST_F(VisualizationPublisherTest,
                      /*forceFootEwrtWorldZ=*/300.0, vector2_t::Zero(), &command,
                      &solution);
   double time = 0.0;
-  ASSERT_TRUE(waitFor([&] {
-    time += 0.01;
-    // As the MpcServer calls it after every policy it publishes, and as the
-    // robot publishes its samples.
-    EXPECT_TRUE((*observer)(command, solution, PerformanceIndex()).ok());
-    EXPECT_TRUE(
-        robotBus->publish(ipc::topics::kRobotState, sampleAt(time)).ok());
-    absl::SleepFor(absl::Milliseconds(5));
-    absl::MutexLock lock(&mutex);
-    return telemetryReceived >= 3 && scenesReceived >= 1;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&] {
+        time += 0.01;
+        // As the MpcServer calls it after every policy it publishes, and as the
+        // robot publishes its samples.
+        EXPECT_TRUE((*observer)(command, solution, PerformanceIndex()).ok());
+        EXPECT_TRUE(
+            robotBus->publish(ipc::topics::kRobotState, sampleAt(time)).ok());
+        absl::SleepFor(absl::Milliseconds(5));
+        absl::MutexLock lock(&mutex);
+        return telemetryReceived >= 3 && scenesReceived >= 1;
+      },
+      kTimeout));
   EXPECT_GT(publisher->statistics().policiesSet, 0u);
   EXPECT_GT(publisher->statistics().robotStatesQueued, 0u);
   publisher->stop();
@@ -686,8 +685,8 @@ TEST_F(VisualizationPublisherTest,
 }
 
 TEST_F(VisualizationPublisherTest, TheBusAttacherNeedsAPlaceForItsPublisher) {
-  std::unique_ptr<robot::ipc::Bus> mpcBus = createBus("mpc");
-  ASSERT_NE(mpcBus, nullptr);
+  std::unique_ptr<robot::ipc::Bus> mpcBus =
+      robot::ipc::createIsolatedTestBus("mpc");
   VisualizationPublisher::BusAttacher attacher =
       VisualizationPublisher::MakeBusAttacher(robot_->model(),
                                               VisualizationPublisher::Options(),
@@ -747,14 +746,17 @@ TEST_F(VisualizationPublisherTest,
                 .squaredNorm() +
       0.5 * solution.inputTrajectory_.front().squaredNorm();
   ASSERT_TRUE(publisher->pushRobotState(sampleAt(0.05)));
-  ASSERT_TRUE(waitFor([&] {
-    absl::MutexLock lock(&mutex);
-    for (const legged_mpc_msgs::ScalarGroup& group : latest.groups()) {
-      if (group.path() == "mpc_solution/performance" && group.values(0) == 7.0)
-        return true;
-    }
-    return false;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&] {
+        absl::MutexLock lock(&mutex);
+        for (const legged_mpc_msgs::ScalarGroup& group : latest.groups()) {
+          if (group.path() == "mpc_solution/performance" &&
+              group.values(0) == 7.0)
+            return true;
+        }
+        return false;
+      },
+      kTimeout));
   {
     absl::MutexLock lock(&mutex);
     bool found = false;

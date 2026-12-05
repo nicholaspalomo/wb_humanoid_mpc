@@ -55,6 +55,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_ipc/RemoteMpcLink.h"
 #include "legged_nmpc/legged_mpc_ipc/test/MpcLinkTestSupport.h"
 #include "robot_ipc/Bus.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 /*
  * DummySimLoop, the dummy simulator's loop, against an MpcServer over loopback
@@ -106,9 +107,9 @@ class Harness {
             matrix_t::Zero(test_support::kStateDim, test_support::kStateDim),
             matrix_t::Zero(test_support::kStateDim, test_support::kInputDim)),
         rollout_(dynamics_) {
-    mpcBus_ = test_support::createNodeBus("mpc");
+    mpcBus_ = robot::ipc::createIsolatedTestBus("mpc");
     std::unique_ptr<robot::ipc::Bus> robotBus =
-        test_support::createNodeBus("robot");
+        robot::ipc::createIsolatedTestBus("robot");
     ipc::MpcServer::Config serverConfig;
     serverConfig.dimensions = test_support::modelDimensions();
     serverConfig.mpcDesiredFrequency = mpcDesiredFrequency;
@@ -242,7 +243,7 @@ TEST(DummySimLoop, StopsWhileWaitingForAnMpcThatIsNotThere) {
   config.mpcDesiredFrequency = 50.0;
   config.link.dimensions = test_support::modelDimensions();
   absl::StatusOr<std::unique_ptr<DummySimLoop>> loop = DummySimLoop::Create(
-      test_support::createNodeBus("robot"), rollout, config);
+      robot::ipc::createIsolatedTestBus("robot"), rollout, config);
   ASSERT_TRUE(loop.ok()) << loop.status();
   const absl::Time stopAt = absl::Now() + absl::Milliseconds(300);
   EXPECT_TRUE(
@@ -267,8 +268,8 @@ TEST(DummySimLoop, CreateRefusesAFrequencyThatIsNotPositive) {
   DummySimLoop::Config config;
   config.simulationFrequency = 0.0;
   config.link.dimensions = test_support::modelDimensions();
-  EXPECT_EQ(DummySimLoop::Create(test_support::createNodeBus("robot"), rollout,
-                                 config)
+  EXPECT_EQ(DummySimLoop::Create(robot::ipc::createIsolatedTestBus("robot"),
+                                 rollout, config)
                 .status()
                 .code(),
             absl::StatusCode::kInvalidArgument);

@@ -61,6 +61,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_validation/closed_loop/TimeSeriesLabels.h"
 #include "legged_mpc_validation/io/GoldenIo.h"
 #include "legged_mpc_validation/io/JsonValue.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 
 /*
  * The lockstep closed loop is reproducible: runs of the short smoke scenario on
@@ -315,11 +316,7 @@ TEST(LockstepDeterminism, TwoRunsWithOneSolverThreadAgree) {
 TEST(LockstepDeterminism, ARunInAProcessOfItsOwnAgrees) {
   const absl::StatusOr<LockstepResult> here = runSmoke();
   ASSERT_TRUE(here.ok()) << here.status();
-  const char* absl_nullable tmp = std::getenv("TEST_TMPDIR");
-  const std::string outputPrefix =
-      (std::filesystem::path(tmp != nullptr ? tmp : "/tmp") /
-       "lockstep_determinism_child")
-          .string();
+  const std::string outputPrefix = testTmpPath("lockstep_determinism_child");
   ASSERT_EQ(runChildProcess(outputPrefix), 0) << "the child process failed";
 
   const absl::StatusOr<JsonValue> childMetrics =

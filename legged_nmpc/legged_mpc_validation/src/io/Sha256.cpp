@@ -33,18 +33,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <climits>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <string>
 #include <vector>
 
 #include "absl/base/nullability.h"
-#include "absl/status/status.h"
 #include "absl/status/statusor.h"
-#include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+
+#include "legged_nmpc/legged_mpc_validation/src/io/WholeFile.h"
 
 namespace ocs2::legged::validation {
 namespace {
@@ -221,14 +217,10 @@ std::string sha256Hex(absl::string_view data) {
 }
 
 absl::StatusOr<std::string> sha256HexOfFile(absl::string_view path) {
-  std::ifstream file{std::filesystem::path(path), std::ios::binary};
-  if (!file.is_open()) {
-    return absl::NotFoundError(
-        absl::StrCat("[sha256HexOfFile] cannot read '", path, "'"));
-  }
-  const std::string contents((std::istreambuf_iterator<char>(file)),
-                             std::istreambuf_iterator<char>());
-  return sha256Hex(contents);
+  const absl::StatusOr<std::string> contents =
+      internal::readWholeFile(path, /*caller=*/"sha256HexOfFile");
+  if (!contents.ok()) return contents.status();
+  return sha256Hex(*contents);
 }
 
 }  // namespace ocs2::legged::validation

@@ -27,13 +27,11 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -43,6 +41,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "absl/synchronization/mutex.h"
+#include "absl/time/time.h"
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
 
@@ -72,6 +71,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_model/ContactEstimatorRegistry.h"
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotState.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 /*
  * The robot process on a backend that is no simulator: the `hardware`
@@ -87,7 +88,6 @@ namespace ocs2::legged {
 namespace {
 
 using robot_test::FakeRobotBackend;
-using robot_test::waitFor;
 
 /** [m] The base height the Atlas stands at. */
 constexpr double kStandingPosBaseRtWorldEwrtWorldZ = 0.95;
@@ -306,8 +306,10 @@ class RobotProcessOnHardwareTest
         robot_test::atlasDescription(), *initialState_);
     backend_->registerContactEstimators(estimators_);
     controller_.setRobotJointNames(description_->getJointNames());
-    robotBus_ = robot_test::createLoopbackBus("robot");
-    operatorBus_ = robot_test::createLoopbackBus("operator");
+    robotBus_ = robot::ipc::createIsolatedTestBus(
+        "robot", /*domainIndex=*/0, robot::ipc::kShortTestIoPollPeriod);
+    operatorBus_ = robot::ipc::createIsolatedTestBus(
+        "operator", /*domainIndex=*/0, robot::ipc::kShortTestIoPollPeriod);
     ASSERT_TRUE(operatorBus_
                     ->subscribe<legged_mpc_msgs::FsmState>(
                         ipc::topics::kRobotFsmState,
@@ -372,12 +374,7 @@ class RobotProcessOnHardwareTest
     legged_mpc_msgs::FsmCommand message;
     message.set_command(name);
     message.set_sequence(++sequence_);
-    return waitFor([&]() {
-      operatorBus_->publish(ipc::topics::kOperatorFsmCommand, message)
-          .IgnoreError();
-      std::this_thread::sleep_for(std::chrono::milliseconds(20));
-      return done();
-    });
+    return robot_test::publishFsmCommandUntil(*operatorBus_, message, done);
   }
 
   std::unique_ptr<robot::model::RobotDescription> description_;
@@ -401,20 +398,25 @@ TEST_P(RobotProcessOnHardwareTest, RunsItsCyclesOnABackendThatIsNoSimulator) {
   ASSERT_TRUE(robotBus_->start().ok());
   ASSERT_TRUE(operatorBus_->start().ok());
   ASSERT_TRUE(process_->start().ok());
-  ASSERT_TRUE(waitFor([&]() {
-    return controller_.cycles() > 50 && backend_->statesPublished() > 50;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return controller_.cycles() > 50 && backend_->statesPublished() > 50;
+      },
+      absl::Seconds(10)));
   EXPECT_EQ(backend_->actionsExecuted(), 0u) << "the torques start off";
 
   ASSERT_TRUE(
       command("JOINT_PD", [&]() { return controller_.mode() == "JOINT_PD"; }));
   EXPECT_TRUE(backend_->acceptsJointAction());
-  ASSERT_TRUE(waitFor([&]() { return backend_->actionsExecuted() > 50; }))
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return backend_->actionsExecuted() > 50; }, absl::Seconds(10)))
       << "the actions reach the drives";
-  ASSERT_TRUE(waitFor([&]() {
-    const std::optional<legged_mpc_msgs::FsmState> state = view_.last();
-    return state.has_value() && state->mode() == "JOINT_PD";
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        const std::optional<legged_mpc_msgs::FsmState> state = view_.last();
+        return state.has_value() && state->mode() == "JOINT_PD";
+      },
+      absl::Seconds(10)));
   const std::optional<legged_mpc_msgs::FsmState> lastState = view_.last();
   if (!lastState.has_value()) {
     FAIL() << "the operator has received no FSM state";

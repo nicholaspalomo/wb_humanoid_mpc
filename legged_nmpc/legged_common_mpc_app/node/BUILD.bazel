@@ -145,6 +145,7 @@ cc_library(
     hdrs = ["test/ScriptedRobot.h"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//robot_runtime/robot_core:test_support",
         "//robot_runtime/robot_ipc:test_network",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
         "//legged_nmpc/legged_mpc_ipc",
@@ -223,6 +224,8 @@ cc_test(
         "//robot_models/drc_atlas/drc_atlas_description",
     ],
     deps = [
+        "//robot_runtime/robot_ipc:test_network",
+        "//robot_runtime/robot_core:test_support",
         ":mpc_node",
         ":scripted_robot",
         "//legged_nmpc/legged_centroidal_mpc:reference_stack_support",
@@ -231,7 +234,6 @@ cc_test(
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//legged_nmpc/legged_mpc_ipc",
-        "//legged_nmpc/legged_mpc_ipc:mpc_link_test_support",
         "//legged_nmpc/legged_mpc_ipc:mpc_server",
         "//legged_nmpc/legged_mpc_msgs:messages_cc_proto",
         "//lib/ocs2:ocs2_core",
@@ -263,6 +265,7 @@ cc_test(
     srcs = ["test/testDummySimLoop.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//robot_runtime/robot_ipc:test_network",
         ":mpc_node",
         "//legged_nmpc/legged_mpc_ipc",
         "//legged_nmpc/legged_mpc_ipc:mpc_link_test_support",

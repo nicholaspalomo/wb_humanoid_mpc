@@ -34,11 +34,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <thread>
 
 #include "absl/status/status.h"
+#include "absl/time/time.h"
 #include "gtest/gtest.h"
 
 #include "legged_common_mpc_app/robot/RealtimeLoopRunner.h"
 #include "robot_realtime/LoopTimingSnapshot.h"
 #include "robot_realtime/PeriodicTimer.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
 /*
  * The realtime loop of the robot process: it paces its cycles on absolute
@@ -52,6 +54,9 @@ namespace {
 
 using std::chrono::milliseconds;
 using std::chrono::nanoseconds;
+
+/** How long a test waits for the loop to reach a state. */
+constexpr absl::Duration kTimeout = absl::Seconds(5);
 
 RealtimeLoopConfig loopConfig(nanoseconds period, nanoseconds window) {
   RealtimeLoopConfig config;
@@ -67,18 +72,6 @@ void spinFor(nanoseconds duration) {
   }
 }
 
-/** Waits until `condition` holds or 5 s pass; true if it held. */
-template <typename Condition>
-bool waitFor(Condition condition) {
-  const std::chrono::steady_clock::time_point deadline =
-      std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  while (!condition()) {
-    if (std::chrono::steady_clock::now() > deadline) return false;
-    std::this_thread::sleep_for(milliseconds(1));
-  }
-  return true;
-}
-
 TEST(RealtimeLoopRunner, PacesTheCyclesOnAbsoluteDeadlines) {
   constexpr nanoseconds kPeriod = milliseconds(2);
   RealtimeLoopRunner runner(loopConfig(kPeriod, milliseconds(100)));
@@ -86,9 +79,11 @@ TEST(RealtimeLoopRunner, PacesTheCyclesOnAbsoluteDeadlines) {
   // after its work would start a cycle every 1.5 periods.
   ASSERT_TRUE(runner.start([kPeriod]() { spinFor(kPeriod / 2); }).ok());
   robot::realtime::LoopTimingSnapshot snapshot;
-  ASSERT_TRUE(waitFor([&]() {
-    return runner.takeTimingSnapshot(snapshot) && snapshot.window >= 2;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return runner.takeTimingSnapshot(snapshot) && snapshot.window >= 2;
+      },
+      kTimeout));
   runner.stop();
 
   // On the deadline grid, every period of the window between its first and its
@@ -126,9 +121,11 @@ TEST(RealtimeLoopRunner, ReportsEveryWindowAndCountsTheOverruns) {
                   })
                   .ok());
   // A window of cycles that keep their period: no overrun.
-  ASSERT_TRUE(waitFor([&]() {
-    return runner.takeTimingSnapshot(snapshot) && snapshot.window >= 2;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return runner.takeTimingSnapshot(snapshot) && snapshot.window >= 2;
+      },
+      kTimeout));
   EXPECT_EQ(snapshot.totalOverruns, 0u);
   EXPECT_NEAR(snapshot.targetPeriodS, 2.0e-3, 1.0e-12);
   EXPECT_GT(snapshot.windowCycles, 0u);
@@ -137,11 +134,15 @@ TEST(RealtimeLoopRunner, ReportsEveryWindowAndCountsTheOverruns) {
   // overrun.
   overrun.store(true);
   const int overrunStart = cycles.load();
-  ASSERT_TRUE(waitFor([&]() { return cycles.load() >= overrunStart + 10; }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return cycles.load() >= overrunStart + 10; }, kTimeout));
   overrun.store(false);
-  ASSERT_TRUE(waitFor([&]() {
-    return runner.takeTimingSnapshot(snapshot) && snapshot.totalOverruns >= 9;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return runner.takeTimingSnapshot(snapshot) &&
+               snapshot.totalOverruns >= 9;
+      },
+      kTimeout));
   EXPECT_GE(snapshot.maxComputeTimeS, 3.0e-3);
   runner.stop();
 }
@@ -150,7 +151,7 @@ TEST(RealtimeLoopRunner, StopsAfterTheCurrentCycleAndRunsNoMore) {
   RealtimeLoopRunner runner(loopConfig(milliseconds(1), milliseconds(1000)));
   std::atomic<int> cycles{0};
   ASSERT_TRUE(runner.start([&]() { cycles.fetch_add(1); }).ok());
-  ASSERT_TRUE(waitFor([&]() { return cycles.load() >= 5; }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return cycles.load() >= 5; }, kTimeout));
   EXPECT_TRUE(runner.isRunning());
   runner.stop();
   EXPECT_FALSE(runner.isRunning());
@@ -184,7 +185,7 @@ TEST(RealtimeLoopRunner,
   std::atomic<int> cycles{0};
   const absl::Status configured = runner.start([&]() { cycles.fetch_add(1); });
   EXPECT_FALSE(configured.ok());
-  EXPECT_TRUE(waitFor([&]() { return cycles.load() >= 3; }));
+  EXPECT_TRUE(robot::waitUntil([&]() { return cycles.load() >= 3; }, kTimeout));
   runner.stop();
 }
 
@@ -209,7 +210,7 @@ TEST(RealtimeLoopRunner,
                 faultThread.store(std::this_thread::get_id());
               })
           .ok());
-  ASSERT_TRUE(waitFor([&]() { return runner.faulted(); }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return runner.faulted(); }, kTimeout));
   EXPECT_FALSE(runner.isRunning());
   const int ran = cycles.load();
   std::this_thread::sleep_for(milliseconds(20));
@@ -233,7 +234,7 @@ TEST(RealtimeLoopRunner,
                                "the fault function must not throw");
                          })
                   .ok());
-  ASSERT_TRUE(waitFor([&]() { return runner.faulted(); }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return runner.faulted(); }, kTimeout));
   EXPECT_NE(runner.faultMessage().find("not a std::exception"),
             std::string::npos)
       << runner.faultMessage();
@@ -243,7 +244,8 @@ TEST(RealtimeLoopRunner,
 TEST(RealtimeLoopRunner, ALoopThatDoesNotThrowHasNoFault) {
   RealtimeLoopRunner runner(loopConfig(milliseconds(1), milliseconds(1000)));
   ASSERT_TRUE(runner.start([]() {}).ok());
-  ASSERT_TRUE(waitFor([&]() { return runner.cycles() > 5; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return runner.cycles() > 5; }, kTimeout));
   runner.stop();
   EXPECT_FALSE(runner.faulted());
   EXPECT_TRUE(runner.faultMessage().empty());

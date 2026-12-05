@@ -151,6 +151,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":proto_allocations",
+        ":proto_test_values",
         ":test_cc_protos",
         ":test_structs",
         "//robot_runtime/robot_realtime:allocation_counter",

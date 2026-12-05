@@ -60,7 +60,6 @@ RobotProcessSettings withStateEstimator(RobotProcessSettings settings,
   return settings;
 }
 
-// LINT.IfChange(robot_process_state_estimator)
 absl::StatusOr<estimation::StateEstimatorContext>
 robotProcessStateEstimatorContext(
     const RobotProcessSettings& settings,
@@ -70,11 +69,8 @@ robotProcessStateEstimatorContext(
     const robot::model::RobotDescription* absl_nonnull description) {
   ASSIGN_OR_RETURN(std::vector<estimation::ContactPointSpec> contactPoints,
                    stateEstimatorContacts(modelSettings, contacts, urdfFile));
-  return estimation::StateEstimatorContext{
-      .urdfFile = std::string(urdfFile),
-      .contacts = std::move(contactPoints),
-      .description = description,
-      .kalman = settings.kalmanStateEstimator};
+  return stateEstimatorContext(settings, std::move(contactPoints), urdfFile,
+                               description);
 }
 
 absl::StatusOr<std::unique_ptr<estimation::StateEstimator>>
@@ -85,28 +81,16 @@ createRobotProcessStateEstimator(
     absl::string_view urdfFile,
     absl::string_view taskFile,
     const robot::model::RobotDescription* absl_nonnull description) {
-  const absl::string_view source =
-      taskFile.empty() ? absl::string_view("the task file") : taskFile;
   const absl::StatusOr<estimation::StateEstimatorContext> context =
       robotProcessStateEstimatorContext(settings, modelSettings, contacts,
                                         urdfFile, description);
   if (!context.ok()) {
-    return absl::Status(context.status().code(),
-                        absl::StrCat(source, ": state_estimator: ",
-                                     context.status().message()));
+    return absl::Status(
+        context.status().code(),
+        absl::StrCat(taskFile.empty() ? "the task file" : taskFile,
+                     ": state_estimator: ", context.status().message()));
   }
-  absl::StatusOr<std::unique_ptr<estimation::StateEstimator>> estimator =
-      estimation::StateEstimatorRegistry().create(settings.stateEstimator,
-                                                  *context);
-  if (!estimator.ok()) {
-    return absl::Status(estimator.status().code(),
-                        absl::StrCat(source, ": state_estimator: ",
-                                     estimator.status().message()));
-  }
-  return estimator;
+  return createStateEstimator(settings, *context, taskFile);
 }
-// clang-format off
-// LINT.ThenChange(//legged_nmpc/legged_common_mpc_app/robot/src/RobotProcess.cpp:robot_process_state_estimator)
-// clang-format on
 
 }  // namespace ocs2::legged::validation

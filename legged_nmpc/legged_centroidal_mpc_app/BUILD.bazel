@@ -153,6 +153,7 @@ cc_test(
         "//robot_models/drc_atlas/drc_atlas_description",
     ],
     deps = [
+        "//robot_runtime/robot_core:test_support",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
         "//legged_nmpc/legged_mpc_config:config_nproto",
@@ -205,6 +206,8 @@ cc_test(
     ],
     tags = ["exclusive"],
     deps = [
+        "//robot_runtime/robot_ipc:test_network",
+        "//robot_runtime/robot_core:test_support",
         "//legged_nmpc/legged_centroidal_mpc",
         "//legged_nmpc/legged_common_mpc",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
@@ -293,6 +296,7 @@ cc_test(
         "//robot_models/drc_atlas/drc_atlas_description",
     ],
     deps = [
+        "//robot_runtime/robot_core:test_support",
         "//legged_nmpc/legged_common_mpc",
         "//legged_nmpc/legged_common_mpc_app/robot:end_to_end_test_support",
         "//legged_nmpc/legged_common_mpc_app/robot:robot_process",
@@ -328,6 +332,7 @@ cc_test(
         "//robot_models/drc_atlas/drc_atlas_description",
     ],
     deps = [
+        "//robot_runtime/robot_core:test_support",
         "//legged_nmpc/legged_centroidal_mpc",
         "//legged_nmpc/legged_common_mpc",
         "//legged_nmpc/legged_common_mpc_app/robot:end_to_end_test_support",

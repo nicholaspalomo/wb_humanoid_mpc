@@ -33,12 +33,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cstdint>
 #include <memory>
 #include <optional>
-#include <string>
-#include <utility>
 
 #include "absl/functional/function_ref.h"
-#include "absl/log/check.h"
-#include "absl/status/statusor.h"
+#include "absl/status/status.h"
 #include "absl/synchronization/mutex.h"
 #include "absl/time/clock.h"
 #include "absl/time/time.h"
@@ -51,8 +48,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/mpc_observation.pb.h"
 #include "legged_mpc_msgs/mpc_policy.pb.h"
 #include "robot_ipc/Bus.h"
-#include "robot_ipc/BusOptions.h"
 #include "robot_ipc/Delivery.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 namespace ocs2::legged::node::test_support {
@@ -60,30 +57,11 @@ namespace {
 
 namespace topics = ::ocs2::legged::ipc::topics;
 
-std::unique_ptr<robot::ipc::Bus> createLoopbackBus(std::string name) {
-  robot::ipc::BusOptions options;
-  options.network = robot::ipc::isolatedTestNetwork({name});
-  options.nodeName = std::move(name);
-  absl::StatusOr<std::unique_ptr<robot::ipc::Bus>> bus =
-      robot::ipc::Bus::Create(std::move(options));
-  CHECK_OK(bus.status());
-  return *std::move(bus);
-}
-
 }  // namespace
 
-bool waitFor(absl::FunctionRef<bool()> condition, double timeoutSeconds) {
-  const absl::Time deadline = absl::Now() + absl::Seconds(timeoutSeconds);
-  while (!condition()) {
-    if (absl::Now() > deadline) return false;
-    absl::SleepFor(absl::Milliseconds(1));
-  }
-  return true;
-}
-
 ScriptedRobot::ScriptedRobot()
-    : robot_(createLoopbackBus("robot")),
-      operator_(createLoopbackBus("operator")) {}
+    : robot_(robot::ipc::createIsolatedTestBus("robot")),
+      operator_(robot::ipc::createIsolatedTestBus("operator")) {}
 
 ScriptedRobot::~ScriptedRobot() {
   robot_->stop();
@@ -118,7 +96,7 @@ std::optional<legged_mpc_msgs::MpcPolicy> ScriptedRobot::solve(
     const legged_mpc_msgs::MpcObservation& observation, double timeoutSeconds) {
   const double time = observation.observation().time();
   absl::Time nextSend = absl::InfinitePast();
-  const bool arrived = waitFor(
+  const bool arrived = robot::waitUntil(
       [&]() {
         // Resent every 10 ms: the server skips a repeated sequence number, so a
         // resend is never solved twice.
@@ -129,7 +107,7 @@ std::optional<legged_mpc_msgs::MpcPolicy> ScriptedRobot::solve(
         }
         return policySolvedAt(time).has_value();
       },
-      timeoutSeconds);
+      absl::Seconds(timeoutSeconds));
   if (!arrived) return std::nullopt;
   return policySolvedAt(time);
 }
@@ -138,13 +116,15 @@ bool ScriptedRobot::sendAsOperator(absl::string_view topic,
                                    const google::protobuf::Message& message,
                                    absl::FunctionRef<bool()> received) {
   absl::Time nextSend = absl::InfinitePast();
-  return waitFor([&]() {
-    if (absl::Now() >= nextSend) {
-      operator_->publish(topic, message).IgnoreError();
-      nextSend = absl::Now() + absl::Milliseconds(10);
-    }
-    return received();
-  });
+  return robot::waitUntil(
+      [&]() {
+        if (absl::Now() >= nextSend) {
+          operator_->publish(topic, message).IgnoreError();
+          nextSend = absl::Now() + absl::Milliseconds(10);
+        }
+        return received();
+      },
+      absl::Seconds(30));
 }
 
 std::optional<legged_mpc_msgs::MpcPolicy> ScriptedRobot::policySolvedAt(

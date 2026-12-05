@@ -31,9 +31,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
-#include <ios>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -56,7 +54,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "gtest/gtest.h"
 
 #include "legged_common_mpc/common/ContactArray.h"
-#include "legged_common_mpc/common/ModelSettings.h"
+#include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/config/OperatorPayloadChecks.h"
 #include "legged_common_mpc/contact/ContactWrenchGate.h"
 #include "legged_common_mpc_app/robot/ConfigFileStore.h"
@@ -80,8 +78,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/fsm_state.pb.h"
 #include "legged_mpc_msgs/loop_timing.pb.h"
 #include "legged_mpc_msgs/robot_state_sample.pb.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "legged_nmpc/legged_common_mpc_app/robot/test/RobotTestSupport.h"
-#include "mujoco_sim_interface/viewer/ViewerNames.h"
 #include "nproto/Textproto.h"
 #include "robot_ipc/Delivery.h"
 #include "robot_model/ContactEstimator.h"
@@ -89,6 +87,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotHWInterfaceBase.h"
 #include "robot_model/RobotState.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 /*
  * The robot process end to end without an MPC: a scripted controller, the
@@ -104,8 +104,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace ocs2::legged {
 namespace {
-
-using robot_test::waitFor;
 
 /** What the operator receives from the robot. */
 class OperatorView {
@@ -153,39 +151,26 @@ class OperatorView {
 class RobotProcessTest : public ::testing::Test {
  protected:
   void SetUp() override {
-    taskFile_ =
-        (std::filesystem::path(std::getenv("TEST_TMPDIR")) / "task.textproto")
-            .string();
+    taskFile_ = testTmpPath("task.textproto");
     writeTaskFile("robot_state");
 
     description_ = std::make_unique<robot::model::RobotDescription>(
         robot_test::atlasDescription());
     controller_.setRobotJointNames(description_->getJointNames());
-    RobotBackendOptions options;
-    options.robotName = "drc_atlas";
-    options.urdfFile = robot_test::kAtlasUrdf;
-    options.mjcfFile = robot_test::kAtlasScene;
-    options.initialState.emplace(*description_);
-    options.initialState->setPosBaseRtWorldEwrtWorld(vector3_t(0.0, 0.0, 0.95));
-    const ModelSettings modelSettings =
-        ModelSettings::Create(robot_test::kAtlasTask, robot_test::kAtlasUrdf,
-                              "centroidal_mpc_", /*verbose=*/false)
-            .value();
-    options.contactFrameNames = modelSettings.contactNames;
-    options.contactParentJointNames =
-        modelSettings.contactParentJointNamesInContactOrder();
-    options.numPointContacts = modelSettings.contactNames3DoF.size();
-    options.simulator.visualizations = std::vector<std::string>{};
-    options.viewer.names = {robot::mujoco_sim_interface::kNoViewerName};
-    initialState_.emplace(*options.initialState);
+    const RobotBackendOptions options =
+        robot_test::atlasBackendOptions(*description_);
+    initialState_ = options.initialState;
+    ASSERT_TRUE(initialState_.has_value());
     absl::StatusOr<std::unique_ptr<RobotBackend>> backend =
         RobotBackendRegistry().create("mujoco", options);
     ASSERT_TRUE(backend.ok()) << backend.status();
     backend_ = *std::move(backend);
     backend_->registerContactEstimators(estimators_);
 
-    robotBus_ = robot_test::createLoopbackBus("robot");
-    operatorBus_ = robot_test::createLoopbackBus("operator");
+    robotBus_ = robot::ipc::createIsolatedTestBus(
+        "robot", /*domainIndex=*/0, robot::ipc::kShortTestIoPollPeriod);
+    operatorBus_ = robot::ipc::createIsolatedTestBus(
+        "operator", /*domainIndex=*/0, robot::ipc::kShortTestIoPollPeriod);
     ASSERT_TRUE(operatorBus_
                     ->subscribe<legged_mpc_msgs::FsmState>(
                         ipc::topics::kRobotFsmState, robot::ipc::Delivery::kAll,
@@ -217,10 +202,10 @@ class RobotProcessTest : public ::testing::Test {
   }
 
   void writeTaskFile(absl::string_view contactEstimator) {
-    std::ofstream file(taskFile_, std::ios::trunc);
-    file << "# proto-message: legged_mpc_config.TaskFile\ncontact_estimator: "
-            "\""
-         << contactEstimator << "\"\n";
+    writeTestFile(taskFile_,
+                  absl::StrCat("# proto-message: legged_mpc_config.TaskFile\n"
+                               "contact_estimator: \"",
+                               contactEstimator, "\"\n"));
   }
 
   RobotProcess::Config processConfig() {
@@ -253,12 +238,7 @@ class RobotProcessTest : public ::testing::Test {
     legged_mpc_msgs::FsmCommand message;
     message.set_command(name);
     message.set_sequence(++sequence_);
-    return waitFor([&]() {
-      operatorBus_->publish(ipc::topics::kOperatorFsmCommand, message)
-          .IgnoreError();
-      std::this_thread::sleep_for(std::chrono::milliseconds(20));
-      return done();
-    });
+    return robot_test::publishFsmCommandUntil(*operatorBus_, message, done);
   }
 
   /** Publishes `message` on `topic` until `done` holds, as the GUI publishes
@@ -267,11 +247,13 @@ class RobotProcessTest : public ::testing::Test {
   bool publishUntil(absl::string_view topic,
                     const Message& message,
                     absl::FunctionRef<bool()> done) {
-    return waitFor([&]() {
-      operatorBus_->publish(topic, message).IgnoreError();
-      std::this_thread::sleep_for(std::chrono::milliseconds(20));
-      return done();
-    });
+    return robot::waitUntil(
+        [&]() {
+          operatorBus_->publish(topic, message).IgnoreError();
+          std::this_thread::sleep_for(std::chrono::milliseconds(20));
+          return done();
+        },
+        absl::Seconds(10));
   }
 
   std::string taskFile_;
@@ -307,12 +289,14 @@ TEST_F(RobotProcessTest, RunsTheLoopAndServesTheOperator) {
 
   ASSERT_TRUE(process_->start().ok());
   EXPECT_TRUE(controller_.started());
-  ASSERT_TRUE(waitFor([&]() { return controller_.cycles() > 50; }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return controller_.cycles() > 50; },
+                               absl::Seconds(10)));
   EXPECT_EQ(controller_.mode(), "ZERO_TORQUE");
 
   // The state is republished at 2 Hz, so a subscriber that joined late still
   // learns it.
-  ASSERT_TRUE(waitFor([&]() { return view_.lastFsmState().has_value(); }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return view_.lastFsmState().has_value(); }, absl::Seconds(10)));
   EXPECT_EQ(robot_test::valueOrFail(view_.lastFsmState()).mode(),
             "ZERO_TORQUE");
   EXPECT_TRUE(robot_test::valueOrFail(view_.lastFsmState()).gantry_locked());
@@ -322,18 +306,23 @@ TEST_F(RobotProcessTest, RunsTheLoopAndServesTheOperator) {
   // and the state follows.
   ASSERT_TRUE(
       command("JOINT_PD", [&]() { return controller_.mode() == "JOINT_PD"; }));
-  ASSERT_TRUE(waitFor([&]() {
-    return view_.lastFsmState().value_or(legged_mpc_msgs::FsmState()).mode() ==
-           "JOINT_PD";
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return view_.lastFsmState()
+                   .value_or(legged_mpc_msgs::FsmState())
+                   .mode() == "JOINT_PD";
+      },
+      absl::Seconds(10)));
   EXPECT_FALSE(backend_->simulator()->isZeroTorqueMode());
 
   // robot/state: every joint by name, at the telemetry rate.
-  ASSERT_TRUE(waitFor([&]() {
-    const std::optional<legged_mpc_msgs::RobotStateSample> sample =
-        view_.lastSample();
-    return sample.has_value() && sample->control_mode() == "JOINT_PD";
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        const std::optional<legged_mpc_msgs::RobotStateSample> sample =
+            view_.lastSample();
+        return sample.has_value() && sample->control_mode() == "JOINT_PD";
+      },
+      absl::Seconds(10)));
   const legged_mpc_msgs::RobotStateSample sample =
       robot_test::valueOrFail(view_.lastSample());
   ASSERT_EQ(static_cast<size_t>(sample.joint_names_size()),
@@ -346,10 +335,13 @@ TEST_F(RobotProcessTest, RunsTheLoopAndServesTheOperator) {
   EXPECT_EQ(sample.contact_flags_size(), 2);
 
   // robot/loop_timing, once per window, and the loop keeps its period.
-  ASSERT_TRUE(waitFor([&]() {
-    return view_.lastTiming().value_or(legged_mpc_msgs::LoopTiming()).cycles() >
-           200;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return view_.lastTiming()
+                   .value_or(legged_mpc_msgs::LoopTiming())
+                   .cycles() > 200;
+      },
+      absl::Seconds(10)));
   const legged_mpc_msgs::LoopTiming timing =
       robot_test::valueOrFail(view_.lastTiming());
   EXPECT_DOUBLE_EQ(timing.target_period_s(), 0.002);
@@ -378,15 +370,20 @@ TEST_F(RobotProcessTest, RunsTheLoopAndServesTheOperator) {
   // contact_wrench_gate block is the instantaneous gate.
   std::this_thread::sleep_for(std::chrono::milliseconds(20));
   writeTaskFile("robot_state");
-  std::filesystem::last_write_time(
-      taskFile_,
-      std::filesystem::file_time_type::clock::now() + std::chrono::seconds(1));
-  EXPECT_TRUE(waitFor([&]() {
-    return controller_.contactEstimatorName() == "RobotStateContactEstimator";
-  }));
-  EXPECT_TRUE(waitFor([&]() {
-    return controller_.gate().rampTime == ContactWrenchGate::Config{}.rampTime;
-  })) << "the file without a gate kept the GUI's";
+  shiftWriteTime(taskFile_, std::chrono::seconds(1));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        return controller_.contactEstimatorName() ==
+               "RobotStateContactEstimator";
+      },
+      absl::Seconds(10)));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        return controller_.gate().rampTime ==
+               ContactWrenchGate::Config{}.rampTime;
+      },
+      absl::Seconds(10)))
+      << "the file without a gate kept the GUI's";
 
   // PD gains from the GUI (its whole gains file, paired with its fingerprint)
   // and the gains file watcher.
@@ -399,7 +396,8 @@ TEST_F(RobotProcessTest, RunsTheLoopAndServesTheOperator) {
   EXPECT_TRUE(publishUntil(ipc::topics::kOperatorPdGains, update, [&]() {
     return controller_.pdGainsDocuments() > 0;
   }));
-  EXPECT_TRUE(waitFor([&]() { return controller_.pdGainsPolls() > 0; }));
+  EXPECT_TRUE(robot::waitUntil([&]() { return controller_.pdGainsPolls() > 0; },
+                               absl::Seconds(10)));
 
   // The gantry: its release resets the MPC, its lock is a discontinuity that
   // resets and holds the controller and counts a controller reset in the state.
@@ -407,21 +405,25 @@ TEST_F(RobotProcessTest, RunsTheLoopAndServesTheOperator) {
       command("UNLOCK_GANTRY", [&]() { return controller_.resets() > 0; }));
   ASSERT_TRUE(command("LOCK_GANTRY",
                       [&]() { return controller_.resetsAndHolds() > 0; }));
-  ASSERT_TRUE(waitFor([&]() {
-    return view_.lastFsmState()
-               .value_or(legged_mpc_msgs::FsmState())
-               .controller_resets() == 1;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return view_.lastFsmState()
+                   .value_or(legged_mpc_msgs::FsmState())
+                   .controller_resets() == 1;
+      },
+      absl::Seconds(10)));
   EXPECT_TRUE(robot_test::valueOrFail(view_.lastFsmState()).gantry_locked());
   EXPECT_EQ(robot_test::valueOrFail(view_.lastFsmState()).mode(), "JOINT_PD");
 
   // The MPC's health is part of the state.
   controller_.setHealthy(false);
-  EXPECT_TRUE(waitFor([&]() {
-    return !view_.lastFsmState()
-                .value_or(legged_mpc_msgs::FsmState())
-                .mpc_healthy();
-  }));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        return !view_.lastFsmState()
+                    .value_or(legged_mpc_msgs::FsmState())
+                    .mpc_healthy();
+      },
+      absl::Seconds(10)));
 
   // stop() ends the loop and the bus: nothing runs afterwards.
   process_->stop();
@@ -450,9 +452,7 @@ TEST_F(RobotProcessTest,
   // The saved file specifies the estimator in use; applied over the update, it
   // would put it back.
   writeTaskFile("robot_state");
-  std::filesystem::last_write_time(
-      taskFile_,
-      std::filesystem::file_time_type::clock::now() - std::chrono::seconds(5));
+  shiftWriteTime(taskFile_, std::chrono::seconds(-5));
   legged_mpc_config::MpcParameterUpdate parameters;
   parameters.mutable_task()->set_contact_estimator("always_in_contact");
   parameters.set_schema_fingerprint(mpcParameterUpdateSchemaFingerprint());
@@ -466,12 +466,14 @@ TEST_F(RobotProcessTest,
       << "the older saved file undid the newer update";
 
   writeTaskFile("robot_state");
-  std::filesystem::last_write_time(
-      taskFile_,
-      std::filesystem::file_time_type::clock::now() + std::chrono::seconds(2));
-  EXPECT_TRUE(waitFor([&]() {
-    return controller_.contactEstimatorName() == "RobotStateContactEstimator";
-  })) << "a file written after the update was not applied";
+  shiftWriteTime(taskFile_, std::chrono::seconds(2));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        return controller_.contactEstimatorName() ==
+               "RobotStateContactEstimator";
+      },
+      absl::Seconds(10)))
+      << "a file written after the update was not applied";
 }
 
 TEST_F(RobotProcessTest,
@@ -492,8 +494,8 @@ TEST_F(RobotProcessTest,
             std::string::npos)
       << unknownEstimator.status().message();
 
-  std::unique_ptr<robot::ipc::Bus> otherBus =
-      robot_test::createLoopbackBus("robot");
+  std::unique_ptr<robot::ipc::Bus> otherBus = robot::ipc::createIsolatedTestBus(
+      "robot", /*domainIndex=*/0, robot::ipc::kShortTestIoPollPeriod);
   RobotProcess::Config sinkConfig = processConfig();
   sinkConfig.settings.telemetrySinks = {"bus", "carrier_pigeon"};
   absl::StatusOr<std::unique_ptr<RobotProcess>> unknownSink =
@@ -547,15 +549,15 @@ TEST_F(
   const uint64_t rejectedBefore =
       process_->mailbox().statistics().controllerSettingsRejected;
   writeTaskFile("one_flag");
-  std::filesystem::last_write_time(
-      taskFile_,
-      std::filesystem::file_time_type::clock::now() + std::chrono::seconds(1));
+  shiftWriteTime(taskFile_, std::chrono::seconds(1));
   // The task file is checked once a second; the loop keeps running on the
   // estimator it had.
-  ASSERT_TRUE(waitFor([&]() {
-    return process_->mailbox().statistics().controllerSettingsRejected >
-           rejectedBefore;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return process_->mailbox().statistics().controllerSettingsRejected >
+               rejectedBefore;
+      },
+      absl::Seconds(10)));
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
   EXPECT_GT(controller_.cycles(), cyclesBefore);
   EXPECT_EQ(controller_.contactEstimatorName(), "RobotStateContactEstimator")
@@ -743,23 +745,26 @@ TEST_F(RobotProcessTest,
   ASSERT_TRUE(robotBus_->start().ok());
   ASSERT_TRUE(operatorBus_->start().ok());
   ASSERT_TRUE(process_->start().ok());
-  ASSERT_TRUE(waitFor([&]() { return controller_.cycles() > 20; }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return controller_.cycles() > 20; },
+                               absl::Seconds(10)));
   EXPECT_TRUE(recording.acceptedInModes().empty())
       << "nothing reaches the actuators while the torques are off";
 
   ASSERT_TRUE(
       command("JOINT_PD", [&]() { return controller_.mode() == "JOINT_PD"; }));
-  ASSERT_TRUE(waitFor([&]() { return controller_.cycles() > 100; }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return controller_.cycles() > 100; },
+                               absl::Seconds(10)));
   ASSERT_TRUE(command("ZERO_TORQUE",
                       [&]() { return controller_.mode() == "ZERO_TORQUE"; }));
-  ASSERT_TRUE(
-      waitFor([&]() { return backend_->simulator()->isZeroTorqueMode(); }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return backend_->simulator()->isZeroTorqueMode(); },
+      absl::Seconds(10)));
   const size_t acceptedBefore = recording.acceptedInModes().size();
   ASSERT_TRUE(
       command("JOINT_PD", [&]() { return controller_.mode() == "JOINT_PD"; }));
-  ASSERT_TRUE(waitFor([&]() {
-    return recording.acceptedInModes().size() > acceptedBefore + 5;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return recording.acceptedInModes().size() > acceptedBefore + 5; },
+      absl::Seconds(10)));
   process_->stop();
 
   const std::vector<std::string> accepted = recording.acceptedInModes();
@@ -792,7 +797,8 @@ TEST_F(RobotProcessTest,
   ASSERT_FALSE(backend_->simulator()->isZeroTorqueMode());
 
   controller_.throwInNextCycle("the backend's driver failed");
-  ASSERT_TRUE(waitFor([&]() { return process_->faulted(); }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return process_->faulted(); },
+                               absl::Seconds(10)));
   const uint64_t cycles = controller_.cycles();
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
   EXPECT_EQ(controller_.cycles(), cycles) << "the loop ended";
@@ -828,7 +834,8 @@ TEST_F(RobotProcessTest, RunUntilShutdownReturnsOkOnAShutdown) {
   process_ = *std::move(created);
   ASSERT_TRUE(robotBus_->start().ok());
   ASSERT_TRUE(process_->start().ok());
-  ASSERT_TRUE(waitFor([&]() { return controller_.cycles() > 10; }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return controller_.cycles() > 10; },
+                               absl::Seconds(10)));
   EXPECT_TRUE(process_->runUntilShutdown([]() { return true; }).ok());
   EXPECT_FALSE(process_->faulted());
 }
@@ -898,9 +905,12 @@ TEST_F(RobotProcessTest, ASaveOnTheBusIsStoredAndTheTaskFileWatcherAppliesIt) {
   ASSERT_TRUE(robotBus_->start().ok());
   ASSERT_TRUE(operatorBus_->start().ok());
   ASSERT_TRUE(process_->start().ok());
-  ASSERT_TRUE(waitFor([&]() {
-    return controller_.contactEstimatorName() == "RobotStateContactEstimator";
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return controller_.contactEstimatorName() ==
+               "RobotStateContactEstimator";
+      },
+      absl::Seconds(10)));
 
   // The GUI repeats the save until it hears the answer, as push_robot_config
   // does.
@@ -927,9 +937,11 @@ TEST_F(RobotProcessTest, ASaveOnTheBusIsStoredAndTheTaskFileWatcherAppliesIt) {
             saved);
   // The task file's watcher sees the new file and applies its controller-side
   // settings, as for an edit.
-  EXPECT_TRUE(waitFor([&]() {
-    return controller_.contactEstimatorName() == "AlwaysInContactEstimator";
-  }));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        return controller_.contactEstimatorName() == "AlwaysInContactEstimator";
+      },
+      absl::Seconds(10)));
   EXPECT_GE(process_->configStore().statistics().saved, 1u);
 }
 

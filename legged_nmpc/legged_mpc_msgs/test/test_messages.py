@@ -36,7 +36,6 @@ SDK of the viewer bridge loads next to them.
 import glob
 import importlib
 import os
-import re
 import struct
 import time
 import types
@@ -51,6 +50,7 @@ from nproto import options_pb2
 import rerun
 
 import robot_ipc
+from tools.python import proto_names
 
 PACKAGE = "legged_mpc_msgs"
 # The one import from outside the package: the options that specify each message's nproto struct.
@@ -68,10 +68,6 @@ def proto_stems() -> list[str]:
         os.path.splitext(os.path.basename(path))[0]
         for path in glob.glob(os.path.join(PROTO_DIR, "*.proto"))
     )
-
-
-def snake_case(name: str) -> str:
-    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
 
 
 def make_policy() -> mpc_policy_pb2.MpcPolicy:
@@ -124,7 +120,7 @@ class GeneratedModulesTest(unittest.TestCase):
                     file_descriptor.message_types_by_name
                 ) + list(file_descriptor.enum_types_by_name)
                 self.assertEqual(len(definitions), 1, definitions)
-                self.assertEqual(snake_case(definitions[0]), stem)
+                self.assertEqual(proto_names.snake_case(definitions[0]), stem)
 
     def test_every_import_is_a_file_of_the_package_or_the_nproto_options(
         self,

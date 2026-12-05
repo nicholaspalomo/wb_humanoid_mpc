@@ -2829,6 +2829,18 @@ cc_library(
     ],
 )
 
+# The files a test writes and reads in its temporary directory (test/support/TestFiles.h).
+cc_library(
+    name = "test_files",
+    testonly = True,
+    hdrs = ["test/support/TestFiles.h"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        "@abseil-cpp//absl/strings:string_view",
+        "@googletest//:gtest",
+    ],
+)
+
 # The data files of a test in its runfiles (test/support/RunfilePaths.h): runfilePath() on robot::resolveResourcePath()
 # and the walk of the shipped task files.
 cc_library(

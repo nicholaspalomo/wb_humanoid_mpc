@@ -96,6 +96,8 @@ cc_test(
         "//robot_models/unitree_r1/unitree_r1_centroidal_mpc",
     ],
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
+        "//robot_runtime/robot_core:test_support",
         "//robot_runtime/robot_ipc:test_network",
         ":teleop",
         "//legged_nmpc/legged_mpc_ipc",

@@ -426,13 +426,13 @@ The runner mirrors code it cannot share, each pair tied with `LINT.IfChange` / `
 | Here | There |
 |---|---|
 | `LockstepClosedLoop.cpp:robot_process_cycle` | `RobotProcess.cpp:robot_process_cycle` (the order of the control cycle) |
-| `LockstepStateEstimator.cpp:robot_process_state_estimator` | `RobotProcess.cpp:robot_process_state_estimator` (the state estimator by name, `StateEstimatorContext`) |
 | `ClosedLoopDriver.cpp:controller_side_updates` | `RobotProcess.cpp:controller_side_updates` (`applyControllerSettings()`) |
 | `ClosedLoopDriver.cpp:robot_backend_options` | `CentroidalMpcRobotMain.cpp`, `WBMpcRobotMain.cpp`: `robot_backend_options` |
 | `CentroidalClosedLoopDriver.cpp:centroidal_robot_controller`, `WholeBodyClosedLoopDriver.cpp:whole_body_robot_controller` | the controller set-up of `CentroidalMpcRobotMain.cpp`, `WBMpcRobotMain.cpp` |
 | `CentroidalClosedLoopDriver.cpp:centroidal_mpc_node_wiring`, `WholeBodyClosedLoopDriver.cpp:whole_body_mpc_node_wiring`, `ClosedLoopDriver.cpp:command_path` | `CentroidalMpcNode.cpp:mpc_wiring`, `WBMpcNode.cpp:mpc_wiring` |
 
-What it shares instead of copying: `loadRobotProcessSettings()`, `createInitialSimState()`,
+What it shares instead of copying: `loadRobotProcessSettings()`, `stateEstimatorContext()` and `createStateEstimator()`
+(the state estimator by name, as `RobotProcess::Create()` builds it), `createInitialSimState()`,
 `MujocoRobotBackend::makeConfig()`, `MrtRobotController`, `TaskFileWatcher`, `loadTaskFile()` and
 `controllerSideSettingsFromConfig()` (the controller-side settings of a changed task file, applied as a whole file as the
 robot process applies them, `wholeFileContactWrenchGate()`), `loadReferenceFile()` and `referenceSettingsFromConfig()`

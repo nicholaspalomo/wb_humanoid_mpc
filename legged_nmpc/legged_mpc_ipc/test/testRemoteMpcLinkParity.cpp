@@ -74,12 +74,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_nmpc/legged_mpc_ipc/test/MpcLinkTestSupport.h"
 #include "legged_nmpc/legged_mpc_ipc/test/PolicyTestData.h"
 #include "robot_ipc/Bus.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 namespace ocs2::legged::ipc {
 namespace {
 
 using test_support::resetTargetsFor;
-using test_support::waitFor;
 using ResetKind = MpcResetSupervisor::ResetKind;
 
 /** One control cycle of the script. */
@@ -290,8 +291,9 @@ std::vector<Seen> runRemote(absl::Span<const Step> steps,
                             MPC_BASE& mpc,
                             absl::FunctionRef<void()> failNextSolve) {
   std::unique_ptr<robot::ipc::Bus> robotBus =
-      test_support::createNodeBus("robot");
-  std::unique_ptr<robot::ipc::Bus> mpcBus = test_support::createNodeBus("mpc");
+      robot::ipc::createIsolatedTestBus("robot");
+  std::unique_ptr<robot::ipc::Bus> mpcBus =
+      robot::ipc::createIsolatedTestBus("mpc");
   MpcResetSupervisor supervisor;
   RemoteMpcLink::Config linkConfig;
   linkConfig.dimensions = model.dimensions;
@@ -321,25 +323,31 @@ std::vector<Seen> runRemote(absl::Span<const Step> steps,
       // The first observations may go out before the subscriptions have reached
       // the publishers ("slow joiner"): the same observation, until a policy
       // solved from it arrives. Every one of them plans the same policy.
-      EXPECT_TRUE(waitFor([&]() {
-        (*link)->setCurrentObservation(observation);
-        absl::SleepFor(absl::Milliseconds(2));
-        return (*link)->statistics().policiesAccepted > 0;
-      }));
-      EXPECT_TRUE(waitFor([&]() {
-        const MpcServer::Statistics statistics = (*server)->statistics();
-        return statistics.statusesPublished == statistics.solveAttempts;
-      }));
+      EXPECT_TRUE(robot::waitUntil(
+          [&]() {
+            (*link)->setCurrentObservation(observation);
+            absl::SleepFor(absl::Milliseconds(2));
+            return (*link)->statistics().policiesAccepted > 0;
+          },
+          test_support::kTimeout));
+      EXPECT_TRUE(robot::waitUntil(
+          [&]() {
+            const MpcServer::Statistics statistics = (*server)->statistics();
+            return statistics.statusesPublished == statistics.solveAttempts;
+          },
+          test_support::kTimeout));
       absl::SleepFor(absl::Milliseconds(20));
     } else {
       const uint64_t accepted = (*link)->statistics().policiesAccepted;
       (*link)->setCurrentObservation(observation);
-      EXPECT_TRUE(waitFor([&]() {
-        const RemoteMpcLink::Statistics statistics = (*link)->statistics();
-        return statistics.policiesAccepted > accepted &&
-               statistics.newestPolicyInitTime == step.time;
-      })) << "no policy solved from the observation at t = "
-          << step.time;
+      EXPECT_TRUE(robot::waitUntil(
+          [&]() {
+            const RemoteMpcLink::Statistics statistics = (*link)->statistics();
+            return statistics.policiesAccepted > accepted &&
+                   statistics.newestPolicyInitTime == step.time;
+          },
+          test_support::kTimeout))
+          << "no policy solved from the observation at t = " << step.time;
     }
     (*link)->updatePolicy();
     seen.push_back(see(**link, supervisor, model, observation));

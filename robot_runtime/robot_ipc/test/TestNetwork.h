@@ -29,10 +29,15 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #pragma once
 
+#include <memory>
 #include <string>
 
+#include "absl/strings/string_view.h"
+#include "absl/time/time.h"
 #include "absl/types/span.h"
 
+#include "robot_ipc/Bus.h"
+#include "robot_ipc/BusOptions.h"
 #include "robot_ipc/NetworkConfig.h"
 
 namespace robot::ipc {
@@ -47,5 +52,19 @@ namespace robot::ipc {
  */
 NetworkConfig isolatedTestNetwork(absl::Span<const std::string> nodeNames,
                                   int domainIndex = 0);
+
+/** An IO poll period short enough for the tests whose buses exchange many
+ * messages in quick succession. */
+inline constexpr absl::Duration kShortTestIoPollPeriod = absl::Milliseconds(5);
+
+/**
+ * A bus that publishes as `nodeName` on isolatedTestNetwork({nodeName},
+ * domainIndex) and polls its IO every `ioPollPeriod`. CHECK-fails when it
+ * cannot be created.
+ */
+std::unique_ptr<Bus> createIsolatedTestBus(
+    absl::string_view nodeName,
+    int domainIndex = 0,
+    absl::Duration ioPollPeriod = BusOptions::kDefaultIoPollPeriod);
 
 }  // namespace robot::ipc

@@ -33,7 +33,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -122,6 +121,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 // The conversions, which ExpectRoundTrips() finds by argument-dependent lookup.
 // NOLINTBEGIN(misc-include-cleaner): used from the templates of ProtoTestValues.h, which include-cleaner does not follow
+#include "absl/status/statusor.h"
+
 #include "legged_mpc_msgs/arrows.nproto.pb.h"
 #include "legged_mpc_msgs/color.nproto.pb.h"
 #include "legged_mpc_msgs/config_file_kind.nproto.pb.h"
@@ -158,11 +159,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/visualization_scene.nproto.pb.h"
 #include "legged_mpc_msgs/walking_velocity_command.nproto.pb.h"
 #include "legged_mpc_msgs/wrench.nproto.pb.h"
+#include "robot_core/ResourcePaths.h"
 // NOLINTEND(misc-include-cleaner)
 
 namespace ocs2::legged::msgs {
 namespace {
 
+using nproto::test_support::Conversion;
 using nproto::test_support::ExpectRoundTrips;
 using nproto::test_support::ProtoEquals;
 
@@ -197,12 +200,6 @@ static_assert(
                    std::optional<TargetContactPatch::Pose>>);
 static_assert(std::is_enum_v<ControllerType> &&
               !std::is_convertible_v<ControllerType, int>);
-
-template <typename StructType, typename ProtoType>
-struct Conversion {
-  using Struct = StructType;
-  using Proto = ProtoType;
-};
 
 // Every message of the package; controller_type.proto and
 // config_file_kind.proto are its enums (EnumTest below).
@@ -262,12 +259,12 @@ TEST(CoverageTest, EveryProtoFileOfThePackageIsTested) {
       legged_mpc_msgs::ControllerType_descriptor()->file()->name()));
   covered.insert(std::string(
       legged_mpc_msgs::ConfigFileKind_descriptor()->file()->name()));
-  const std::filesystem::path directory =
-      std::filesystem::path(std::getenv("TEST_SRCDIR")) / "_main" /
-      "legged_nmpc" / "legged_mpc_msgs";
+  const absl::StatusOr<std::string> directory =
+      robot::resolveResourcePath("legged_nmpc/legged_mpc_msgs");
+  ASSERT_TRUE(directory.ok()) << directory.status();
   size_t files = 0;
   for (const std::filesystem::directory_entry& entry :
-       std::filesystem::directory_iterator(directory)) {
+       std::filesystem::directory_iterator(*directory)) {
     if (entry.path().extension() != ".proto") {
       continue;
     }

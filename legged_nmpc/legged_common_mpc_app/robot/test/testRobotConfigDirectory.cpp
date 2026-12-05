@@ -30,9 +30,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -50,6 +47,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc_app/robot/RobotStack.h"
 #include "legged_common_mpc_app/robot/RobotStartup.h"
 #include "legged_mpc_msgs/config_file_kind.nproto.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 
 /*
  * The robot's configuration directory (RobotConfigDirectory.h) on a bundle and
@@ -84,18 +82,6 @@ constexpr char kSaved[] =
     "# proto-message: legged_mpc_config.TaskFile\nmodel_settings { "
     "robot_name: \"g1\" }\ntelemetry_frequency: 20\n";
 
-std::string readFile(absl::string_view path) {
-  std::ifstream file{std::filesystem::path(path)};
-  return std::string(std::istreambuf_iterator<char>(file),
-                     std::istreambuf_iterator<char>());
-}
-
-void writeFile(absl::string_view path, absl::string_view contents) {
-  const std::filesystem::path file(path);
-  std::filesystem::create_directories(file.parent_path());
-  std::ofstream(file, std::ios::trunc) << contents;
-}
-
 bool exists(absl::string_view path) {
   std::error_code error;
   return std::filesystem::exists(std::filesystem::path(path), error);
@@ -111,9 +97,7 @@ struct Fixture {
 
 Fixture bundleAndStore(absl::string_view name) {
   Fixture fixture;
-  fixture.root =
-      (std::filesystem::path(std::getenv("TEST_TMPDIR")) / std::string(name))
-          .string();
+  fixture.root = testTmpPath(name);
   std::error_code error;
   std::filesystem::remove_all(fixture.root, error);
   const std::string config =
@@ -122,10 +106,10 @@ Fixture bundleAndStore(absl::string_view name) {
       .taskFile = config + "/mpc/task.textproto",
       .referenceFile = config + "/command/reference.textproto",
       .pdGainsFile = config + "/controller/joint_pd_gains.textproto"};
-  writeFile(fixture.options.seeds.taskFile, kTask);
-  writeFile(fixture.options.seeds.referenceFile, kReference);
-  writeFile(fixture.options.seeds.pdGainsFile, kGains);
-  writeFile(config + "/mpc/contact_planning.textproto", kPlanner);
+  writeTestFile(fixture.options.seeds.taskFile, kTask);
+  writeTestFile(fixture.options.seeds.referenceFile, kReference);
+  writeTestFile(fixture.options.seeds.pdGainsFile, kGains);
+  writeTestFile(config + "/mpc/contact_planning.textproto", kPlanner);
   fixture.options.storeDirectory = fixture.root + "/store/g1_wb";
   fixture.storedTask = fixture.options.storeDirectory + "/mpc/task.textproto";
   return fixture;
@@ -179,11 +163,11 @@ TEST(RobotConfigDirectory,
   EXPECT_EQ(files.pdGainsFile, jointPdGainsFileBeside(files.taskFile))
       << "the PD gains are still beside the task file";
   EXPECT_EQ(directory->storedPath(msgs::ConfigFileKind::kTask), files.taskFile);
-  EXPECT_EQ(readFile(files.taskFile), kTask);
-  EXPECT_EQ(readFile(files.referenceFile), kReference);
-  EXPECT_EQ(readFile(files.pdGainsFile), kGains);
-  EXPECT_EQ(readFile(files.taskFile + ".seed"), kTask);
-  EXPECT_EQ(readFile(contactPlanningFileBeside(files.taskFile)), kPlanner)
+  EXPECT_EQ(readTestFile(files.taskFile), kTask);
+  EXPECT_EQ(readTestFile(files.referenceFile), kReference);
+  EXPECT_EQ(readTestFile(files.pdGainsFile), kGains);
+  EXPECT_EQ(readTestFile(files.taskFile + ".seed"), kTask);
+  EXPECT_EQ(readTestFile(contactPlanningFileBeside(files.taskFile)), kPlanner)
       << "the contact planner's file is mirrored";
   EXPECT_FALSE(directory->usesStoredCopies());
   EXPECT_FALSE(exists(fixture.options.storeDirectory + "/.booting"))
@@ -193,23 +177,23 @@ TEST(RobotConfigDirectory,
 TEST(RobotConfigDirectory, ARestartKeepsASaveUnlessTheBundleChanged) {
   Fixture fixture = bundleAndStore("restart");
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  writeFile(fixture.storedTask, kSaved);  // as a save writes it
+  writeTestFile(fixture.storedTask, kSaved);  // as a save writes it
   const absl::StatusOr<RobotConfigDirectory> restarted =
       openAndBoot(fixture.options);
   ASSERT_TRUE(restarted.ok()) << restarted.status();
-  EXPECT_EQ(readFile(restarted->files().taskFile), kSaved);
+  EXPECT_EQ(readTestFile(restarted->files().taskFile), kSaved);
   EXPECT_TRUE(restarted->usesStoredCopies());
 
   // A deploy that changes the bundled task file replaces the saved copy, which
   // is kept as .bak.
   const std::string deployed = std::string(kTask) + "# a deploy\n";
-  writeFile(fixture.options.seeds.taskFile, deployed);
+  writeTestFile(fixture.options.seeds.taskFile, deployed);
   const absl::StatusOr<RobotConfigDirectory> redeployed =
       openAndBoot(fixture.options);
   ASSERT_TRUE(redeployed.ok()) << redeployed.status();
-  EXPECT_EQ(readFile(fixture.storedTask), deployed);
-  EXPECT_EQ(readFile(fixture.storedTask + ".bak"), kSaved);
-  EXPECT_EQ(readFile(fixture.storedTask + ".seed"), deployed);
+  EXPECT_EQ(readTestFile(fixture.storedTask), deployed);
+  EXPECT_EQ(readTestFile(fixture.storedTask + ".bak"), kSaved);
+  EXPECT_EQ(readTestFile(fixture.storedTask + ".seed"), deployed);
   EXPECT_FALSE(redeployed->usesStoredCopies());
 }
 
@@ -222,64 +206,64 @@ TEST(RobotConfigDirectory, ABundleThatOnlyRenamesThePackageKeepsASave) {
       kTask, {{"legged_mpc_config.", "humanoid_mpc_config."}});
   const std::string formerReference = absl::StrReplaceAll(
       kReference, {{"legged_mpc_config.", "humanoid_mpc_config."}});
-  writeFile(fixture.options.seeds.taskFile, formerTask);
-  writeFile(fixture.options.seeds.referenceFile, formerReference);
+  writeTestFile(fixture.options.seeds.taskFile, formerTask);
+  writeTestFile(fixture.options.seeds.referenceFile, formerReference);
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  ASSERT_EQ(readFile(fixture.storedTask + ".seed"), formerTask);
+  ASSERT_EQ(readTestFile(fixture.storedTask + ".seed"), formerTask);
   const std::string storedReference =
       fixture.options.storeDirectory + "/command/reference.textproto";
-  ASSERT_EQ(readFile(storedReference), formerReference);
-  writeFile(fixture.storedTask, kSaved);
+  ASSERT_EQ(readTestFile(storedReference), formerReference);
+  writeTestFile(fixture.storedTask, kSaved);
 
   // The deploy after the rename: the bundle differs in its headers alone.
-  writeFile(fixture.options.seeds.taskFile, kTask);
-  writeFile(fixture.options.seeds.referenceFile, kReference);
+  writeTestFile(fixture.options.seeds.taskFile, kTask);
+  writeTestFile(fixture.options.seeds.referenceFile, kReference);
   const absl::StatusOr<RobotConfigDirectory> redeployed =
       openAndBoot(fixture.options);
   ASSERT_TRUE(redeployed.ok()) << redeployed.status();
-  EXPECT_EQ(readFile(fixture.storedTask), kSaved) << "the save is kept";
+  EXPECT_EQ(readTestFile(fixture.storedTask), kSaved) << "the save is kept";
   EXPECT_FALSE(exists(fixture.storedTask + ".bak"));
-  EXPECT_EQ(readFile(fixture.storedTask + ".seed"), kTask)
+  EXPECT_EQ(readTestFile(fixture.storedTask + ".seed"), kTask)
       << "the marker holds the new bytes";
   EXPECT_TRUE(redeployed->usesStoredCopies());
   // A copy that was never saved is the bundle's under its former header: it
   // is kept as it is and does not count as a saved copy.
-  EXPECT_EQ(readFile(storedReference), formerReference);
+  EXPECT_EQ(readTestFile(storedReference), formerReference);
   EXPECT_FALSE(exists(storedReference + ".bak"));
-  EXPECT_EQ(readFile(storedReference + ".seed"), kReference);
+  EXPECT_EQ(readTestFile(storedReference + ".seed"), kReference);
 
   // A later deploy that changes the task file replaces the save as before.
   const std::string deployed = std::string(kTask) + "# a deploy\n";
-  writeFile(fixture.options.seeds.taskFile, deployed);
+  writeTestFile(fixture.options.seeds.taskFile, deployed);
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  EXPECT_EQ(readFile(fixture.storedTask), deployed);
-  EXPECT_EQ(readFile(fixture.storedTask + ".bak"), kSaved);
+  EXPECT_EQ(readTestFile(fixture.storedTask), deployed);
+  EXPECT_EQ(readTestFile(fixture.storedTask + ".bak"), kSaved);
 }
 
 TEST(RobotConfigDirectory,
      EveryStartReplacesASaveAndNeverKeepsItThroughADeploy) {
   Fixture fixture = bundleAndStore("policies");
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  writeFile(fixture.storedTask, kSaved);
+  writeTestFile(fixture.storedTask, kSaved);
   fixture.options.seedPolicy = ConfigSeedPolicy::kEveryStart;
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  EXPECT_EQ(readFile(fixture.storedTask), kTask);
-  EXPECT_EQ(readFile(fixture.storedTask + ".bak"), kSaved);
+  EXPECT_EQ(readTestFile(fixture.storedTask), kTask);
+  EXPECT_EQ(readTestFile(fixture.storedTask + ".bak"), kSaved);
 
-  writeFile(fixture.storedTask, kSaved);
-  writeFile(fixture.options.seeds.taskFile,
-            std::string(kTask) + "# a deploy\n");
+  writeTestFile(fixture.storedTask, kSaved);
+  writeTestFile(fixture.options.seeds.taskFile,
+                std::string(kTask) + "# a deploy\n");
   fixture.options.seedPolicy = ConfigSeedPolicy::kNever;
   const absl::StatusOr<RobotConfigDirectory> kept =
       openAndBoot(fixture.options);
   ASSERT_TRUE(kept.ok()) << kept.status();
-  EXPECT_EQ(readFile(fixture.storedTask), kSaved);
+  EXPECT_EQ(readTestFile(fixture.storedTask), kSaved);
   EXPECT_TRUE(kept->usesStoredCopies());
   // The contact planner's file is the bundle's whatever the policy.
-  writeFile(contactPlanningFileBeside(fixture.options.seeds.taskFile),
-            "# a new planner\n");
+  writeTestFile(contactPlanningFileBeside(fixture.options.seeds.taskFile),
+                "# a new planner\n");
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  EXPECT_EQ(readFile(contactPlanningFileBeside(fixture.storedTask)),
+  EXPECT_EQ(readTestFile(contactPlanningFileBeside(fixture.storedTask)),
             "# a new planner\n");
 }
 
@@ -298,7 +282,7 @@ TEST(RobotConfigDirectory,
   Fixture fixture = bundleAndStore("unwritable");
   // A regular file where the store's parent directory belongs: nothing can be
   // created below it, whoever runs the test.
-  writeFile(fixture.root + "/store", "not a directory\n");
+  writeTestFile(fixture.root + "/store", "not a directory\n");
   const absl::StatusOr<RobotConfigDirectory> directory =
       RobotConfigDirectory::Open(fixture.options);
   ASSERT_TRUE(directory.ok()) << directory.status();
@@ -313,7 +297,7 @@ TEST(RobotConfigDirectory,
      AStartThatDidNotConfirmItsBootFallsBackToTheBundledFiles) {
   Fixture fixture = bundleAndStore("boot_marker");
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  writeFile(fixture.storedTask, kSaved);
+  writeTestFile(fixture.storedTask, kSaved);
   {
     // This start dies before it confirms: the marker stays.
     const absl::StatusOr<RobotConfigDirectory> died =
@@ -326,20 +310,20 @@ TEST(RobotConfigDirectory,
       RobotConfigDirectory::Open(fixture.options);
   ASSERT_TRUE(next.ok()) << next.status();
   EXPECT_FALSE(next->usesStoredCopies());
-  EXPECT_EQ(readFile(fixture.storedTask), kTask);
-  EXPECT_EQ(readFile(fixture.storedTask + ".rejected"), kSaved);
+  EXPECT_EQ(readTestFile(fixture.storedTask), kTask);
+  EXPECT_EQ(readTestFile(fixture.storedTask + ".rejected"), kSaved);
   // A marker with the stored copies equal to the bundle's changes nothing.
   const absl::StatusOr<RobotConfigDirectory> again =
       RobotConfigDirectory::Open(fixture.options);
   ASSERT_TRUE(again.ok()) << again.status();
-  EXPECT_EQ(readFile(fixture.storedTask), kTask);
-  EXPECT_EQ(readFile(fixture.storedTask + ".rejected"), kSaved);
+  EXPECT_EQ(readTestFile(fixture.storedTask), kTask);
+  EXPECT_EQ(readTestFile(fixture.storedTask + ".rejected"), kSaved);
 }
 
 TEST(RobotConfigDirectory, RejectingTheStoredCopiesRestoresTheBundledFiles) {
   Fixture fixture = bundleAndStore("rejected");
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  writeFile(
+  writeTestFile(
       fixture.options.storeDirectory + "/controller/joint_pd_gains.textproto",
       "default_gains { kp: 1.0 }\n");
   absl::StatusOr<RobotConfigDirectory> directory =
@@ -348,10 +332,10 @@ TEST(RobotConfigDirectory, RejectingTheStoredCopiesRestoresTheBundledFiles) {
   ASSERT_TRUE(directory->usesStoredCopies());
   ASSERT_TRUE(directory->rejectStoredCopies().ok());
   EXPECT_FALSE(directory->usesStoredCopies());
-  EXPECT_EQ(readFile(directory->files().pdGainsFile), kGains);
-  EXPECT_EQ(readFile(directory->files().pdGainsFile + ".rejected"),
+  EXPECT_EQ(readTestFile(directory->files().pdGainsFile), kGains);
+  EXPECT_EQ(readTestFile(directory->files().pdGainsFile + ".rejected"),
             "default_gains { kp: 1.0 }\n");
-  EXPECT_EQ(readFile(directory->files().taskFile), kTask)
+  EXPECT_EQ(readTestFile(directory->files().taskFile), kTask)
       << "a copy equal to its seed is not touched";
   EXPECT_FALSE(exists(directory->files().taskFile + ".rejected"));
 }
@@ -360,7 +344,7 @@ TEST(RobotConfigDirectory,
      AMarkerFromBeforeTheMachineBootedKeepsTheStoredCopies) {
   Fixture fixture = bundleAndStore("power_cut");
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  writeFile(fixture.storedTask, kSaved);
+  writeTestFile(fixture.storedTask, kSaved);
   {
     // This start dies before it confirms, and the machine goes down with it:
     // the marker predates the boot.
@@ -380,7 +364,7 @@ TEST(RobotConfigDirectory,
       RobotConfigDirectory::Open(fixture.options);
   ASSERT_TRUE(next.ok()) << next.status();
   EXPECT_TRUE(next->usesStoredCopies());
-  EXPECT_EQ(readFile(fixture.storedTask), kSaved);
+  EXPECT_EQ(readTestFile(fixture.storedTask), kSaved);
   EXPECT_FALSE(exists(fixture.storedTask + ".rejected"));
 }
 
@@ -403,7 +387,7 @@ TEST(RobotStartup,
      AFailureTheBundleSharesKeepsTheStoredCopiesAndWithdrawsTheMarker) {
   Fixture fixture = bundleAndStore("shared_failure");
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  writeFile(fixture.storedTask, kSaved);
+  writeTestFile(fixture.storedTask, kSaved);
   absl::StatusOr<RobotConfigDirectory> directory =
       RobotConfigDirectory::Open(fixture.options);
   ASSERT_TRUE(directory.ok()) << directory.status();
@@ -418,7 +402,7 @@ TEST(RobotStartup,
   EXPECT_THAT(bringUp.attempts,
               ElementsAre(fixture.storedTask, fixture.options.seeds.taskFile))
       << "the store, then the bundle in place";
-  EXPECT_EQ(readFile(fixture.storedTask), kSaved)
+  EXPECT_EQ(readTestFile(fixture.storedTask), kSaved)
       << "a failure that is not the stored copies' changed them";
   EXPECT_FALSE(exists(fixture.storedTask + ".rejected"));
   EXPECT_FALSE(exists(fixture.options.storeDirectory + "/.booting"))
@@ -433,13 +417,14 @@ TEST(RobotStartup,
 TEST(RobotStartup, AFailureOnTheStoredCopiesRejectsThemAndStartsOnTheBundle) {
   Fixture fixture = bundleAndStore("stored_failure");
   ASSERT_TRUE(openAndBoot(fixture.options).ok());
-  writeFile(fixture.storedTask, kSaved);
+  writeTestFile(fixture.storedTask, kSaved);
   absl::StatusOr<RobotConfigDirectory> directory =
       RobotConfigDirectory::Open(fixture.options);
   ASSERT_TRUE(directory.ok()) << directory.status();
   FakeBringUp bringUp{.fails =
                           [](const RobotConfigDirectory& files) {
-                            return readFile(files.files().taskFile) == kSaved;
+                            return readTestFile(files.files().taskFile) ==
+                                   kSaved;
                           },
                       .attempts = {}};
   const absl::StatusOr<RobotStack> stack = bringUpRobot(
@@ -450,8 +435,8 @@ TEST(RobotStartup, AFailureOnTheStoredCopiesRejectsThemAndStartsOnTheBundle) {
               ElementsAre(fixture.storedTask, fixture.options.seeds.taskFile,
                           fixture.storedTask))
       << "the store, the bundle in place, the store again";
-  EXPECT_EQ(readFile(fixture.storedTask), kTask);
-  EXPECT_EQ(readFile(fixture.storedTask + ".rejected"), kSaved);
+  EXPECT_EQ(readTestFile(fixture.storedTask), kTask);
+  EXPECT_EQ(readTestFile(fixture.storedTask + ".rejected"), kSaved);
   EXPECT_FALSE(directory->usesStoredCopies());
 }
 

@@ -28,15 +28,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
 #include <cstddef>
-#include <fstream>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/status/statusor.h"
-#include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
 #include "gtest/gtest.h"
 
@@ -44,6 +41,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/mrt/ContactEstimateIntake.h"
 #include "legged_common_mpc/mrt/ControllerEvent.h"
 #include "legged_common_mpc/mrt/ControllerEventSink.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "mujoco_sim_interface/MujocoSimInterface.h"
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
 #include "robot_model/RobotState.h"
@@ -123,13 +121,6 @@ constexpr size_t kFourContacts = 4;
  * the robot's weight. */
 constexpr int kSettleSteps = 200;
 
-std::string writeTempFile(absl::string_view name,
-                          const char* absl_nonnull content) {
-  const std::string path = absl::StrCat(testing::TempDir(), "/", name);
-  std::ofstream(path) << content;
-  return path;
-}
-
 /** A sink that counts what it is handed. */
 class CountingSink final : public ControllerEventSink {
  public:
@@ -145,7 +136,7 @@ class CountingSink final : public ControllerEventSink {
 std::unique_ptr<robot::mujoco_sim_interface::MujocoSimInterface> makeSim(
     std::vector<std::string> contactFrameNames) {
   robot::mujoco_sim_interface::MujocoSimConfig config;
-  config.scenePath = writeTempFile("four_foot_scene.xml", kFourFootScene);
+  config.scenePath = writeTestTmpFile("four_foot_scene.xml", kFourFootScene);
   config.viewer.names = {robot::mujoco_sim_interface::kNoViewerName};
   config.enableGantry = false;
   config.gantryHold = "kinematic_teleport";
@@ -156,7 +147,7 @@ std::unique_ptr<robot::mujoco_sim_interface::MujocoSimInterface> makeSim(
   absl::StatusOr<
       std::unique_ptr<robot::mujoco_sim_interface::MujocoSimInterface>>
       sim = robot::mujoco_sim_interface::MujocoSimInterface::Create(
-          config, writeTempFile("four_foot_robot.urdf", kFourFootUrdf));
+          config, writeTestTmpFile("four_foot_robot.urdf", kFourFootUrdf));
   EXPECT_TRUE(sim.ok()) << sim.status();
   return sim.ok() ? *std::move(sim) : nullptr;
 }

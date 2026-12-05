@@ -67,6 +67,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_ipc/Bus.h"
 #include "robot_ipc/NetworkConfig.h"
 #include "robot_model/RobotDescription.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
 /*
  * The robot binary end to end, in the topology the hardware runs:
@@ -106,7 +107,6 @@ constexpr size_t kNumModes = 4;
 using test_support::ChildProcess;
 using test_support::createBus;
 using test_support::ScriptedOperator;
-using test_support::waitFor;
 
 /** The latest FSM state the operator received: a test failure and an empty
  * state when none has come. */
@@ -241,20 +241,20 @@ TEST(CentroidalMpcRobotEndToEnd,
                       absl::StrCat("--network_config=", networkFile),
                       "--viewer=none", "--realtime_cores=none",
                       "--backend_cores=none"});
-  ASSERT_TRUE(waitFor(
+  ASSERT_TRUE(robot::waitUntil(
       [&]() {
         return remoteControl.fsmState().has_value() || !robot.running();
       },
-      absl::Seconds(60)));
+      absl::Seconds(60), test_support::kLoopbackPollPeriod));
   ASSERT_TRUE(robot.running()) << "the robot process exited on start-up";
   EXPECT_EQ(fsmStateOf(remoteControl).mode(), "ZERO_TORQUE");
   EXPECT_TRUE(fsmStateOf(remoteControl).gantry_locked());
 
   // The robot streams observations from ZERO_TORQUE on, and the MPC solves
   // them.
-  ASSERT_TRUE(
-      waitFor([&]() { return (*server)->statistics().policiesPublished > 5; },
-              absl::Seconds(20)));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return (*server)->statistics().policiesPublished > 5; },
+      absl::Seconds(20), test_support::kLoopbackPollPeriod));
 
   ASSERT_TRUE(remoteControl.enterMode("JOINT_PD"));
   const uint64_t resetsBeforeEntry = (*server)->statistics().robotResetsServed;
@@ -263,11 +263,11 @@ TEST(CentroidalMpcRobotEndToEnd,
   // The entry into WB_MPC resets the MPC from the robot as it is; the policy
   // solved after it is ramped in, and the offset joint's target leaves the
   // JOINT_PD posture for the MPC's.
-  EXPECT_TRUE(waitFor(
+  EXPECT_TRUE(robot::waitUntil(
       [&]() {
         return (*server)->statistics().robotResetsServed > resetsBeforeEntry;
       },
-      absl::Seconds(10)));
+      absl::Seconds(10), test_support::kLoopbackPollPeriod));
   // The offset joint's target: its JOINT_PD posture plus the scripted offset
   // under the MPC's action (once the entry ramp, mpcEntryBlendTime, is over),
   // the posture itself under the JOINT_PD action.
@@ -281,12 +281,12 @@ TEST(CentroidalMpcRobotEndToEnd,
     return sample->joint_position_targets(static_cast<int>(offsetJointIndex)) -
            nominal;
   };
-  ASSERT_TRUE(waitFor(
+  ASSERT_TRUE(robot::waitUntil(
       [&]() {
         const std::optional<double> offset = offsetTarget("WB_MPC");
         return offset.has_value() && std::abs(*offset - kJointOffset) < 0.01;
       },
-      absl::Seconds(20)))
+      absl::Seconds(20), test_support::kLoopbackPollPeriod))
       << "the MPC's policy never reached the joint targets";
   ASSERT_TRUE(fsmStateOf(remoteControl).mpc_healthy());
   ASSERT_TRUE(remoteControl.timing().has_value());
@@ -296,12 +296,12 @@ TEST(CentroidalMpcRobotEndToEnd,
   // The loop holds its period: a few overruns and skipped periods at most, over
   // the run. A period lost to a late wake-up overruns nothing, so the
   // skipped periods are checked on their own.
-  ASSERT_TRUE(waitFor(
+  ASSERT_TRUE(robot::waitUntil(
       [&]() {
         return remoteControl.timing().has_value() &&
                timingOf(remoteControl).cycles() > 1000;
       },
-      absl::Seconds(20)));
+      absl::Seconds(20), test_support::kLoopbackPollPeriod));
   const legged_mpc_msgs::LoopTiming timing = timingOf(remoteControl);
   EXPECT_DOUBLE_EQ(timing.target_period_s(), 0.01)
       << "the shipped rate of the Atlas (mpc.mrt_desired_frequency 100 Hz)";
@@ -317,17 +317,17 @@ TEST(CentroidalMpcRobotEndToEnd,
   // from the targets), and the mode stays WB_MPC.
   (*server)->stop();
   mpcBus->stop();
-  ASSERT_TRUE(
-      waitFor([&]() { return !fsmStateOf(remoteControl).mpc_healthy(); },
-              absl::Seconds(10)))
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return !fsmStateOf(remoteControl).mpc_healthy(); },
+      absl::Seconds(10), test_support::kLoopbackPollPeriod))
       << "no link loss reported";
   EXPECT_EQ(fsmStateOf(remoteControl).mode(), "WB_MPC");
-  EXPECT_TRUE(waitFor(
+  EXPECT_TRUE(robot::waitUntil(
       [&]() {
         const std::optional<double> offset = offsetTarget("WB_MPC");
         return offset.has_value() && std::abs(*offset) < 1.0e-9;
       },
-      absl::Seconds(10)))
+      absl::Seconds(10), test_support::kLoopbackPollPeriod))
       << "the robot was not held with the JOINT_PD action";
 
   EXPECT_EQ(robot.terminate(absl::Seconds(20)), 0)
@@ -350,7 +350,9 @@ TEST(CentroidalMpcRobotEndToEnd,
   for (const std::string& viewer :
        std::vector<std::string>{"--viewer=vnc", "--viewer=glfw,none"}) {
     ChildProcess robot(robotCommand(networkFile, viewer));
-    EXPECT_TRUE(waitFor([&]() { return !robot.running(); }, absl::Seconds(30)))
+    EXPECT_TRUE(robot::waitUntil([&]() { return !robot.running(); },
+                                 absl::Seconds(30),
+                                 test_support::kLoopbackPollPeriod))
         << viewer << " was not refused";
     EXPECT_EQ(robot.terminate(absl::Seconds(5)), 1) << viewer;
   }
@@ -379,11 +381,11 @@ TEST(CentroidalMpcRobotEndToEnd,
     remoteControl.start();
     ChildProcess robot(
         robotCommand(networkFile, absl::StrCat("--plot_config=", plotConfig)));
-    ASSERT_TRUE(waitFor(
+    ASSERT_TRUE(robot::waitUntil(
         [&]() {
           return remoteControl.fsmState().has_value() || !robot.running();
         },
-        absl::Seconds(60)));
+        absl::Seconds(60), test_support::kLoopbackPollPeriod));
     ASSERT_TRUE(robot.running())
         << "the robot did not start on the plot configuration's viewer none";
     EXPECT_EQ(fsmStateOf(remoteControl).mode(), "ZERO_TORQUE");
@@ -395,7 +397,9 @@ TEST(CentroidalMpcRobotEndToEnd,
   writePlotConfig(plotConfig, /*viewer=*/"vnc");
   ChildProcess robot(
       robotCommand(networkFile, absl::StrCat("--plot_config=", plotConfig)));
-  EXPECT_TRUE(waitFor([&]() { return !robot.running(); }, absl::Seconds(30)))
+  EXPECT_TRUE(robot::waitUntil([&]() { return !robot.running(); },
+                               absl::Seconds(30),
+                               test_support::kLoopbackPollPeriod))
       << "the plot configuration's viewer vnc was not refused";
   EXPECT_EQ(robot.terminate(absl::Seconds(5)), 1);
 }

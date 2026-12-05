@@ -73,6 +73,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_ipc/Bus.h"
 #include "robot_ipc/Delivery.h"
 #include "robot_ipc/NetworkConfig.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
 /*
  * The GUI's two-copy Save end to end, on the robot's side:
@@ -110,7 +111,6 @@ constexpr char kAtlasScene[] =
 constexpr char kRobotName[] = "atlas";
 
 using test_support::ChildProcess;
-using test_support::waitFor;
 
 std::string readFile(absl::string_view path) {
   std::ifstream file{std::filesystem::path(path)};
@@ -163,7 +163,7 @@ class SaveClient {
     while (!answer.has_value() && absl::Now() < end) {
       bus_->publish(ipc::topics::kOperatorConfigSave, save)
           .IgnoreError();  // a lost message is sent again below
-      waitFor(
+      robot::waitUntil(
           [&]() {
             absl::MutexLock lock(mutex_);
             const absl::btree_map<
@@ -172,7 +172,7 @@ class SaveClient {
             if (found != answers_.end()) answer = found->second;
             return answer.has_value();
           },
-          absl::Milliseconds(500));
+          absl::Milliseconds(500), test_support::kLoopbackPollPeriod);
     }
     return answer;
   }
@@ -200,12 +200,12 @@ class SaveClient {
       absl::MutexLock lock(mutex_);
       sampleTimes_.clear();
     }
-    return waitFor(
+    return robot::waitUntil(
         [&]() {
           absl::MutexLock lock(mutex_);
           return sampleTimes_.size() > 10;
         },
-        absl::Seconds(60));
+        absl::Seconds(60), test_support::kLoopbackPollPeriod);
   }
 
  private:
@@ -325,11 +325,11 @@ TEST(ConfigSaveEndToEnd,
   {
     test_support::ScriptedOperator remoteControl(*network);
     remoteControl.start();
-    ASSERT_TRUE(waitFor(
+    ASSERT_TRUE(robot::waitUntil(
         [&]() {
           return remoteControl.fsmState().has_value() || !robot->running();
         },
-        absl::Seconds(60)));
+        absl::Seconds(60), test_support::kLoopbackPollPeriod));
     ASSERT_TRUE(robot->running()) << "the robot process exited on start-up";
     EXPECT_EQ(
         remoteControl.fsmState().value_or(legged_mpc_msgs::FsmState()).mode(),

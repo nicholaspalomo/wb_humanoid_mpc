@@ -32,13 +32,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <ios>
 #include <memory>
 #include <optional>
 #include <string>
-#include <system_error>
 #include <utility>
 
 #include "absl/base/nullability.h"
@@ -59,10 +55,11 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc_app/teleop/VelocityCommandRepeater.h"
 #include "legged_mpc_ipc/Topics.h"
 #include "legged_mpc_msgs/walking_velocity_command.pb.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "robot_core/ResourcePaths.h"
 #include "robot_ipc/Bus.h"
-#include "robot_ipc/BusOptions.h"
 #include "robot_ipc/Delivery.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 /*
@@ -83,11 +80,7 @@ constexpr char kReferenceHeader[] =
  * `name`; its path. */
 std::string writeTemporaryFile(absl::string_view name,
                                absl::string_view content) {
-  const char* absl_nullable directory = std::getenv("TEST_TMPDIR");
-  const std::string path =
-      absl::StrCat(directory != nullptr ? directory : "/tmp", "/", name);
-  std::ofstream(path) << kReferenceHeader << content;
-  return path;
+  return writeTestTmpFile(name, absl::StrCat(kReferenceHeader, content));
 }
 
 TEST(KeyboardCommandLimits, EveryShippedReferenceFileHasPositiveLimits) {
@@ -270,15 +263,8 @@ std::string makeReferenceTextproto(
 void rewriteLater(absl::string_view file,
                   absl::string_view content,
                   int secondsLater) {
-  const std::filesystem::path path(file);
-  std::error_code error;
-  const std::filesystem::file_time_type before =
-      std::filesystem::last_write_time(path, error);
-  ASSERT_FALSE(error) << error.message();
-  std::ofstream(path, std::ios::trunc) << kReferenceHeader << content;
-  std::filesystem::last_write_time(
-      path, before + std::chrono::seconds(secondsLater), error);
-  ASSERT_FALSE(error) << error.message();
+  writeTestFile(file, absl::StrCat(kReferenceHeader, content));
+  shiftWriteTime(file, std::chrono::seconds(secondsLater));
 }
 
 // Whether a received command is the one a test waits for.
@@ -304,14 +290,13 @@ class CommandRecorder {
   }
   // Waits up to `timeout` until the last command satisfies `done`.
   bool waitFor(CommandPredicate done, absl::Duration timeout) const {
-    const absl::Time deadline = absl::Now() + timeout;
-    while (absl::Now() < deadline) {
-      const std::optional<legged_mpc_msgs::WalkingVelocityCommand> command =
-          last();
-      if (command.has_value() && done(*command)) return true;
-      absl::SleepFor(absl::Milliseconds(5));
-    }
-    return false;
+    return robot::waitUntil(
+        [&]() {
+          const std::optional<legged_mpc_msgs::WalkingVelocityCommand> command =
+              last();
+          return command.has_value() && done(*command);
+        },
+        timeout, /*pollPeriod=*/absl::Milliseconds(5));
   }
 
  private:
@@ -321,20 +306,12 @@ class CommandRecorder {
   int count_ ABSL_GUARDED_BY(mutex_) = 0;
 };
 
-std::unique_ptr<robot::ipc::Bus> loopbackBus(absl::string_view name) {
-  robot::ipc::BusOptions options;
-  options.nodeName = std::string(name);
-  options.network = robot::ipc::isolatedTestNetwork({options.nodeName});
-  absl::StatusOr<std::unique_ptr<robot::ipc::Bus>> bus =
-      robot::ipc::Bus::Create(std::move(options));
-  EXPECT_TRUE(bus.ok()) << bus.status();
-  return *std::move(bus);
-}
-
 TEST(VelocityCommandRepeater,
      PublishesNothingBeforeTheFirstCommandAndThenTheLatestOneAtTheTopicsRate) {
-  std::unique_ptr<robot::ipc::Bus> teleop = loopbackBus("teleop");
-  std::unique_ptr<robot::ipc::Bus> mpc = loopbackBus("mpc");
+  std::unique_ptr<robot::ipc::Bus> teleop =
+      robot::ipc::createIsolatedTestBus("teleop");
+  std::unique_ptr<robot::ipc::Bus> mpc =
+      robot::ipc::createIsolatedTestBus("mpc");
   absl::Mutex mutex;
   std::optional<legged_mpc_msgs::WalkingVelocityCommand> received;
   std::atomic<int> receivedCount{0};
@@ -397,8 +374,8 @@ struct RepeaterRig {
 RepeaterRig startRepeaterRig(std::string referenceFile,
                              const KeyboardCommandLimits& limits,
                              absl::Duration limitsCheckPeriod) {
-  RepeaterRig rig{.teleop = loopbackBus("teleop"),
-                  .mpc = loopbackBus("mpc"),
+  RepeaterRig rig{.teleop = robot::ipc::createIsolatedTestBus("teleop"),
+                  .mpc = robot::ipc::createIsolatedTestBus("mpc"),
                   .recorder = std::make_unique<CommandRecorder>(),
                   .repeater = nullptr};
   CommandRecorder* absl_nonnull recorder = rig.recorder.get();
@@ -517,7 +494,8 @@ TEST(VelocityCommandRepeater, ABusThatIsNotRunningNeverSendsTheStopCommand) {
   const absl::StatusOr<KeyboardCommandLimits> limits =
       loadKeyboardCommandLimits(referenceFile);
   ASSERT_TRUE(limits.ok()) << limits.status();
-  std::unique_ptr<robot::ipc::Bus> teleop = loopbackBus("teleop");
+  std::unique_ptr<robot::ipc::Bus> teleop =
+      robot::ipc::createIsolatedTestBus("teleop");
   absl::StatusOr<std::unique_ptr<VelocityCommandRepeater>> repeater =
       VelocityCommandRepeater::Create(*teleop, referenceFile, *limits);
   ASSERT_TRUE(repeater.ok()) << repeater.status();
@@ -528,7 +506,8 @@ TEST(VelocityCommandRepeater, ABusThatIsNotRunningNeverSendsTheStopCommand) {
 }
 
 TEST(VelocityCommandRepeater, RefusesAPeriodThatIsNotPositive) {
-  std::unique_ptr<robot::ipc::Bus> teleop = loopbackBus("teleop");
+  std::unique_ptr<robot::ipc::Bus> teleop =
+      robot::ipc::createIsolatedTestBus("teleop");
   EXPECT_EQ(
       VelocityCommandRepeater::Create(
           *teleop, "unused", KeyboardCommandLimits{}, absl::ZeroDuration())

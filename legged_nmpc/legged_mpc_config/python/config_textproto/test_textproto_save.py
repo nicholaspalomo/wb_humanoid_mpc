@@ -62,6 +62,7 @@ from legged_mpc_config import task_file_pb2
 
 from config_textproto import textproto_document
 from config_textproto import textproto_save
+from config_textproto import textproto_test_support
 import nproto_textproto
 
 # The test protos' modules exist in Bazel's output only (//tools/nproto/test:test_py_protos), under the source package
@@ -136,28 +137,6 @@ def _float32(value: float) -> float:
     return float(struct.unpack("<f", struct.pack("<f", value))[0])
 
 
-def _common_affixes(old: str, new: str) -> tuple[int, int]:
-    prefix = 0
-    limit = min(len(old), len(new))
-    while prefix < limit and old[prefix] == new[prefix]:
-        prefix += 1
-    suffix = 0
-    while (
-        suffix < limit - prefix
-        and old[len(old) - 1 - suffix] == new[len(new) - 1 - suffix]
-    ):
-        suffix += 1
-    return prefix, suffix
-
-
-def _comments(text: str) -> list[str]:
-    return [
-        token.text
-        for token in textproto_document.tokenize(text)
-        if token.kind == textproto_document.COMMENT
-    ]
-
-
 class ValueEditTest(unittest.TestCase):
     def edit(
         self, *edits: textproto_save.Edit, text: str = SCALARS_TEXT
@@ -193,7 +172,10 @@ class ValueEditTest(unittest.TestCase):
         self.assertIn(
             f"double_value: 2.25  # {LINT}.IfChange(x)\n", result.text
         )
-        self.assertEqual(_comments(result.text), _comments(SCALARS_TEXT))
+        self.assertEqual(
+            textproto_test_support.comments(result.text),
+            textproto_test_support.comments(SCALARS_TEXT),
+        )
 
     def test_a_value_the_file_holds_keeps_its_spelling(self):
         result = self.edit(
@@ -1067,15 +1049,6 @@ def _absent_scalars(
 SAMPLE_SIZE = 30
 
 
-def _sample(items: list) -> list:
-    """At most SAMPLE_SIZE of `items`, evenly spread, in order."""
-    if len(items) <= SAMPLE_SIZE:
-        return items
-    return [
-        items[index * len(items) // SAMPLE_SIZE] for index in range(SAMPLE_SIZE)
-    ]
-
-
 def _is_key(leaf: _Leaf) -> bool:
     """Whether `leaf` is the key field its element is selected by (`gains[joint=x].joint`)."""
     segments = textproto_document.parse_path(leaf.path)
@@ -1145,7 +1118,7 @@ class PropertyTest(unittest.TestCase):
             self.assertEqual(
                 _gaps(textproto_document.parse(result.text)), _gaps(document)
             )
-        for leaf in _sample(scalars):
+        for leaf in textproto_test_support.sample(scalars, SAMPLE_SIZE):
             with self.subTest(source=source, path=leaf.path):
                 node = document.scalar(leaf.path)
                 value = _mutated(leaf.field, leaf.value)
@@ -1165,8 +1138,13 @@ class PropertyTest(unittest.TestCase):
                     result.text[len(result.text) - (len(text) - node.end) :],
                     text[node.end :],
                 )
-                self.assertEqual(_comments(result.text), _comments(text))
-        for leaf in _sample(_absent_scalars(original)):
+                self.assertEqual(
+                    textproto_test_support.comments(result.text),
+                    textproto_test_support.comments(text),
+                )
+        for leaf in textproto_test_support.sample(
+            _absent_scalars(original), SAMPLE_SIZE
+        ):
             with self.subTest(source=source, inserted=leaf.path):
                 value = _random_scalar(leaf.field, rng)
                 result = textproto_save.edit(
@@ -1180,11 +1158,17 @@ class PropertyTest(unittest.TestCase):
                 self.assertEqual(
                     _serialized(result.message), _serialized(expected)
                 )
-                prefix, suffix = _common_affixes(text, result.text)
+                prefix, suffix = textproto_test_support.common_affixes(
+                    text, result.text
+                )
                 self.assertEqual(prefix + suffix, len(text))
-                self.assertEqual(_comments(result.text), _comments(text))
-        for leaf in _sample(
-            [leaf for leaf in scalars + blocks if not leaf.field.is_required]
+                self.assertEqual(
+                    textproto_test_support.comments(result.text),
+                    textproto_test_support.comments(text),
+                )
+        for leaf in textproto_test_support.sample(
+            [leaf for leaf in scalars + blocks if not leaf.field.is_required],
+            SAMPLE_SIZE,
         ):
             with self.subTest(source=source, removed=leaf.path):
                 result = textproto_save.edit(
@@ -1196,7 +1180,9 @@ class PropertyTest(unittest.TestCase):
                 self.assertEqual(
                     _serialized(result.message), _serialized(expected)
                 )
-                prefix, suffix = _common_affixes(text, result.text)
+                prefix, suffix = textproto_test_support.common_affixes(
+                    text, result.text
+                )
                 self.assertEqual(prefix + suffix, len(result.text))
 
     def test_random_files_of_every_schema(self):

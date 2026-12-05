@@ -29,9 +29,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <ios>
 #include <string>
 #include <vector>
 
@@ -47,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/contact/ContactWrenchGate.h"
 #include "legged_common_mpc_app/robot/RobotProcessSettings.h"
 #include "legged_common_mpc_app/robot/TelemetrySinkRegistry.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "legged_state_estimator/KalmanBaseEstimator.h"
 #include "legged_state_estimator/StateEstimatorRegistry.h"
 #include "mujoco_sim_interface/MujocoSimInterface.h"
@@ -95,13 +93,9 @@ constexpr absl::string_view kShippedTaskFiles[] = {
  * schema, written to `name` in the test's temporary directory; its path. */
 std::string writeTemporaryFile(absl::string_view name,
                                absl::string_view content) {
-  const std::string file =
-      (std::filesystem::path(std::getenv("TEST_TMPDIR")) / std::string(name))
-          .string();
-  std::ofstream(file, std::ios::trunc)
-      << "# proto-message: legged_mpc_config.TaskFile\n"
-      << content;
-  return file;
+  return writeTestTmpFile(
+      name,
+      absl::StrCat("# proto-message: legged_mpc_config.TaskFile\n", content));
 }
 
 /** The settings of a task file whose whole text is `text`. */

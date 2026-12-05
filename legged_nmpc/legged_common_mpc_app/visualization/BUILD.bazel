@@ -112,6 +112,19 @@ _ROBOT_DATA = [
     "//robot_models/unitree_r1/unitree_r1_description",
 ]
 
+# The net contact moment the balance tests check the telemetry against (test/ContactMomentOracle.h).
+cc_library(
+    name = "contact_moment_oracle",
+    testonly = True,
+    hdrs = ["test/ContactMomentOracle.h"],
+    copts = FIRST_PARTY_COPTS,
+    deps = [
+        "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
+        "//lib/ocs2:ocs2_dimensions",
+        "@eigen",
+    ],
+)
+
 # A robot's MPC model in each formulation, and synthetic observations, policies and robot/state samples for it. It
 # includes the shipped configurations it loads (shippedConfigurations()), so a test that depends on it has their files.
 cc_library(
@@ -151,6 +164,7 @@ _TEST_DEPS = [
     "//legged_nmpc/legged_common_mpc",
     "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
     "//legged_nmpc/legged_common_mpc:orientation",
+    "//legged_nmpc/legged_common_mpc:test_files",
     "//legged_nmpc/legged_mpc_config:config_nproto",
     "//legged_nmpc/legged_mpc_msgs:messages_cc_proto",
     "//legged_nmpc/legged_mpc_msgs:messages_nproto",
@@ -194,6 +208,7 @@ cc_test(
     srcs = ["test/testBalanceQuantities.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        ":contact_moment_oracle",
         ":visualization",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
         "//lib/ocs2:ocs2_core_types",
@@ -269,7 +284,7 @@ cc_test(
     srcs = ["test/testTelemetryBuilder.cpp"],
     copts = FIRST_PARTY_COPTS,
     data = _ROBOT_DATA,
-    deps = _TEST_DEPS,
+    deps = _TEST_DEPS + [":contact_moment_oracle"],
 )
 
 # The thread contract: feeding never blocks, a slow publisher drops samples instead of queuing them, one series per
@@ -282,10 +297,10 @@ cc_test(
     data = _ROBOT_DATA,
     deps = _TEST_DEPS + [
         "//legged_nmpc/legged_mpc_ipc",
+        "//robot_runtime/robot_core:test_support",
         "//robot_runtime/robot_ipc",
         "//robot_runtime/robot_ipc:test_network",
         "//robot_runtime/web_viewer:viewer_thread_priority",
-        "@abseil-cpp//absl/functional:function_ref",
         "@abseil-cpp//absl/synchronization",
         "@abseil-cpp//absl/time",
     ],

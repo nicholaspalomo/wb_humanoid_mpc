@@ -32,14 +32,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <limits>
 #include <optional>
 #include <string>
-#include <system_error>
 #include <utility>
 
 #include "absl/base/nullability.h"
@@ -49,6 +44,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/strings/str_format.h"
 #include "absl/strings/str_split.h"
 #include "absl/strings/string_view.h"
+
+#include "legged_nmpc/legged_mpc_validation/src/io/WholeFile.h"
 
 namespace ocs2::legged::validation {
 namespace {
@@ -550,6 +547,12 @@ const JsonValue* absl_nullable JsonValue::findPath(
   return value;
 }
 
+std::optional<double> JsonValue::numberAt(absl::string_view dottedPath) const {
+  const JsonValue* absl_nullable value = findPath(dottedPath);
+  if (value == nullptr || !value->isNumber()) return std::nullopt;
+  return value->asNumber();
+}
+
 std::string JsonValue::serialize() const {
   std::string out;
   serializeTo(out, /*indent=*/0);
@@ -645,14 +648,10 @@ bool operator==(const JsonValue& lhs, const JsonValue& rhs) {
 }
 
 absl::StatusOr<JsonValue> readJsonFile(absl::string_view path) {
-  std::ifstream file{std::filesystem::path(path), std::ios::binary};
-  if (!file.is_open()) {
-    return absl::NotFoundError(
-        absl::StrCat("[readJsonFile] cannot read '", path, "'"));
-  }
-  const std::string text((std::istreambuf_iterator<char>(file)),
-                         std::istreambuf_iterator<char>());
-  absl::StatusOr<JsonValue> value = JsonValue::parse(text);
+  const absl::StatusOr<std::string> text =
+      internal::readWholeFile(path, /*caller=*/"readJsonFile");
+  if (!text.ok()) return text.status();
+  absl::StatusOr<JsonValue> value = JsonValue::parse(*text);
   if (!value.ok()) {
     return absl::InvalidArgumentError(
         absl::StrCat(path, ": ", value.status().message()));
@@ -661,23 +660,8 @@ absl::StatusOr<JsonValue> readJsonFile(absl::string_view path) {
 }
 
 absl::Status writeJsonFile(absl::string_view path, const JsonValue& value) {
-  const std::filesystem::path parent =
-      std::filesystem::path(path).parent_path();
-  std::error_code error;
-  if (!parent.empty()) std::filesystem::create_directories(parent, error);
-  std::ofstream file{std::filesystem::path(path),
-                     std::ios::binary | std::ios::trunc};
-  if (!file.is_open()) {
-    return absl::InternalError(
-        absl::StrCat("[writeJsonFile] cannot write '", path, "'"));
-  }
-  file << value.serialize() << "\n";
-  file.close();
-  if (!file) {
-    return absl::InternalError(
-        absl::StrCat("[writeJsonFile] writing '", path, "' failed"));
-  }
-  return absl::OkStatus();
+  return internal::writeWholeFile(path, absl::StrCat(value.serialize(), "\n"),
+                                  /*caller=*/"writeJsonFile");
 }
 
 }  // namespace ocs2::legged::validation

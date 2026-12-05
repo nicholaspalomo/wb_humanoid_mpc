@@ -43,6 +43,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
+#include "absl/time/time.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
@@ -70,6 +71,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_model/ContactEstimatorRegistry.h"
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotStateContactEstimator.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 /*
  * The operator's commands on their way to the realtime thread: the handlers
@@ -610,10 +613,11 @@ TEST_F(OperatorCommandMailboxTest, ThePostureMustMatchTheJoints) {
 
 TEST_F(OperatorCommandMailboxTest, TheHandlersAreTheBusesSubscriptions) {
   std::unique_ptr<OperatorCommandMailbox> mailbox = makeMailbox();
-  std::unique_ptr<robot::ipc::Bus> robotBus =
-      robot_test::createLoopbackBus("robot");
+  std::unique_ptr<robot::ipc::Bus> robotBus = robot::ipc::createIsolatedTestBus(
+      "robot", /*domainIndex=*/0, robot::ipc::kShortTestIoPollPeriod);
   std::unique_ptr<robot::ipc::Bus> operatorBus =
-      robot_test::createLoopbackBus("operator");
+      robot::ipc::createIsolatedTestBus("operator", /*domainIndex=*/0,
+                                        robot::ipc::kShortTestIoPollPeriod);
   ASSERT_TRUE(mailbox->registerOnBus(*robotBus).ok());
   ASSERT_TRUE(robotBus->start().ok());
   ASSERT_TRUE(operatorBus->start().ok());
@@ -621,59 +625,70 @@ TEST_F(OperatorCommandMailboxTest, TheHandlersAreTheBusesSubscriptions) {
   // Published until it arrives (the subscription takes a moment to reach the
   // publisher); the sequence makes every copy after the first a repeat.
   FsmCommandEvent event;
-  const bool arrived = robot_test::waitFor([&]() {
-    operatorBus
-        ->publish(ipc::topics::kOperatorFsmCommand,
-                  fsmCommand("GRAVITY_COMP", /*sequence=*/7))
-        .IgnoreError();
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    return mailbox->takeFsmCommand(event);
-  });
+  const bool arrived = robot::waitUntil(
+      [&]() {
+        operatorBus
+            ->publish(ipc::topics::kOperatorFsmCommand,
+                      fsmCommand("GRAVITY_COMP", /*sequence=*/7))
+            .IgnoreError();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return mailbox->takeFsmCommand(event);
+      },
+      absl::Seconds(10));
   ASSERT_TRUE(arrived);
   EXPECT_EQ(event.kind, FsmCommandKind::kGravityComp);
   legged_mpc_msgs::WalkingVelocityCommand command;
   command.set_cmd_pos_base_rt_surface_ewrt_world_z(1.1);
-  EXPECT_TRUE(robot_test::waitFor([&]() {
-    operatorBus->publish(ipc::topics::kOperatorWalkingVelocityCommand, command)
-        .IgnoreError();
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    return mailbox->desGantryPosBaseRtSurfaceEwrtWorldZ().has_value();
-  }));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        operatorBus
+            ->publish(ipc::topics::kOperatorWalkingVelocityCommand, command)
+            .IgnoreError();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return mailbox->desGantryPosBaseRtSurfaceEwrtWorldZ().has_value();
+      },
+      absl::Seconds(10)));
   // The tuning payloads are the typed messages the GUI publishes (the bus drops
   // a message of another type).
   const legged_mpc_config::MpcParameterUpdate update =
       parameters("contact_estimator: \"always_in_contact\"\n");
   std::vector<ControllerSettingsUpdate> updates;
-  EXPECT_TRUE(robot_test::waitFor([&]() {
-    operatorBus->publish(ipc::topics::kOperatorMpcParameters, update)
-        .IgnoreError();
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    for (const ControllerSettingsUpdate& taken : takeAll(*mailbox)) {
-      updates.push_back(taken);
-    }
-    return !updates.empty();
-  }));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        operatorBus->publish(ipc::topics::kOperatorMpcParameters, update)
+            .IgnoreError();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        for (const ControllerSettingsUpdate& taken : takeAll(*mailbox)) {
+          updates.push_back(taken);
+        }
+        return !updates.empty();
+      },
+      absl::Seconds(10)));
   ASSERT_FALSE(updates.empty());
   EXPECT_EQ(updates.front().contactEstimatorName, "always_in_contact");
   const legged_mpc_msgs::DodgeballThrow golden = goldenDodgeball();
   robot::mujoco_sim_interface::MujocoSimInterface::DodgeballThrow throwCommand;
-  EXPECT_TRUE(robot_test::waitFor([&]() {
-    operatorBus->publish(ipc::topics::kOperatorDodgeballThrow, golden)
-        .IgnoreError();
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    return mailbox->takeDodgeballThrow(throwCommand);
-  }));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        operatorBus->publish(ipc::topics::kOperatorDodgeballThrow, golden)
+            .IgnoreError();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return mailbox->takeDodgeballThrow(throwCommand);
+      },
+      absl::Seconds(10)));
   EXPECT_DOUBLE_EQ(throwCommand.mass, golden.mass());
   legged_mpc_config::JointPdGainsFile gains;
   gains.mutable_default_gains()->set_kp(10.0);
   const legged_mpc_config::JointPdGainsUpdate gainsUpdate =
       pdGainsUpdate(gains);
-  EXPECT_TRUE(robot_test::waitFor([&]() {
-    operatorBus->publish(ipc::topics::kOperatorPdGains, gainsUpdate)
-        .IgnoreError();
-    std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    return mailbox->statistics().pdGainsDocuments > 0;
-  }));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        operatorBus->publish(ipc::topics::kOperatorPdGains, gainsUpdate)
+            .IgnoreError();
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        return mailbox->statistics().pdGainsDocuments > 0;
+      },
+      absl::Seconds(10)));
   // The bus is stopped before the mailbox its handlers reach is destroyed.
   operatorBus->stop();
   robotBus->stop();

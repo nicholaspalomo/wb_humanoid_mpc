@@ -31,8 +31,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "pinocchio/fwd.hpp"
 
 #include <cstdlib>
-#include <fstream>
-#include <ios>
 #include <memory>
 #include <string>
 #include <utility>
@@ -58,6 +56,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc_app/visualization/VisualizationConfig.h"
 #include "legged_common_mpc_app/visualization/VisualizationModel.h"
 #include "legged_common_mpc_app/visualization/VisualizationPublisher.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "legged_nmpc/legged_common_mpc_app/visualization/test/VisualizationTestRobot.h"
 
 namespace ocs2::legged::visualization {
@@ -78,14 +77,9 @@ class VisualizationConfigTest : public ::testing::Test {
   /** `text`, below the header that specifies the schema, written to a task file
    * of its own in the test's temporary directory; its path. */
   static std::string writeTaskFile(absl::string_view text) {
-    const char* absl_nullable directory = std::getenv("TEST_TMPDIR");
-    const std::string file =
-        absl::StrCat(directory != nullptr ? directory : "/tmp",
-                     "/visualization_task.textproto");
-    std::ofstream(file, std::ios::trunc)
-        << "# proto-message: legged_mpc_config.TaskFile\n"
-        << text;
-    return file;
+    return writeTestTmpFile(
+        "visualization_task.textproto",
+        absl::StrCat("# proto-message: legged_mpc_config.TaskFile\n", text));
   }
 
   /** The visualization settings of a task file whose whole text is `text`. */

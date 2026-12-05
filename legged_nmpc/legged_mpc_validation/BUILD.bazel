@@ -21,6 +21,8 @@ cc_library(
         "src/io/JsonValue.cpp",
         "src/io/RunProvenance.cpp",
         "src/io/Sha256.cpp",
+        "src/io/WholeFile.cpp",
+        "src/io/WholeFile.h",
     ],
     hdrs = [
         "include/legged_mpc_validation/io/GoldenIo.h",
@@ -353,6 +355,7 @@ cc_test(
         allow_empty = True,
     ),
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
         ":validation_io",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/status",
@@ -600,6 +603,7 @@ cc_test(
     ],
     tags = ["exclusive"],
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
         ":closed_loop_metrics",
         ":lockstep_closed_loop",
         ":validation_io",
@@ -850,6 +854,33 @@ cc_test(
     deps = _COMPARE_CLOSED_LOOP_DEPS,
 )
 
+# The baselines and recorded states of the solve benchmark, and what its binary and its per-robot tests link.
+_BENCHMARK_DATA = glob(
+    [
+        "data/benchmark/**/*.json",
+        "data/benchmark/states/*.txt",
+    ],
+    allow_empty = True,
+)
+
+_BENCHMARK_MPC_SOLVE_DEPS = [
+    ":closed_loop_metrics",
+    ":recorded_robot_states",
+    ":solve_benchmark",
+    ":solve_benchmark_gate",
+    ":validation_io",
+    "@abseil-cpp//absl/base:log_severity",
+    "@abseil-cpp//absl/base:nullability",
+    "@abseil-cpp//absl/flags:flag",
+    "@abseil-cpp//absl/flags:parse",
+    "@abseil-cpp//absl/log:globals",
+    "@abseil-cpp//absl/status",
+    "@abseil-cpp//absl/status:statusor",
+    "@abseil-cpp//absl/strings",
+    "@abseil-cpp//absl/strings:string_view",
+    "@pinocchio",
+]
+
 # The solve benchmark, `bazel run`-able for one robot: --robot=<robot> --label=<label> [--states=<recorded states>]
 # [--baseline=<label>].
 cc_binary(
@@ -857,30 +888,8 @@ cc_binary(
     testonly = True,
     srcs = ["exe/benchmarkMpcSolveMain.cpp"],
     copts = FIRST_PARTY_COPTS,
-    data = _GAIT_CONFIGS + glob(
-        [
-            "data/benchmark/**/*.json",
-            "data/benchmark/states/*.txt",
-        ],
-        allow_empty = True,
-    ) + sorted({file: None for files in _ROBOT_DATA.values() for file in files}.keys()),
-    deps = [
-        ":closed_loop_metrics",
-        ":recorded_robot_states",
-        ":solve_benchmark",
-        ":solve_benchmark_gate",
-        ":validation_io",
-        "@abseil-cpp//absl/base:log_severity",
-        "@abseil-cpp//absl/base:nullability",
-        "@abseil-cpp//absl/flags:flag",
-        "@abseil-cpp//absl/flags:parse",
-        "@abseil-cpp//absl/log:globals",
-        "@abseil-cpp//absl/status",
-        "@abseil-cpp//absl/status:statusor",
-        "@abseil-cpp//absl/strings",
-        "@abseil-cpp//absl/strings:string_view",
-        "@pinocchio",
-    ],
+    data = _GAIT_CONFIGS + _BENCHMARK_DATA + sorted({file: None for files in _ROBOT_DATA.values() for file in files}.keys()),
+    deps = _BENCHMARK_MPC_SOLVE_DEPS,
 )
 
 # The same per robot as a test, so that `make benchmark-mpc-solve ROBOT=<robot> LABEL=<label>` runs it under Bazel's
@@ -893,33 +902,12 @@ cc_binary(
         srcs = ["exe/benchmarkMpcSolveMain.cpp"],
         args = ["--robot=" + robot],
         copts = FIRST_PARTY_COPTS,
-        data = data + _GAIT_CONFIGS + glob(
-            [
-                "data/benchmark/**/*.json",
-                "data/benchmark/states/*.txt",
-            ],
-            allow_empty = True,
-        ),
+        data = data + _GAIT_CONFIGS + _BENCHMARK_DATA,
         tags = [
             "exclusive",
             "manual",
         ],
-        deps = [
-            ":closed_loop_metrics",
-            ":recorded_robot_states",
-            ":solve_benchmark",
-            ":solve_benchmark_gate",
-            ":validation_io",
-            "@abseil-cpp//absl/base:log_severity",
-            "@abseil-cpp//absl/base:nullability",
-            "@abseil-cpp//absl/flags:flag",
-            "@abseil-cpp//absl/flags:parse",
-            "@abseil-cpp//absl/log:globals",
-            "@abseil-cpp//absl/status",
-            "@abseil-cpp//absl/status:statusor",
-            "@abseil-cpp//absl/strings",
-            "@pinocchio",
-        ],
+        deps = _BENCHMARK_MPC_SOLVE_DEPS,
     )
     for robot, data in _ROBOT_DATA.items()
     if robot not in _STATE_ESTIMATOR_VARIANTS

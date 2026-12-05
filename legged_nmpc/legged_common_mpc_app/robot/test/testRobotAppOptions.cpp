@@ -28,9 +28,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <ios>
 #include <memory>
 #include <optional>
 #include <string>
@@ -42,6 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
+#include "absl/time/time.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include "ocs2_mpc/SystemObservation.h"
@@ -51,10 +49,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc_app/robot/RemoteMpcLinkAdapter.h"
 #include "legged_common_mpc_app/robot/RobotAppOptions.h"
 #include "legged_mpc_ipc/RemoteMpcLink.h"
-#include "legged_nmpc/legged_common_mpc_app/robot/test/RobotTestSupport.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
 #include "mujoco_sim_interface/viewer/ViewerSettings.h"
 #include "robot_ipc/Bus.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 /*
  * The command line of the robot binaries (the core lists, the viewer by name
@@ -157,23 +157,13 @@ constexpr char kPlotConfigHeader[] =
     "legged_nmpc/legged_rerun_viewer/proto/plot_config.proto\n"
     "# proto-message: legged_rerun_viewer_proto.PlotConfig\n";
 
-/** Writes `text` to the file `name` of the test's scratch directory, and
- * returns the file's path. */
-std::string writeScratchFile(absl::string_view name, absl::string_view text) {
-  const std::string path =
-      (std::filesystem::path(std::getenv("TEST_TMPDIR")) / std::string(name))
-          .string();
-  std::ofstream(path, std::ios::trunc) << text;
-  return path;
-}
-
 // The precedence: an explicit --viewer (the Makefile's VIEWER=,
 // WB_ROBOT_VIEWER), else the plot configuration's mujoco_viewer, else the web
 // viewer.
 TEST(RobotAppOptions,
      WithoutViewerThePlotConfigurationChoosesAndAnExplicitViewerWins) {
   ViewerFlagValues flags = defaultViewerFlags();
-  flags.plotConfig = writeScratchFile(
+  flags.plotConfig = writeTestTmpFile(
       "glfw.textproto",
       absl::StrCat(kPlotConfigHeader,
                    "signals: \"base_pose/*\"\nmujoco_viewer: \"glfw\"\n"));
@@ -183,17 +173,17 @@ TEST(RobotAppOptions,
   EXPECT_EQ(settingsOf(flags).names, std::vector<std::string>{"none"})
       << "an explicit --viewer wins";
   // Nor is the file read then: one the robot would refuse changes nothing.
-  flags.plotConfig = writeScratchFile(
+  flags.plotConfig = writeTestTmpFile(
       "refused.textproto", "mujoco_viewer: \"vnc\"\nno_such_field: 1\n");
   EXPECT_EQ(settingsOf(flags).names, std::vector<std::string>{"none"});
 
   flags = defaultViewerFlags();
-  flags.plotConfig = writeScratchFile(
+  flags.plotConfig = writeTestTmpFile(
       "web_none.textproto",
       absl::StrCat(kPlotConfigHeader, "mujoco_viewer: [\"web\", \"none\"]\n"));
   EXPECT_EQ(settingsOf(flags).names, (std::vector<std::string>{"web", "none"}))
       << "a preference list";
-  flags.plotConfig = writeScratchFile(
+  flags.plotConfig = writeTestTmpFile(
       "no_viewer.textproto",
       absl::StrCat(kPlotConfigHeader, "signals: \"base_pose/*\"\n"));
   EXPECT_EQ(settingsOf(flags).names, std::vector<std::string>{"web"})
@@ -206,7 +196,7 @@ TEST(RobotAppOptions,
 
 TEST(RobotAppOptions, ABadPlotConfigurationIsRefusedSayingWhereAndWhy) {
   ViewerFlagValues flags = defaultViewerFlags();
-  flags.plotConfig = writeScratchFile(
+  flags.plotConfig = writeTestTmpFile(
       "vnc.textproto",
       absl::StrCat(kPlotConfigHeader, "mujoco_viewer: \"vnc\"\n"));
   const absl::Status unknown = refusalOf(flags);
@@ -216,12 +206,12 @@ TEST(RobotAppOptions, ABadPlotConfigurationIsRefusedSayingWhereAndWhy) {
   EXPECT_THAT(unknown.message(), ::testing::HasSubstr("'vnc'"));
   EXPECT_THAT(unknown.message(), ::testing::HasSubstr("glfw, web, none"))
       << "the valid names";
-  flags.plotConfig = writeScratchFile(
+  flags.plotConfig = writeTestTmpFile(
       "none_web.textproto",
       absl::StrCat(kPlotConfigHeader, "mujoco_viewer: [\"none\", \"web\"]\n"));
   EXPECT_THAT(refusalOf(flags).message(),
               ::testing::HasSubstr("nothing may follow it"));
-  flags.plotConfig = writeScratchFile(
+  flags.plotConfig = writeTestTmpFile(
       "empty_name.textproto",
       absl::StrCat(kPlotConfigHeader, "mujoco_viewer: \"\"\n"));
   EXPECT_THAT(refusalOf(flags).message(),
@@ -229,13 +219,13 @@ TEST(RobotAppOptions, ABadPlotConfigurationIsRefusedSayingWhereAndWhy) {
 
   // Read strictly: a misspelled field is refused at its line and column, and so
   // is another message's file.
-  const std::string typo = writeScratchFile(
+  const std::string typo = writeTestTmpFile(
       "typo.textproto",
       absl::StrCat(kPlotConfigHeader, "mujoco_viwer: \"web\"\n"));
   flags.plotConfig = typo;
   EXPECT_THAT(refusalOf(flags).message(),
               ::testing::HasSubstr(absl::StrCat(typo, ":3:1: ")));
-  flags.plotConfig = writeScratchFile(
+  flags.plotConfig = writeTestTmpFile(
       "task.textproto",
       "# proto-message: legged_mpc_config.TaskFile\n\nmujoco_viewer: "
       "\"web\"\n");
@@ -365,7 +355,8 @@ TEST(RobotAppOptions, TheEglDeviceComesFromTheEnvironment) {
 }
 
 TEST(RemoteMpcLinkAdapter, IsCreatedBeforeTheBusRunsAndHandedOverOnce) {
-  std::unique_ptr<robot::ipc::Bus> bus = robot_test::createLoopbackBus("robot");
+  std::unique_ptr<robot::ipc::Bus> bus = robot::ipc::createIsolatedTestBus(
+      "robot", /*domainIndex=*/0, robot::ipc::kShortTestIoPollPeriod);
   ipc::RemoteMpcLink::Config config;
   config.dimensions =
       ipc::ModelDimensions{.stateDim = 3, .inputDim = 2, .numModes = 4};
@@ -390,13 +381,14 @@ TEST(RemoteMpcLinkAdapter, IsCreatedBeforeTheBusRunsAndHandedOverOnce) {
   observation.input = vector_t::Zero(2);
   taken->start(observation);
   ASSERT_TRUE(bus->start().ok());
-  EXPECT_TRUE(robot_test::waitFor(
-      [&]() { return link->remote().statistics().observationsPublished > 0; }));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() { return link->remote().statistics().observationsPublished > 0; },
+      absl::Seconds(10)));
   bus->stop();
 
   // A running bus takes no more subscriptions.
-  std::unique_ptr<robot::ipc::Bus> running =
-      robot_test::createLoopbackBus("robot");
+  std::unique_ptr<robot::ipc::Bus> running = robot::ipc::createIsolatedTestBus(
+      "robot", /*domainIndex=*/0, robot::ipc::kShortTestIoPollPeriod);
   ASSERT_TRUE(running->start().ok());
   EXPECT_FALSE(RemoteMpcLinkAdapter::Create(running.get(), config).ok());
   running->stop();

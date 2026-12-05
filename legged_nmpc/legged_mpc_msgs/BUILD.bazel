@@ -82,6 +82,7 @@ py_test(
         ":messages_py_proto",
         "//robot_runtime/robot_ipc:robot_ipc_py",
         "//tools/nproto:options_py_proto",
+        "//tools/python:proto_names",
         requirement("protobuf"),
         # Not requirement("rerun-sdk"): see the rerun_sdk whl_mods in MODULE.bazel.
         "@operator_deps//rerun_sdk:rerun",
@@ -99,10 +100,12 @@ cc_test(
     deps = [
         ":messages_cc_proto",
         ":messages_nproto",
+        "//robot_runtime/robot_core:resource_paths",
         "//tools/nproto/test:proto_test_values",
         "@abseil-cpp//absl/base:nullability",
         "@abseil-cpp//absl/container:btree",
         "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
         "@eigen",
         "@googletest//:gtest_main",
     ],
@@ -121,6 +124,7 @@ cc_test(
         ":messages_nproto",
         "//robot_runtime/robot_realtime:allocation_counter",
         "//tools/nproto/test:proto_allocations",
+        "//tools/nproto/test:proto_test_values",
         "@abseil-cpp//absl/base:nullability",
         "@googletest//:gtest_main",
     ],

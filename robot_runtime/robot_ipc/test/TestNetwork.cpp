@@ -32,14 +32,22 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <unistd.h>
 
 #include <cstdint>
+#include <memory>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "absl/base/no_destructor.h"
+#include "absl/log/check.h"
+#include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/string_view.h"
+#include "absl/time/time.h"
 #include "absl/types/span.h"
 
+#include "robot_ipc/Bus.h"
+#include "robot_ipc/BusOptions.h"
 #include "robot_ipc/NetworkConfig.h"
 #include "robot_ipc/NodeEndpoint.h"
 
@@ -88,6 +96,18 @@ NetworkConfig isolatedTestNetwork(absl::Span<const std::string> nodeNames,
                           ? processDomain().tag
                           : absl::StrCat(processDomain().tag, "_", domainIndex);
   return network;
+}
+
+std::unique_ptr<Bus> createIsolatedTestBus(absl::string_view nodeName,
+                                           int domainIndex,
+                                           absl::Duration ioPollPeriod) {
+  BusOptions options;
+  options.nodeName = std::string(nodeName);
+  options.network = isolatedTestNetwork({options.nodeName}, domainIndex);
+  options.ioPollPeriod = ioPollPeriod;
+  absl::StatusOr<std::unique_ptr<Bus>> bus = Bus::Create(std::move(options));
+  CHECK_OK(bus.status());
+  return *std::move(bus);
 }
 
 }  // namespace robot::ipc

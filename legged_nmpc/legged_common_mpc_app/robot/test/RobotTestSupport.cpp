@@ -29,14 +29,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "legged_nmpc/legged_common_mpc_app/robot/test/RobotTestSupport.h"
 
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -52,26 +50,79 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Types.h"
 
 #include "legged_common_mpc/common/ContactMask.h"
+#include "legged_common_mpc/common/ModelSettings.h"
 #include "legged_common_mpc/contact/ContactWrenchGate.h"
 #include "legged_common_mpc/mrt/ControlMode.h"
+#include "legged_common_mpc_app/robot/RobotBackendRegistry.h"
 #include "legged_mpc_config/joint_pd_gains_file.nproto.h"
+#include "legged_mpc_ipc/Topics.h"
+#include "legged_mpc_msgs/fsm_command.pb.h"
 #include "mujoco_sim_interface/MujocoSimInterface.h"
 #include "mujoco_sim_interface/viewer/ViewerNames.h"
 #include "robot_ipc/Bus.h"
-#include "robot_ipc/BusOptions.h"
 #include "robot_model/ContactEstimator.h"
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotJointAction.h"
 #include "robot_model/RobotState.h"
-#include "robot_runtime/robot_ipc/test/TestNetwork.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
 namespace ocs2::legged::robot_test {
+namespace {
+
+/** [m] The height of the standing Atlas's base. */
+constexpr double kAtlasStandingPosBaseRtWorldEwrtWorldZ = 0.95;
+/** How often the operator repeats an FSM command, as the GUI does. */
+constexpr absl::Duration kFsmCommandRepeatPeriod = absl::Milliseconds(20);
+/** How long the operator repeats an FSM command. */
+constexpr absl::Duration kFsmCommandTimeout = absl::Seconds(10);
+
+}  // namespace
 
 robot::model::RobotDescription atlasDescription() {
   absl::StatusOr<robot::model::RobotDescription> description =
       robot::model::RobotDescription::Create(kAtlasUrdf);
   CHECK_OK(description.status());
   return *std::move(description);
+}
+
+ModelSettings atlasModelSettings() {
+  absl::StatusOr<ModelSettings> modelSettings =
+      ModelSettings::Create(kAtlasTask, kAtlasUrdf, "centroidal_mpc_",
+                            /*verbose=*/false);
+  CHECK_OK(modelSettings.status());
+  return *std::move(modelSettings);
+}
+
+RobotBackendOptions atlasBackendOptions(
+    const robot::model::RobotDescription& description) {
+  const ModelSettings modelSettings = atlasModelSettings();
+  RobotBackendOptions options;
+  options.robotName = "drc_atlas";
+  options.urdfFile = kAtlasUrdf;
+  options.mjcfFile = kAtlasScene;
+  options.initialState.emplace(description);
+  options.initialState->setPosBaseRtWorldEwrtWorld(
+      vector3_t(0.0, 0.0, kAtlasStandingPosBaseRtWorldEwrtWorldZ));
+  options.contactFrameNames = modelSettings.contactNames;
+  options.contactParentJointNames =
+      modelSettings.contactParentJointNamesInContactOrder();
+  options.numPointContacts = modelSettings.contactNames3DoF.size();
+  options.simulator.visualizations = std::vector<std::string>{};
+  options.viewer.names = {robot::mujoco_sim_interface::kNoViewerName};
+  return options;
+}
+
+bool publishFsmCommandUntil(robot::ipc::Bus& operatorBus,
+                            const legged_mpc_msgs::FsmCommand& command,
+                            absl::FunctionRef<bool()> done) {
+  return robot::waitUntil(
+      [&]() {
+        operatorBus.publish(ipc::topics::kOperatorFsmCommand, command)
+            .IgnoreError();  // The next repetition publishes it again.
+        absl::SleepFor(kFsmCommandRepeatPeriod);
+        return done();
+      },
+      kFsmCommandTimeout);
 }
 
 std::unique_ptr<robot::mujoco_sim_interface::MujocoSimInterface>
@@ -87,26 +138,6 @@ makeHeadlessAtlas(bool gantryLocked) {
                                                                     kAtlasUrdf);
   CHECK_OK(sim.status());
   return *std::move(sim);
-}
-
-std::unique_ptr<robot::ipc::Bus> createLoopbackBus(absl::string_view nodeName) {
-  robot::ipc::BusOptions options;
-  options.nodeName = std::string(nodeName);
-  options.network = robot::ipc::isolatedTestNetwork({options.nodeName});
-  options.ioPollPeriod = absl::Milliseconds(5);
-  absl::StatusOr<std::unique_ptr<robot::ipc::Bus>> bus =
-      robot::ipc::Bus::Create(std::move(options));
-  CHECK_OK(bus.status());
-  return *std::move(bus);
-}
-
-bool waitFor(absl::FunctionRef<bool()> condition, absl::Duration timeout) {
-  const absl::Time deadline = absl::Now() + timeout;
-  while (!condition()) {
-    if (absl::Now() > deadline) return false;
-    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-  }
-  return true;
 }
 
 void ScriptedRobotController::prepareCycle(

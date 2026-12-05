@@ -69,12 +69,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/manifold/ProductStateManifold.h"
 #include "ocs2_core/manifold/StateManifold.h"
 #include "ocs2_core/manifold/StateManifoldSegment.h"
-#include "ocs2_core/reference/TargetTrajectories.h"
-#include "ocs2_mpc/CommandData.h"
 #include "ocs2_mpc/MRT_BASE.h"
 #include "ocs2_mpc/SystemObservation.h"
 #include "ocs2_mpc_test/ScriptedMpc.h"
-#include "ocs2_oc/oc_data/PerformanceIndex.h"
 #include "ocs2_oc/oc_data/PrimalSolution.h"
 
 #include "legged_common_mpc/mrt/MpcResetSupervisor.h"
@@ -84,6 +81,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_nmpc/legged_mpc_ipc/test/MpcLinkTestSupport.h"
 #include "legged_nmpc/legged_mpc_ipc/test/PolicyTestData.h"
 #include "robot_ipc/Bus.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 #include "robot_runtime/robot_realtime/test/AllocationCounter.h"
 
 namespace ocs2::legged::ipc {
@@ -91,7 +90,6 @@ namespace {
 
 using robot::realtime::heapAllocationCountOnThisThread;
 using test_support::observationAt;
-using test_support::waitFor;
 
 constexpr int kCycles = 200;
 
@@ -99,8 +97,8 @@ class RemoteMpcLinkAllocationTest : public ::testing::Test {
  protected:
   void SetUp() override {
     mpc_ = test_support::makeScriptedMpc();
-    robotBus_ = test_support::createNodeBus("robot");
-    mpcBus_ = test_support::createNodeBus("mpc");
+    robotBus_ = robot::ipc::createIsolatedTestBus("robot");
+    mpcBus_ = robot::ipc::createIsolatedTestBus("mpc");
     RemoteMpcLink::Config linkConfig;
     linkConfig.dimensions = test_support::modelDimensions();
     linkConfig.policyTimeout = 100.0;
@@ -117,11 +115,13 @@ class RemoteMpcLinkAllocationTest : public ::testing::Test {
     CHECK_OK(robotBus_->start());
     CHECK_OK(mpcBus_->start());
     CHECK_OK(server_->start());
-    ASSERT_TRUE(waitFor([&]() {
-      link_->setCurrentObservation(observationAt(1.0, 1.0));
-      absl::SleepFor(absl::Milliseconds(2));
-      return link_->statistics().policiesAccepted > 0;
-    }));
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() {
+          link_->setCurrentObservation(observationAt(1.0, 1.0));
+          absl::SleepFor(absl::Milliseconds(2));
+          return link_->statistics().policiesAccepted > 0;
+        },
+        test_support::kTimeout));
     ASSERT_TRUE(link_->updatePolicy());
   }
 
@@ -204,21 +204,6 @@ TEST_F(RemoteMpcLinkAllocationTest,
   EXPECT_EQ(allocations, 0u);
   EXPECT_EQ(supervisor_.numResetsServed(), 10u);
 }
-
-/** An MRT whose buffer the test fills directly, to measure OCS2's
- * evaluatePolicy() on a policy of any controller. */
-class BufferedMrt final : public MRT_BASE {
- public:
-  void resetMpcNode(
-      const TargetTrajectories& /*initTargetTrajectories*/) override {}
-  void setCurrentObservation(
-      const SystemObservation& /*observation*/) override {}
-  void fill(const PrimalSolution& solution) {
-    moveToBuffer(std::make_unique<CommandData>(),
-                 std::make_unique<PrimalSolution>(solution),
-                 std::make_unique<PerformanceIndex>());
-  }
-};
 
 size_t allocationsPerEvaluation(MRT_BASE& mrt,
                                 scalar_t startTime,
@@ -403,7 +388,7 @@ TEST_F(RemoteMpcLinkAllocationTest,
                                        .stateManifold = nullptr};
     const PrimalSolution solution =
         test_data::randomPrimalSolution(generator, shape);
-    BufferedMrt mrt;
+    test_data::BufferedMrt mrt;
     mrt.fill(solution);
     ASSERT_TRUE(mrt.updatePolicy());
     perController[type] = allocationsPerEvaluation(

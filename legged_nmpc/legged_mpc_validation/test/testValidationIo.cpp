@@ -45,7 +45,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-#include "absl/base/nullability.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
@@ -56,6 +55,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_validation/io/JsonValue.h"
 #include "legged_mpc_validation/io/RunProvenance.h"
 #include "legged_mpc_validation/io/Sha256.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 
 /*
  * The I/O of the measurement infrastructure: SHA-256 against the FIPS 180-4
@@ -66,11 +66,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace ocs2::legged::validation {
 namespace {
-
-std::string temporaryPath(absl::string_view name) {
-  const char* absl_nullable tmp = std::getenv("TEST_TMPDIR");
-  return (std::filesystem::path(tmp != nullptr ? tmp : "/tmp") / name).string();
-}
 
 bool sameBits(double a, double b) {
   uint64_t bitsA = 0;
@@ -97,7 +92,7 @@ TEST(Sha256, MatchesTheFipsTestVectors) {
 }
 
 TEST(Sha256, OfAFileIsOfItsBytes) {
-  const std::string path = temporaryPath("sha256_file.bin");
+  const std::string path = testTmpPath("sha256_file.bin");
   const char raw[] = "line one\nline two\0with a zero byte";
   const std::string contents(raw, sizeof(raw) - 1);
   {
@@ -107,7 +102,7 @@ TEST(Sha256, OfAFileIsOfItsBytes) {
   const absl::StatusOr<std::string> hash = sha256HexOfFile(path);
   ASSERT_TRUE(hash.ok()) << hash.status();
   EXPECT_EQ(*hash, sha256Hex(contents));
-  EXPECT_EQ(sha256HexOfFile(temporaryPath("does_not_exist")).status().code(),
+  EXPECT_EQ(sha256HexOfFile(testTmpPath("does_not_exist")).status().code(),
             absl::StatusCode::kNotFound);
 }
 
@@ -137,6 +132,10 @@ TEST(JsonValue, ADocumentReadsBackToTheSameValues) {
       << "writing is deterministic";
   EXPECT_EQ(parsed->findPath("nested.pi")->asNumber(), std::numbers::pi);
   EXPECT_EQ(parsed->findPath("nested.missing"), nullptr);
+  EXPECT_EQ(parsed->numberAt("nested.pi"), std::numbers::pi);
+  EXPECT_EQ(parsed->numberAt("nested.missing"), std::nullopt);
+  EXPECT_EQ(parsed->numberAt("nested.empty"), std::nullopt)
+      << "an object is not a number";
   EXPECT_EQ(parsed->keyAt(0), "name") << "members keep their insertion order";
 }
 
@@ -217,7 +216,7 @@ TEST(JsonValue, MalformedDocumentsAreRejectedWithTheirOffset) {
 TEST(JsonValue, AFileReadsBackToTheValueItWasWrittenFrom) {
   JsonValue document = JsonValue::object();
   document.set("x", JsonValue::number(2.5));
-  const std::string path = temporaryPath("json/nested/value.json");
+  const std::string path = testTmpPath("json/nested/value.json");
   ASSERT_TRUE(writeJsonFile(path, document).ok());
   const absl::StatusOr<JsonValue> read = readJsonFile(path);
   ASSERT_TRUE(read.ok()) << read.status();
@@ -349,7 +348,7 @@ TEST(ValidationIo, EveryRecordedFileFormatsBackToItsBytes) {
 }
 
 TEST(GoldenIo, AFileRoundTripsAndItsProvenanceHashesTheConfiguration) {
-  const std::string configuration = temporaryPath("golden_config.textproto");
+  const std::string configuration = testTmpPath("golden_config.textproto");
   {
     std::ofstream file(configuration);
     file << "key: 1\n";
@@ -360,21 +359,21 @@ TEST(GoldenIo, AFileRoundTripsAndItsProvenanceHashesTheConfiguration) {
   ASSERT_EQ(provenance->configurationHashes.size(), 1u);
   EXPECT_EQ(provenance->configurationHashes[0].second, sha256Hex("key: 1\n"));
   EXPECT_EQ(makeGoldenProvenance("abc123", "clean",
-                                 {temporaryPath("missing.textproto")})
+                                 {testTmpPath("missing.textproto")})
                 .status()
                 .code(),
             absl::StatusCode::kNotFound);
 
   GoldenFile golden = makeGolden();
   golden.provenance = *provenance;
-  const std::string path = temporaryPath("golden/dir/file.txt");
+  const std::string path = testTmpPath("golden/dir/file.txt");
   ASSERT_TRUE(writeGoldenFile(path, golden).ok());
   const absl::StatusOr<GoldenFile> read = readGoldenFile(path);
   ASSERT_TRUE(read.ok()) << read.status();
   EXPECT_EQ(read->provenance.configurationHashes,
             golden.provenance.configurationHashes);
   EXPECT_EQ(read->entries.size(), golden.entries.size());
-  EXPECT_EQ(readGoldenFile(temporaryPath("absent.txt")).status().code(),
+  EXPECT_EQ(readGoldenFile(testTmpPath("absent.txt")).status().code(),
             absl::StatusCode::kNotFound);
 }
 
@@ -415,8 +414,7 @@ TEST(GoldenIo, MalformedTextIsRejectedNamingTheLine) {
 }
 
 TEST(RunProvenance, TheToolchainRoundTripsThroughADocumentAndAGoldenHeader) {
-  const std::string configuration =
-      temporaryPath("provenance_config.textproto");
+  const std::string configuration = testTmpPath("provenance_config.textproto");
   {
     std::ofstream file(configuration);
     file << "key: 2\n";
@@ -453,7 +451,7 @@ TEST(RunProvenance, TheToolchainRoundTripsThroughADocumentAndAGoldenHeader) {
   ASSERT_TRUE(golden.ok()) << golden.status();
   GoldenFile file = makeGolden();
   file.provenance = *golden;
-  const std::string path = temporaryPath("provenance/series.txt");
+  const std::string path = testTmpPath("provenance/series.txt");
   ASSERT_TRUE(writeGoldenFile(path, file).ok());
   const absl::StatusOr<GoldenFile> read = readGoldenFile(path);
   ASSERT_TRUE(read.ok()) << read.status();

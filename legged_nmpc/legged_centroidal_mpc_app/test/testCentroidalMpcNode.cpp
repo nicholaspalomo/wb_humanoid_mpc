@@ -99,9 +99,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "nproto/Textproto.h"
 #include "robot_core/ResourcePaths.h"
 #include "robot_ipc/Bus.h"
-#include "robot_ipc/BusOptions.h"
 #include "robot_ipc/NetworkConfig.h"
 #include "robot_model/RobotDescription.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 /*
@@ -140,21 +140,12 @@ node::MpcFiles atlasFiles() {
   return files;
 }
 
-std::unique_ptr<robot::ipc::Bus> loopbackBus(absl::string_view name) {
-  robot::ipc::BusOptions options;
-  options.nodeName = std::string(name);
-  options.network = robot::ipc::isolatedTestNetwork({options.nodeName});
-  absl::StatusOr<std::unique_ptr<robot::ipc::Bus>> bus =
-      robot::ipc::Bus::Create(std::move(options));
-  EXPECT_TRUE(bus.ok()) << bus.status();
-  return *std::move(bus);
-}
-
 /** The Atlas MPC node, serving a scripted robot and operator. */
 class NodeHarness {
  public:
   NodeHarness() : files_(atlasFiles()) {
-    std::unique_ptr<robot::ipc::Bus> mpcBus = loopbackBus("mpc");
+    std::unique_ptr<robot::ipc::Bus> mpcBus =
+        robot::ipc::createIsolatedTestBus("mpc");
     absl::StatusOr<std::unique_ptr<CentroidalMpcNode>> node =
         CentroidalMpcNode::Create(files_, std::move(mpcBus),
                                   CentroidalMpcNode::Options());
@@ -248,13 +239,17 @@ TEST(CentroidalMpcNode,
 
   // Every published policy also feeds the node's visualization publisher, which
   // draws a scene of it on the bus.
-  EXPECT_TRUE(node::test_support::waitFor([&]() {
-    const visualization::VisualizationPublisherStatistics drawn =
-        harness.node().visualization().statistics();
-    return drawn.policiesSet ==
-               harness.node().runtime().statistics().server.policiesPublished &&
-           drawn.scenesPublished > 0;
-  }));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        const visualization::VisualizationPublisherStatistics drawn =
+            harness.node().visualization().statistics();
+        return drawn.policiesSet == harness.node()
+                                        .runtime()
+                                        .statistics()
+                                        .server.policiesPublished &&
+               drawn.scenesPublished > 0;
+      },
+      absl::Seconds(30)));
   const visualization::VisualizationPublisherStatistics drawn =
       harness.node().visualization().statistics();
   EXPECT_GE(drawn.policiesSet, 3u);
@@ -477,7 +472,8 @@ TEST(CentroidalMpcNode, ResetsToTheTargetTheControllerHandsItsInProcessLink) {
 class DummySimRunner {
  public:
   explicit DummySimRunner(CentroidalMpcNode& node) {
-    std::unique_ptr<robot::ipc::Bus> robotBus = loopbackBus("robot");
+    std::unique_ptr<robot::ipc::Bus> robotBus =
+        robot::ipc::createIsolatedTestBus("robot");
     node::DummySimLoop::Config config;
     config.mpcDesiredFrequency =
         node.interface().mpcSettings().mpcDesiredFrequency_;
@@ -506,9 +502,8 @@ class DummySimRunner {
       status =
           loop_->run(initialObservation_, [this]() { return stop_.load(); });
     });
-    const bool started = node::test_support::waitFor(
-        [&]() { return loop_->statistics().steps > 0; },
-        /*timeoutSeconds=*/120.0);
+    const bool started = robot::waitUntil(
+        [&]() { return loop_->statistics().steps > 0; }, absl::Seconds(120));
     if (started) absl::SleepFor(duration);
     stop_.store(true);
     runner.join();
@@ -533,7 +528,8 @@ class DummySimRunner {
 TEST(CentroidalMpcNode,
      TheDummySimulatorStandsOnTheNodesPoliciesWithoutAReset) {
   const node::MpcFiles files = atlasFiles();
-  std::unique_ptr<robot::ipc::Bus> mpcBus = loopbackBus("mpc");
+  std::unique_ptr<robot::ipc::Bus> mpcBus =
+      robot::ipc::createIsolatedTestBus("mpc");
   absl::StatusOr<std::unique_ptr<CentroidalMpcNode>> node =
       CentroidalMpcNode::Create(files, std::move(mpcBus),
                                 CentroidalMpcNode::Options());
@@ -688,21 +684,21 @@ TEST(CentroidalMpcNodeEndToEnd,
 
   // The robot on the gantry, and the node's first healthy solve of its
   // observations (minutes on a cold CppAD cache).
-  ASSERT_TRUE(test_support::waitFor(
+  ASSERT_TRUE(robot::waitUntil(
       [&]() {
         return remoteControl.fsmState().has_value() || !robotProcess.running();
       },
-      absl::Seconds(60)));
+      absl::Seconds(60), test_support::kLoopbackPollPeriod));
   ASSERT_TRUE(robotProcess.running()) << "the robot process exited on start-up";
   EXPECT_EQ(fsmStateOf(remoteControl).mode(), "ZERO_TORQUE");
-  ASSERT_TRUE(test_support::waitFor(
+  ASSERT_TRUE(robot::waitUntil(
       [&]() {
         const std::optional<legged_mpc_msgs::MpcStatus> status =
             remoteControl.mpcStatus();
         return (status.has_value() && status->solver_status().healthy()) ||
                !mpcNode.running();
       },
-      absl::Seconds(600)));
+      absl::Seconds(600), test_support::kLoopbackPollPeriod));
   ASSERT_TRUE(mpcNode.running()) << "the MPC node exited on start-up";
 
   // Into WB_MPC on the gantry, then released, as an operator does it: JOINT_PD

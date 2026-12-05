@@ -48,11 +48,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/control/LinearController.h"
 #include "ocs2_core/control/ManifoldLinearController.h"
 #include "ocs2_core/manifold/StateManifold.h"
-#include "ocs2_core/reference/TargetTrajectories.h"
-#include "ocs2_mpc/CommandData.h"
-#include "ocs2_mpc/MRT_BASE.h"
-#include "ocs2_mpc/SystemObservation.h"
-#include "ocs2_oc/oc_data/PerformanceIndex.h"
 #include "ocs2_oc/oc_data/PrimalSolution.h"
 
 #include "legged_mpc_ipc/MpcMessageConversions.h"
@@ -63,22 +58,8 @@ namespace ocs2::legged::ipc {
 namespace {
 
 using Outcome = RealtimePolicyEvaluator::Outcome;
+using test_data::BufferedMrt;
 using test_data::PolicyShape;
-
-/** An MRT whose buffer the test fills directly, to evaluate a policy with
- * OCS2's own evaluatePolicy(). */
-class BufferedMrt final : public MRT_BASE {
- public:
-  void resetMpcNode(
-      const TargetTrajectories& /*initTargetTrajectories*/) override {}
-  void setCurrentObservation(
-      const SystemObservation& /*observation*/) override {}
-  void fill(const PrimalSolution& solution) {
-    moveToBuffer(std::make_unique<CommandData>(),
-                 std::make_unique<PrimalSolution>(solution),
-                 std::make_unique<PerformanceIndex>());
-  }
-};
 
 /**
  * Before the plan, at every node, halfway between nodes (the two nodes of an

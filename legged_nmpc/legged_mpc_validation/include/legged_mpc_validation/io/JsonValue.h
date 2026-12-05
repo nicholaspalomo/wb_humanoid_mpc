@@ -105,6 +105,9 @@ class JsonValue {
   /** The value at a dotted path of object keys ("solve_time_ms.total.p99");
    * nullptr when any part is absent. */
   const JsonValue* absl_nullable findPath(absl::string_view dottedPath) const;
+  /** The number at a dotted path (findPath()); nullopt when any part is absent
+   * or the value there is not a number. */
+  std::optional<double> numberAt(absl::string_view dottedPath) const;
 
   /** The document with two-space indentation, without a trailing newline. */
   std::string serialize() const;

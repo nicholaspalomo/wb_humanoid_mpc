@@ -237,8 +237,9 @@ _SHIPPED_TASK_FILES = [
 ]
 # LINT.ThenChange(//legged_nmpc/legged_common_mpc_app/robot/test/testRobotProcessSettings.cpp:shipped_task_files)
 
-# What the tests of the robot process share: the Atlas files, headless simulators, loopback buses, a scripted
-# controller (test/RobotTestSupport.h) and a backend that is no simulator (test/FakeRobotBackend.h).
+# What the tests of the robot process share: the Atlas files, model settings and backend options, headless simulators,
+# the operator's repeated FSM command, a scripted controller (test/RobotTestSupport.h) and a backend that is no
+# simulator (test/FakeRobotBackend.h).
 cc_library(
     name = "robot_test_support",
     testonly = True,
@@ -256,11 +257,13 @@ cc_library(
         "//legged_nmpc/legged_common_mpc:controller_event",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
         "//lib/ocs2:ocs2_core_types",
-        "//robot_runtime/robot_ipc:test_network",
         ":robot_process",
         "//legged_nmpc/legged_mpc_config:config_nproto",
         "//robot_runtime/mujoco_sim_interface",
+        "//legged_nmpc/legged_mpc_ipc",
+        "//legged_nmpc/legged_mpc_msgs:messages_cc_proto",
         "//robot_runtime/mujoco_sim_interface:viewer_settings",
+        "//robot_runtime/robot_core:test_support",
         "//robot_runtime/robot_ipc",
         "//robot_runtime/robot_model",
         "@abseil-cpp//absl/base:core_headers",
@@ -295,6 +298,7 @@ cc_library(
     ],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//robot_runtime/robot_core:test_support",
         "//legged_nmpc/legged_mpc_ipc",
         "//legged_nmpc/legged_mpc_msgs:messages_cc_proto",
         "//robot_runtime/robot_ipc",
@@ -319,6 +323,7 @@ cc_test(
     srcs = ["test/testRealtimeLoopRunner.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//robot_runtime/robot_core:test_support",
         ":realtime_loop",
         "//robot_runtime/robot_realtime",
         "@abseil-cpp//absl/base:nullability",
@@ -360,6 +365,7 @@ cc_test(
     ],
     linkstatic = True,
     deps = [
+        "//robot_runtime/robot_ipc:test_network",
         ":realtime_loop",
         ":robot_process",
         ":robot_test_support",
@@ -397,6 +403,8 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = _ATLAS_DATA,
     deps = [
+        "//robot_runtime/robot_ipc:test_network",
+        "//robot_runtime/robot_core:test_support",
         ":realtime_loop",
         ":robot_process",
         ":robot_test_support",
@@ -516,6 +524,8 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = _ATLAS_DATA + ["test/data/dodgeball_throw.textproto"],
     deps = [
+        "//robot_runtime/robot_ipc:test_network",
+        "//robot_runtime/robot_core:test_support",
         ":robot_process",
         ":robot_test_support",
         "//legged_nmpc/legged_common_mpc",
@@ -571,6 +581,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = _ATLAS_DATA,
     deps = [
+        ":robot_test_support",
         ":realtime_loop",
         ":robot_process",
         "//legged_nmpc/legged_common_mpc",
@@ -668,6 +679,7 @@ cc_test(
     srcs = ["test/testSimContactFlags.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
         "//legged_nmpc/legged_common_mpc:controller_event",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
         "//legged_nmpc/legged_common_mpc:mrt_control_thread",
@@ -747,6 +759,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = _SHIPPED_TASK_FILES,
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
         ":robot_process",
         "//legged_nmpc/legged_common_mpc",
         "//legged_nmpc/legged_mpc_config:config_cc_proto",
@@ -773,6 +786,9 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = _ATLAS_DATA,
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
+        "//robot_runtime/robot_ipc:test_network",
+        "//robot_runtime/robot_core:test_support",
         ":robot_process",
         ":robot_test_support",
         "//legged_nmpc/legged_common_mpc",
@@ -809,6 +825,8 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = _ATLAS_DATA,
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
+        "//robot_runtime/robot_core:test_support",
         ":robot_process",
         ":robot_test_support",
         "//legged_nmpc/legged_mpc_msgs:messages_cc_proto",
@@ -834,6 +852,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = _ATLAS_DATA,
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
         ":robot_process",
         ":robot_test_support",
         "//legged_nmpc/legged_common_mpc",
@@ -857,6 +876,7 @@ cc_test(
     srcs = ["test/testAtomicFileWrite.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
         ":robot_process",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -871,6 +891,7 @@ cc_test(
     srcs = ["test/testRobotConfigDirectory.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
         ":robot_process",
         "//legged_nmpc/legged_common_mpc",
         "//legged_nmpc/legged_mpc_msgs:messages_nproto",
@@ -890,6 +911,7 @@ cc_test(
     srcs = ["test/testTaskFileWatcher.cpp"],
     copts = FIRST_PARTY_COPTS,
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
         ":robot_process",
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/strings:string_view",
@@ -907,8 +929,10 @@ cc_test(
     # The shipped plot configurations, which specify the viewer of make launch-<robot>-sim.
     data = ["//legged_nmpc/legged_rerun_viewer:plot_config"],
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
+        "//robot_runtime/robot_ipc:test_network",
+        "//robot_runtime/robot_core:test_support",
         ":robot_process",
-        ":robot_test_support",
         "//legged_nmpc/legged_common_mpc",
         "//legged_nmpc/legged_mpc_ipc",
         "//legged_nmpc/legged_mpc_ipc:remote_mpc_link",

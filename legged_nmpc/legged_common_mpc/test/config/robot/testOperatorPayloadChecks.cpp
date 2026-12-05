@@ -31,11 +31,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 // (OperatorPayloadChecks.h): a field of another schema version is refused by
 // its path, an MpcParameterUpdate of another schema fingerprint, of another
 // robot or of another configuration is refused, and one of this build, this
-// robot and this configuration passes.
+// robot and this configuration passes, converted to the update it carries.
 
 #include <string>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -43,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/config/OperatorPayloadChecks.h"
 #include "legged_mpc_config/joint_pd_gains_file.pb.h"
 #include "legged_mpc_config/joint_pd_gains_update.pb.h"
+#include "legged_mpc_config/mpc_parameter_update.nproto.h"
 #include "legged_mpc_config/mpc_parameter_update.pb.h"
 
 namespace ocs2::legged {
@@ -61,6 +63,27 @@ legged_mpc_config::MpcParameterUpdate updateOf(absl::string_view robotName) {
   update.mutable_task()->mutable_contact_wrench_gate()->set_ramp_time(0.04);
   update.set_schema_fingerprint(mpcParameterUpdateSchemaFingerprint());
   return update;
+}
+
+TEST(OperatorPayloadChecks, AnAcceptedUpdateIsTheOneItCarries) {
+  constexpr char kAtlasCentroidal[] =
+      "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/"
+      "task.textproto";
+  legged_mpc_config::MpcParameterUpdate message = updateOf("atlas");
+  message.set_config_path(kAtlasCentroidal);
+  const absl::StatusOr<mpc_config::MpcParameterUpdate> accepted =
+      acceptMpcParameterUpdate(message, "atlas", kAtlasCentroidal);
+  ASSERT_TRUE(accepted.ok()) << accepted.status();
+  EXPECT_EQ(accepted->task.model_settings.robot_name, "atlas");
+  EXPECT_EQ(accepted->config_path, kAtlasCentroidal);
+}
+
+TEST(OperatorPayloadChecks, AnUpdateTheChecksRefuseIsNotAccepted) {
+  const absl::StatusOr<mpc_config::MpcParameterUpdate> refused =
+      acceptMpcParameterUpdate(updateOf("r1"), "atlas",
+                               /*taskFileIdentity=*/"");
+  EXPECT_EQ(refused.status().code(), absl::StatusCode::kFailedPrecondition);
+  EXPECT_THAT(refused.status().message(), HasSubstr("'r1'"));
 }
 
 TEST(OperatorPayloadChecks, AnUpdateOfThisBuildAndThisRobotPasses) {

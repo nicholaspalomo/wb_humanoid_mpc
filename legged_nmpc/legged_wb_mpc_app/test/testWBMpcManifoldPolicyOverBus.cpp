@@ -89,6 +89,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_wb_mpc/mrt/WBMpcResetTarget.h"
 #include "robot_core/ResourcePaths.h"
 #include "robot_ipc/Bus.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 namespace ocs2::legged {
 namespace {
@@ -259,9 +261,9 @@ TEST(WBMpcManifoldPolicyOverBus,
             3U)
       << "the whole body's quaternion follows p_W";
   std::unique_ptr<robot::ipc::Bus> robotBus =
-      ipc::test_support::createNodeBus("robot");
+      robot::ipc::createIsolatedTestBus("robot");
   std::unique_ptr<robot::ipc::Bus> mpcBus =
-      ipc::test_support::createNodeBus("mpc");
+      robot::ipc::createIsolatedTestBus("mpc");
   MpcResetSupervisor supervisor;
   ipc::RemoteMpcLink::Config linkConfig;
   linkConfig.dimensions = dimensions;
@@ -293,14 +295,14 @@ TEST(WBMpcManifoldPolicyOverBus,
   // publishers: the same observation, until a policy solved from it arrives,
   // then until the server has published every solve and the link has received
   // it.
-  ASSERT_TRUE(ipc::test_support::waitFor(
+  ASSERT_TRUE(robot::waitUntil(
       [&]() {
         (*link)->setCurrentObservation(observation);
         absl::SleepFor(absl::Milliseconds(5));
         return (*link)->statistics().policiesAccepted > 0;
       },
       kSolveTimeout));
-  ASSERT_TRUE(ipc::test_support::waitFor(
+  ASSERT_TRUE(robot::waitUntil(
       [&]() {
         const ipc::MpcServer::Statistics served = (*server)->statistics();
         return served.statusesPublished == served.solveAttempts &&

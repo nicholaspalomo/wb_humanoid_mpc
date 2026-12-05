@@ -34,8 +34,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cmath>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
 #include <memory>
 #include <random>
 #include <string>
@@ -50,6 +48,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/Types.h"
 
 #include "legged_common_mpc/common/Types.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "legged_state_estimation/legged_state_estimator/test/WalkingTrajectory.h"
 #include "legged_state_estimator/ContactKinematics.h"
 #include "robot_model/RobotDescription.h"
@@ -110,20 +109,18 @@ TEST(ContactKinematicsTest,
   }
 }
 
-/** A one-joint arm in TEST_TMPDIR: a continuous hinge `spin` from `base` to
- * `arm`, and `tip` fixed 1 m along the arm's x axis by `tip_mount`. */
+/** A one-joint arm in the test's temporary directory: a continuous hinge `spin`
+ * from `base` to `arm`, and `tip` fixed 1 m along the arm's x axis by
+ * `tip_mount`. */
 std::string armUrdf() {
-  const std::string urdf =
-      (std::filesystem::path(std::getenv("TEST_TMPDIR")) / "arm.urdf").string();
-  std::ofstream(urdf) << R"(<?xml version="1.0"?>
+  return writeTestTmpFile("arm.urdf", R"(<?xml version="1.0"?>
 <robot name="arm">
   <link name="base"><inertial><mass value="1"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial></link>
   <link name="arm"><inertial><mass value="1"/><inertia ixx="1" ixy="0" ixz="0" iyy="1" iyz="0" izz="1"/></inertial></link>
   <link name="tip"/>
   <joint name="spin" type="continuous"><parent link="base"/><child link="arm"/><axis xyz="0 0 1"/></joint>
   <joint name="tip_mount" type="fixed"><parent link="arm"/><child link="tip"/><origin xyz="1 0 0"/></joint>
-</robot>)";
-  return urdf;
+</robot>)");
 }
 
 TEST(ContactKinematicsTest,

@@ -50,13 +50,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace ocs2::legged::validation {
 namespace {
 
-std::optional<double> numberAt(const JsonValue& document,
-                               absl::string_view path) {
-  const JsonValue* absl_nullable value = document.findPath(path);
-  if (value == nullptr || !value->isNumber()) return std::nullopt;
-  return value->asNumber();
-}
-
 /** The library keys of a document's tape_operation_counts, with their counts.
  */
 absl::flat_hash_map<std::string, double> tapeOperationCounts(
@@ -171,20 +164,20 @@ std::vector<std::string> compareSolveBenchmarks(
         ": record the baseline again on this machine and toolchain"));
   } else {
     checkIncrease("solve_time_ms.total.mean",
-                  numberAt(candidate, "solve_time_ms.total.mean"),
-                  numberAt(baseline, "solve_time_ms.total.mean"),
+                  candidate.numberAt("solve_time_ms.total.mean"),
+                  baseline.numberAt("solve_time_ms.total.mean"),
                   gate.meanIncrease, violations);
     checkIncrease("solve_time_ms.total.p99",
-                  numberAt(candidate, "solve_time_ms.total.p99"),
-                  numberAt(baseline, "solve_time_ms.total.p99"),
+                  candidate.numberAt("solve_time_ms.total.p99"),
+                  baseline.numberAt("solve_time_ms.total.p99"),
                   gate.p99Increase, violations);
     checkIncrease("solve_time_ms.lq_approximation.mean",
-                  numberAt(candidate, "solve_time_ms.lq_approximation.mean"),
-                  numberAt(baseline, "solve_time_ms.lq_approximation.mean"),
+                  candidate.numberAt("solve_time_ms.lq_approximation.mean"),
+                  baseline.numberAt("solve_time_ms.lq_approximation.mean"),
                   gate.lqApproximationIncrease, violations);
   }
   const std::optional<double> fraction =
-      numberAt(candidate, "real_time.p99_fraction_of_period");
+      candidate.numberAt("real_time.p99_fraction_of_period");
   if (!fraction.has_value()) {
     violations.push_back(
         "real_time.p99_fraction_of_period: missing in the candidate");
@@ -219,8 +212,8 @@ std::vector<std::string> compareSolveBenchmarks(
                   gate.tapeOperationIncrease, violations);
   }
   checkIncrease("total_tape_operations",
-                numberAt(candidate, "total_tape_operations"),
-                numberAt(baseline, "total_tape_operations"),
+                candidate.numberAt("total_tape_operations"),
+                baseline.numberAt("total_tape_operations"),
                 gate.tapeOperationIncrease, violations);
   return violations;
 }

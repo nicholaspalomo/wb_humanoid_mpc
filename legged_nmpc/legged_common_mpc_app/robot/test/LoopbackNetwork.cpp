@@ -37,12 +37,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <utility>
 #include <vector>
 
-#include "absl/functional/function_ref.h"
 #include "absl/log/check.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
-#include "absl/time/clock.h"
-#include "absl/time/time.h"
 #include "absl/types/span.h"
 
 #include "robot_ipc/Bus.h"
@@ -80,20 +77,11 @@ std::unique_ptr<robot::ipc::Bus> createBus(
   robot::ipc::BusOptions options;
   options.nodeName = std::string(node);
   options.network = network;
-  options.ioPollPeriod = absl::Milliseconds(5);
+  options.ioPollPeriod = kLoopbackPollPeriod;
   absl::StatusOr<std::unique_ptr<robot::ipc::Bus>> bus =
       robot::ipc::Bus::Create(std::move(options));
   CHECK_OK(bus.status());
   return *std::move(bus);
-}
-
-bool waitFor(absl::FunctionRef<bool()> condition, absl::Duration timeout) {
-  const absl::Time deadline = absl::Now() + timeout;
-  while (!condition()) {
-    if (absl::Now() > deadline) return false;
-    absl::SleepFor(absl::Milliseconds(5));
-  }
-  return true;
 }
 
 }  // namespace ocs2::legged::test_support

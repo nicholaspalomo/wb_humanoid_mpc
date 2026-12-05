@@ -32,12 +32,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iterator>
 #include <string>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -56,6 +51,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/types/span.h"
 
 #include "legged_mpc_validation/io/Sha256.h"
+#include "legged_nmpc/legged_mpc_validation/src/io/WholeFile.h"
 
 namespace ocs2::legged::validation {
 namespace {
@@ -273,34 +269,14 @@ absl::StatusOr<GoldenFile> parseGoldenFile(absl::string_view text) {
 absl::Status writeGoldenFile(absl::string_view path, const GoldenFile& golden) {
   absl::StatusOr<std::string> text = formatGoldenFile(golden);
   if (!text.ok()) return text.status();
-  const std::filesystem::path parent =
-      std::filesystem::path(path).parent_path();
-  std::error_code error;
-  if (!parent.empty()) std::filesystem::create_directories(parent, error);
-  std::ofstream file{std::filesystem::path(path),
-                     std::ios::binary | std::ios::trunc};
-  if (!file.is_open()) {
-    return absl::InternalError(
-        absl::StrCat("[writeGoldenFile] cannot write '", path, "'"));
-  }
-  file << *text;
-  file.close();
-  if (!file) {
-    return absl::InternalError(
-        absl::StrCat("[writeGoldenFile] writing '", path, "' failed"));
-  }
-  return absl::OkStatus();
+  return internal::writeWholeFile(path, *text, /*caller=*/"writeGoldenFile");
 }
 
 absl::StatusOr<GoldenFile> readGoldenFile(absl::string_view path) {
-  std::ifstream file{std::filesystem::path(path), std::ios::binary};
-  if (!file.is_open()) {
-    return absl::NotFoundError(
-        absl::StrCat("[readGoldenFile] cannot read '", path, "'"));
-  }
-  const std::string text((std::istreambuf_iterator<char>(file)),
-                         std::istreambuf_iterator<char>());
-  return parseGoldenFile(text);
+  const absl::StatusOr<std::string> text =
+      internal::readWholeFile(path, /*caller=*/"readGoldenFile");
+  if (!text.ok()) return text.status();
+  return parseGoldenFile(*text);
 }
 
 }  // namespace ocs2::legged::validation

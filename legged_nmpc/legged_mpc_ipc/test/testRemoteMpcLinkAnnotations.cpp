@@ -59,6 +59,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/viewer_annotations.pb.h"
 #include "legged_nmpc/legged_mpc_ipc/test/MpcLinkTestSupport.h"
 #include "robot_ipc/Bus.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 namespace ocs2::legged::ipc {
 namespace {
@@ -66,14 +68,14 @@ namespace {
 using test_support::modelDimensions;
 using test_support::observationAt;
 using test_support::resetTargetsFor;
-using test_support::waitFor;
 
 TEST(RemoteMpcLinkAnnotations,
      TheNewestAcceptedPolicysAnnotationsAreTakenOnce) {
   std::unique_ptr<mpc_test::ScriptedMpc> mpc = test_support::makeScriptedMpc();
   std::unique_ptr<robot::ipc::Bus> robotBus =
-      test_support::createNodeBus("robot");
-  std::unique_ptr<robot::ipc::Bus> mpcBus = test_support::createNodeBus("mpc");
+      robot::ipc::createIsolatedTestBus("robot");
+  std::unique_ptr<robot::ipc::Bus> mpcBus =
+      robot::ipc::createIsolatedTestBus("mpc");
   MpcResetSupervisor supervisor;
   RemoteMpcLink::Config linkConfig;
   linkConfig.dimensions = modelDimensions();
@@ -118,12 +120,14 @@ TEST(RemoteMpcLinkAnnotations,
   msgs::ViewerAnnotations annotations;
   EXPECT_FALSE((*link)->takeAnnotations(annotations)) << "no policy yet";
   scalar_t time = 1.0;
-  ASSERT_TRUE(waitFor([&]() {
-    time += 0.001;
-    (*link)->setCurrentObservation(observationAt(time, /*value=*/1.0));
-    absl::SleepFor(absl::Milliseconds(2));
-    return (*link)->statistics().policiesAccepted > 0;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        time += 0.001;
+        (*link)->setCurrentObservation(observationAt(time, /*value=*/1.0));
+        absl::SleepFor(absl::Milliseconds(2));
+        return (*link)->statistics().policiesAccepted > 0;
+      },
+      test_support::kTimeout));
   ASSERT_TRUE((*link)->takeAnnotations(annotations));
   ASSERT_EQ(annotations.target_contact_patches.size(), 2u);
   if (!annotations.target_contact_patches[0]
@@ -148,12 +152,14 @@ TEST(RemoteMpcLinkAnnotations,
       annotations.scaled_cmd_linvel_base_rt_world_ewrt_heading_x;
   if (!(*link)->takeAnnotations(annotations)) {
     const uint64_t accepted = (*link)->statistics().policiesAccepted;
-    ASSERT_TRUE(waitFor([&]() {
-      time += 0.001;
-      (*link)->setCurrentObservation(observationAt(time, /*value=*/1.0));
-      absl::SleepFor(absl::Milliseconds(2));
-      return (*link)->statistics().policiesAccepted > accepted;
-    }));
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() {
+          time += 0.001;
+          (*link)->setCurrentObservation(observationAt(time, /*value=*/1.0));
+          absl::SleepFor(absl::Milliseconds(2));
+          return (*link)->statistics().policiesAccepted > accepted;
+        },
+        test_support::kTimeout));
     ASSERT_TRUE((*link)->takeAnnotations(annotations));
   }
   EXPECT_GT(annotations.scaled_cmd_linvel_base_rt_world_ewrt_heading_x, first)

@@ -42,6 +42,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "gtest/gtest.h"
 
 #include "legged_common_mpc_app/robot/TaskFileWatcher.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 
 /*
  * The robot process's watcher of its task file (the task.textproto the tuning
@@ -51,18 +52,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace ocs2::legged {
 namespace {
 
-/** Moves the file's modification time on by a second, so that a rewrite inside
- * the file system's clock tick counts. */
-void touchForward(absl::string_view file) {
-  const std::filesystem::path path(file);
-  std::filesystem::last_write_time(
-      path, std::filesystem::last_write_time(path) + std::chrono::seconds(1));
-}
-
 TEST(TaskFileWatcher, AWriteIsReportedOnceAndAnUnchangedFileNever) {
-  const std::string file = (std::filesystem::path(std::getenv("TEST_TMPDIR")) /
-                            "watched_task.textproto")
-                               .string();
+  const std::string file = testTmpPath("watched_task.textproto");
   std::ofstream(file, std::ios::trunc)
       << "contact_estimator: \"robot_state\"\n";
   std::vector<std::string> changes;
@@ -72,7 +63,7 @@ TEST(TaskFileWatcher, AWriteIsReportedOnceAndAnUnchangedFileNever) {
   EXPECT_EQ(watcher.file(), file);
   EXPECT_FALSE(watcher.poll())
       << "the file's time at construction is the baseline";
-  touchForward(file);
+  shiftWriteTime(file, std::chrono::seconds(1));
   EXPECT_TRUE(watcher.poll());
   EXPECT_FALSE(watcher.poll());
   EXPECT_EQ(changes, std::vector<std::string>{file});
@@ -80,9 +71,7 @@ TEST(TaskFileWatcher, AWriteIsReportedOnceAndAnUnchangedFileNever) {
 
 TEST(TaskFileWatcher,
      AWriteBetweenTheReadAndTheWatchersStartIsReportedByTheFirstPoll) {
-  const std::string file = (std::filesystem::path(std::getenv("TEST_TMPDIR")) /
-                            "saved_while_starting.textproto")
-                               .string();
+  const std::string file = testTmpPath("saved_while_starting.textproto");
   std::ofstream(file, std::ios::trunc)
       << "contact_estimator: \"robot_state\"\n";
   // The process reads the file's settings, taking its time first ...
@@ -92,7 +81,7 @@ TEST(TaskFileWatcher,
   // ... the GUI saves while the process is still starting ...
   std::ofstream(file, std::ios::trunc)
       << "contact_estimator: \"always_in_contact\"\n";
-  touchForward(file);
+  shiftWriteTime(file, std::chrono::seconds(1));
   // ... and the watcher, made only now, starts from the read.
   int changes = 0;
   TaskFileWatcher watcher(
@@ -105,9 +94,7 @@ TEST(TaskFileWatcher,
 }
 
 TEST(TaskFileWatcher, AFileThatIsGoneForAMomentIsNotAChange) {
-  const std::string file = (std::filesystem::path(std::getenv("TEST_TMPDIR")) /
-                            "vanishing_task.textproto")
-                               .string();
+  const std::string file = testTmpPath("vanishing_task.textproto");
   std::ofstream(file, std::ios::trunc) << "\n";
   int changes = 0;
   TaskFileWatcher watcher(
@@ -116,7 +103,7 @@ TEST(TaskFileWatcher, AFileThatIsGoneForAMomentIsNotAChange) {
   EXPECT_FALSE(watcher.poll())
       << "an editor that saves by renaming removes the file for a moment";
   std::ofstream(file, std::ios::trunc) << "\n";
-  touchForward(file);
+  shiftWriteTime(file, std::chrono::seconds(1));
   EXPECT_TRUE(watcher.poll());
   EXPECT_EQ(changes, 1);
   EXPECT_TRUE(absl::EndsWith(watcher.file(), "vanishing_task.textproto"));

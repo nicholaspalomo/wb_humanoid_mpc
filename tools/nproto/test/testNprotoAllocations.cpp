@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "robot_runtime/robot_realtime/test/AllocationCounter.h"
 #include "tools/nproto/test/ProtoAllocations.h"
+#include "tools/nproto/test/ProtoTestValues.h"
 #include "tools/nproto/test/editions.nproto.h"
 #include "tools/nproto/test/editions.nproto.pb.h"  // IWYU pragma: keep
 #include "tools/nproto/test/editions.pb.h"
@@ -73,12 +74,7 @@ namespace nproto::test {
 namespace {
 
 using robot::realtime::heapAllocationCount;
-
-template <typename StructType, typename ProtoType>
-struct Conversion {
-  using Struct = StructType;
-  using Proto = ProtoType;
-};
+using test_support::Conversion;
 
 template <typename T>
 class AllocationTest : public ::testing::Test {};

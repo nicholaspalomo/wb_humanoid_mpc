@@ -32,7 +32,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 #include <string>
 
-#include "absl/functional/function_ref.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "absl/time/time.h"
@@ -52,13 +51,13 @@ namespace ocs2::legged::test_support {
 absl::StatusOr<robot::ipc::NetworkConfig> writeLoopbackNetworkFile(
     absl::string_view path, absl::Span<const std::string> nodes);
 
-/** A bus of `network` that publishes as `node`, with a short IO poll period.
- * CHECK-fails when it cannot be created. */
+/** The IO poll period of the buses createBus() makes, and the poll period of
+ * the tests' robot::waitUntil() calls on them. */
+inline constexpr absl::Duration kLoopbackPollPeriod = absl::Milliseconds(5);
+
+/** A bus of `network` that publishes as `node`, polling its IO every
+ * kLoopbackPollPeriod. CHECK-fails when it cannot be created. */
 std::unique_ptr<robot::ipc::Bus> createBus(
     const robot::ipc::NetworkConfig& network, absl::string_view node);
-
-/** Polls `condition` every 5 ms until it holds or `timeout` passes; whether it
- * held. */
-bool waitFor(absl::FunctionRef<bool()> condition, absl::Duration timeout);
 
 }  // namespace ocs2::legged::test_support

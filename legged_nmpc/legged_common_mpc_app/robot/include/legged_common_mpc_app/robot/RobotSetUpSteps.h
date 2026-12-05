@@ -52,7 +52,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_multi_contact/plan/multi_contact_plan.nproto.h"
 #include "legged_state_estimator/ContactKinematics.h"
+#include "legged_state_estimator/StateEstimator.h"
+#include "legged_state_estimator/StateEstimatorRegistry.h"
 #include "robot_model/ContactEstimatorRegistry.h"
+#include "robot_model/RobotDescription.h"
 
 /**
  * The steps of a robot binary's set-up that do not depend on its formulation,
@@ -129,6 +132,32 @@ absl::StatusOr<std::vector<estimation::ContactPointSpec>>
 stateEstimatorContacts(const ModelSettings& modelSettings,
                        const mpc_config::ContactsConfig& contacts,
                        absl::string_view urdfFile);
+
+/**
+ * Returns the context the robot process builds its state estimator from
+ * (RobotProcess::Create()): the URDF `urdfFile`, the contact points `contacts`
+ * (stateEstimatorContacts()), the robot `description`, which the context keeps
+ * and which must outlive every estimator built from it, and the `kalman` noise
+ * model of `settings`.
+ */
+estimation::StateEstimatorContext stateEstimatorContext(
+    const RobotProcessSettings& settings,
+    std::vector<estimation::ContactPointSpec> contacts,
+    absl::string_view urdfFile,
+    const robot::model::RobotDescription* absl_nonnull description);
+
+/**
+ * Builds the state estimator that `settings.stateEstimator` (the task file's
+ * `state_estimator`) names in estimation::StateEstimatorRegistry from
+ * `context` (stateEstimatorContext()), as the robot process builds it.
+ *
+ * @return the registry's error with its code, prefixed with "<taskFile>:
+ * state_estimator: " ("the task file" for an empty `taskFile`).
+ */
+absl::StatusOr<std::unique_ptr<estimation::StateEstimator>>
+createStateEstimator(const RobotProcessSettings& settings,
+                     const estimation::StateEstimatorContext& context,
+                     absl::string_view taskFile);
 
 /**
  * Returns where the robot process takes the contacts' surface heights from for

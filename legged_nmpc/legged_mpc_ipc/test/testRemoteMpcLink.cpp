@@ -64,6 +64,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_nmpc/legged_mpc_ipc/test/MpcLinkTestSupport.h"
 #include "robot_ipc/Bus.h"
 #include "robot_ipc/Delivery.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 namespace ocs2::legged::ipc {
 namespace {
@@ -73,7 +75,6 @@ using test_support::Gate;
 using test_support::modelDimensions;
 using test_support::observationAt;
 using test_support::resetTargetsFor;
-using test_support::waitFor;
 using ResetKind = MpcResetSupervisor::ResetKind;
 
 /** Forwards the observations from the robot to the MPC, or loses them in
@@ -150,17 +151,17 @@ class RemoteMpcLinkTest : public ::testing::Test {
     // unchanged.
     constexpr int kRobotDomain = 0;
     const int mpcDomain = observationsThroughRelay ? 1 : kRobotDomain;
-    robotBus_ = test_support::createNodeBus("robot", kRobotDomain);
-    mpcBus_ = test_support::createNodeBus("mpc", mpcDomain);
+    robotBus_ = robot::ipc::createIsolatedTestBus("robot", kRobotDomain);
+    mpcBus_ = robot::ipc::createIsolatedTestBus("mpc", mpcDomain);
     if (observationsThroughRelay) {
-      relayOut_ = test_support::createNodeBus("relay", mpcDomain);
+      relayOut_ = robot::ipc::createIsolatedTestBus("relay", mpcDomain);
       relayIn_ = test_support::createSubscriberBus(kRobotDomain);
       CHECK_OK(relayIn_->subscribe<legged_mpc_msgs::MpcObservation>(
           topics::kRobotMpcObservation, robot::ipc::Delivery::kAll,
           [this](const legged_mpc_msgs::MpcObservation& message) {
             relay_.onObservation(message, *relayOut_);
           }));
-      backOut_ = test_support::createNodeBus("relay", kRobotDomain);
+      backOut_ = robot::ipc::createIsolatedTestBus("relay", kRobotDomain);
       backIn_ = test_support::createSubscriberBus(mpcDomain);
       for (const absl::string_view topic :
            {topics::kMpcPolicy, topics::kMpcStatus}) {
@@ -217,11 +218,13 @@ class RemoteMpcLinkTest : public ::testing::Test {
    * which nothing is in flight any more, and swaps that in.
    */
   void warmUp(scalar_t time = 1.0, scalar_t value = 1.0) {
-    ASSERT_TRUE(waitFor([&]() {
-      link_->setCurrentObservation(observationAt(time, value));
-      absl::SleepFor(absl::Milliseconds(2));
-      return link_->statistics().policiesAccepted > 0;
-    }));
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() {
+          link_->setCurrentObservation(observationAt(time, value));
+          absl::SleepFor(absl::Milliseconds(2));
+          return link_->statistics().policiesAccepted > 0;
+        },
+        test_support::kTimeout));
     stepAndAwaitPolicy(time + kSettleStep, value);
   }
 
@@ -231,12 +234,14 @@ class RemoteMpcLinkTest : public ::testing::Test {
     robotTime_ = time;
     const uint64_t accepted = link_->statistics().policiesAccepted;
     link_->setCurrentObservation(observationAt(time, value));
-    ASSERT_TRUE(waitFor([&]() {
-      const RemoteMpcLink::Statistics statistics = link_->statistics();
-      return statistics.policiesAccepted > accepted &&
-             statistics.newestPolicyInitTime == time;
-    })) << "no policy solved from the observation at t = "
-        << time;
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() {
+          const RemoteMpcLink::Statistics statistics = link_->statistics();
+          return statistics.policiesAccepted > accepted &&
+                 statistics.newestPolicyInitTime == time;
+        },
+        test_support::kTimeout))
+        << "no policy solved from the observation at t = " << time;
     ASSERT_TRUE(link_->updatePolicy());
   }
 
@@ -352,15 +357,20 @@ TEST_F(
   gate_.close();
   const size_t arrivals = gate_.arrivals();
   link_->setCurrentObservation(observationAt(1.01, 5.0));
-  ASSERT_TRUE(waitFor([&]() { return gate_.arrivals() == arrivals + 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return gate_.arrivals() == arrivals + 1; },
+                       test_support::kTimeout));
 
   // The controller asks for a reset while it is in flight; the link drops the
   // buffered policy at its next poll.
   robotSupervisor_.requestReset(ResetKind::kSolver);
   EXPECT_TRUE(robotSupervisor_.hasOutstandingReset());
-  ASSERT_TRUE(waitFor([&]() {
-    return link_->statistics().resetTicketsTaken == start.resetTicketsTaken + 1;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return link_->statistics().resetTicketsTaken ==
+               start.resetTicketsTaken + 1;
+      },
+      test_support::kTimeout));
   EXPECT_FALSE(link_->updatePolicy());
   EXPECT_FALSE(link_->isActivePolicyCurrent())
       << "the policy in use was solved before the reset";
@@ -369,11 +379,15 @@ TEST_F(
   // first and is dropped; the post-reset one is solved and held.
   link_->setCurrentObservation(observationAt(1.02, 6.0));
   gate_.release(1);
-  ASSERT_TRUE(waitFor([&]() {
-    return link_->statistics().stalePoliciesDropped ==
-           start.stalePoliciesDropped + 1;
-  }));
-  ASSERT_TRUE(waitFor([&]() { return gate_.arrivals() == arrivals + 2; }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return link_->statistics().stalePoliciesDropped ==
+               start.stalePoliciesDropped + 1;
+      },
+      test_support::kTimeout));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return gate_.arrivals() == arrivals + 2; },
+                       test_support::kTimeout));
   EXPECT_TRUE(robotSupervisor_.hasOutstandingReset())
       << "a policy solved before the reset does not serve it";
   EXPECT_FALSE(link_->updatePolicy())
@@ -383,10 +397,12 @@ TEST_F(
 
   // The post-reset policy serves it.
   gate_.open();
-  ASSERT_TRUE(waitFor([&]() {
-    return link_->statistics().resetTicketsCompleted ==
-           start.resetTicketsCompleted + 1;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return link_->statistics().resetTicketsCompleted ==
+               start.resetTicketsCompleted + 1;
+      },
+      test_support::kTimeout));
   EXPECT_FALSE(robotSupervisor_.hasOutstandingReset());
   EXPECT_TRUE(link_->updatePolicy());
   EXPECT_TRUE(postResetPolicyActive());
@@ -478,17 +494,21 @@ TEST_F(RemoteMpcLinkTest, ARepeatedObservationChangesNothing) {
         /*observationsThroughRelay=*/true);
   warmUp();
   stepAndAwaitPolicy(/*time=*/1.01, /*value=*/1.0);
-  ASSERT_TRUE(waitFor([&]() {
-    return server_->statistics().statusesPublished ==
-           server_->statistics().solveAttempts;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return server_->statistics().statusesPublished ==
+               server_->statistics().solveAttempts;
+      },
+      test_support::kTimeout));
   const MpcServer::Statistics before = server_->statistics();
 
   relay_.resendLast(*relayOut_);
-  ASSERT_TRUE(waitFor([&]() {
-    return server_->statistics().observationsSkipped ==
-           before.observationsSkipped + 1;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return server_->statistics().observationsSkipped ==
+               before.observationsSkipped + 1;
+      },
+      test_support::kTimeout));
   absl::SleepFor(absl::Milliseconds(20));
   EXPECT_EQ(server_->statistics().solveAttempts, before.solveAttempts)
       << "an observation solved from already was solved again";
@@ -561,7 +581,9 @@ TEST_F(RemoteMpcLinkTest,
                                 "of robot time had passed";
   // The realtime thread's own check held the robot; the IO thread finds the
   // loss at its next poll.
-  ASSERT_TRUE(waitFor([&]() { return link_->statistics().linkLosses == 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return link_->statistics().linkLosses == 1; },
+                       test_support::kTimeout));
   const RemoteMpcLink::Statistics lost = link_->statistics();
   EXPECT_FALSE(lost.linkHealthy);
   EXPECT_TRUE(lost.solverHealthy);

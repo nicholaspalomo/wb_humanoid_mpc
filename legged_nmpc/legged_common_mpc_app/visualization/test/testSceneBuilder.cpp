@@ -82,6 +82,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/spheres.pb.h"
 #include "legged_mpc_msgs/vector3.pb.h"
 #include "legged_mpc_msgs/visualization_scene.pb.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "legged_nmpc/legged_common_mpc_app/visualization/test/VisualizationTestRobot.h"
 
 namespace ocs2::legged::visualization {
@@ -622,11 +623,8 @@ TEST_P(SceneBuilderTest, WithoutSphereRadiiThereAreNoCollisionSpheres) {
   }
   ASSERT_EQ(removed, 2) << "the task file sets foot_collision_sphere_radius "
                            "and knee_collision_sphere_radius once each";
-  const char* absl_nullable directory = std::getenv("TEST_TMPDIR");
   const std::string taskFile =
-      absl::StrCat(directory != nullptr ? directory : "/tmp",
-                   "/task_without_radii.textproto");
-  std::ofstream(taskFile) << withoutRadii;
+      writeTestTmpFile("task_without_radii.textproto", withoutRadii);
   VisualizationModel model = robot_->model();
   model.taskFile = taskFile;
   absl::StatusOr<std::unique_ptr<SceneBuilder>> builder =

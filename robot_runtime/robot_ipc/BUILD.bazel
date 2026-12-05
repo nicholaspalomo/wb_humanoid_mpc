@@ -121,7 +121,7 @@ cc_library(
     ],
 )
 
-# isolatedTestNetwork(): a network of its own for every test process.
+# isolatedTestNetwork(): a network of its own for every test process; createIsolatedTestBus(): a bus on it.
 cc_library(
     name = "test_network",
     testonly = True,
@@ -131,7 +131,11 @@ cc_library(
     deps = [
         ":robot_ipc",
         "@abseil-cpp//absl/base:no_destructor",
+        "@abseil-cpp//absl/log:check",
+        "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/time",
         "@abseil-cpp//absl/types:span",
     ],
 )

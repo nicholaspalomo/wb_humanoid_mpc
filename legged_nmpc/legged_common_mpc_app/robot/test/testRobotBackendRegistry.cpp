@@ -28,6 +28,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <string>
@@ -120,25 +121,9 @@ constexpr ShippedRobotFiles kAnymalCWheels = {
         "anymal_c_wheels_centroidal_mpc/config/command/reference.textproto"};
 
 RobotBackendOptions atlasOptions() {
-  const robot::model::RobotDescription description =
-      robot_test::atlasDescription();
-  const ModelSettings modelSettings =
-      ModelSettings::Create(robot_test::kAtlasTask, robot_test::kAtlasUrdf,
-                            "centroidal_mpc_", /*verbose=*/false)
-          .value();
-  RobotBackendOptions options;
-  options.robotName = "drc_atlas";
-  options.urdfFile = robot_test::kAtlasUrdf;
-  options.mjcfFile = robot_test::kAtlasScene;
-  options.initialState.emplace(description);
-  options.initialState->setPosBaseRtWorldEwrtWorld(vector3_t(0.0, 0.0, 0.95));
-  options.contactFrameNames = modelSettings.contactNames;
-  options.contactParentJointNames =
-      modelSettings.contactParentJointNamesInContactOrder();
-  options.numPointContacts = modelSettings.contactNames3DoF.size();
+  RobotBackendOptions options =
+      robot_test::atlasBackendOptions(robot_test::atlasDescription());
   options.simulator.minForceMjcontactEwrtMjcontactX = 7.0;
-  options.simulator.visualizations = std::vector<std::string>{};
-  options.viewer.names = {robot::mujoco_sim_interface::kNoViewerName};
   return options;
 }
 
@@ -236,14 +221,31 @@ TEST(RobotBackendRegistry, TheMujocoFootSensorsNeedTwoSixDofContacts) {
   EXPECT_TRUE(measForceContactsEwrtWorld[1].isZero());
 }
 
-// A set of point contacts only (ANYmal B's four feet, contacts_3dof, no 6-DoF
-// contact) starts the simulator: every contact resolves to its foot's body
-// through its parent joint, the ground truth reads all four feet on the floor
-// once the robot stands on them, and no contact has a foot force sensor.
-TEST(RobotBackendRegistry, TheMujocoBackendStartsOnFourPointContacts) {
-  const RobotBackendOptions options = standingOptions(kAnymalB);
-  ASSERT_EQ(options.contactFrameNames.size(), 4u);
-  ASSERT_EQ(options.numPointContacts, 4u) << "no 6-DoF contact";
+/** A shipped robot without 6-DoF contacts, and what the simulator reads of its
+ * contacts once it stands on them. */
+struct NoSixDofContactsCase {
+  ShippedRobotFiles files;
+  size_t numContacts = 0;
+  // The ground truth's contact mask of the robot standing on every contact.
+  uint32_t groundTruthContactMask = 0;
+};
+
+class MujocoBackendWithoutSixDofContactsTest
+    : public ::testing::TestWithParam<NoSixDofContactsCase> {};
+
+// A set of point contacts (ANYmal B's four feet, contacts_3dof) or of rolling
+// contacts (Tron1's two wheels and the wheeled ANYmal C's four,
+// contacts_rolling), and no 6-DoF contact, starts the simulator: every contact
+// resolves to its foot's or wheel's body through its parent joint, the ground
+// truth reads every contact on the floor once the robot is released at its
+// standing height (Tron1 rests on both wheels before it tips over: it balances
+// only under the MPC), and no contact has a foot force sensor.
+TEST_P(MujocoBackendWithoutSixDofContactsTest, StartsAndStandsOnItsContacts) {
+  const NoSixDofContactsCase& robotCase = GetParam();
+  const RobotBackendOptions options = standingOptions(robotCase.files);
+  ASSERT_EQ(options.contactFrameNames.size(), robotCase.numContacts);
+  ASSERT_EQ(options.numPointContacts, robotCase.numContacts)
+      << "no 6-DoF contact";
 
   const RobotBackendRegistry registry;
   absl::StatusOr<std::unique_ptr<RobotBackend>> backend =
@@ -254,80 +256,36 @@ TEST(RobotBackendRegistry, TheMujocoBackendStartsOnFourPointContacts) {
       (*backend)->simulator();
   ASSERT_NE(sim, nullptr);
   EXPECT_TRUE(sim->hasContactDetection());
-  EXPECT_EQ(sim->getNumDetectedContactPoints(), 4u);
+  EXPECT_EQ(sim->getNumDetectedContactPoints(), robotCase.numContacts);
   EXPECT_EQ(sim->getUnresolvedContactMask(), 0u);
 
   sim->unlockGantry();
   for (int step = 0; step < 50; ++step) sim->simulationStep();
-  EXPECT_EQ(sim->getGroundTruthContactMask(), 0b1111u);
+  EXPECT_EQ(sim->getGroundTruthContactMask(), robotCase.groundTruthContactMask);
 
-  ContactArray<vector3_t> measForceContactsEwrtWorld(/*numContacts=*/4,
+  ContactArray<vector3_t> measForceContactsEwrtWorld(robotCase.numContacts,
                                                      vector3_t::Ones());
   (*backend)->readMeasForceContactsEwrtWorld(measForceContactsEwrtWorld);
-  for (size_t contact = 0; contact < 4; ++contact) {
+  for (size_t contact = 0; contact < robotCase.numContacts; ++contact) {
     EXPECT_TRUE(measForceContactsEwrtWorld[contact].isZero()) << contact;
   }
 }
 
-// A set of rolling contacts (Tron1's two wheels, contacts_rolling) starts the
-// simulator: each contact resolves to its wheel's body through the wheel joint,
-// the ground truth reads both wheels on the floor, and no contact has a foot
-// force sensor.
-TEST(RobotBackendRegistry, TheMujocoBackendStartsOnTwoRollingContacts) {
-  const RobotBackendOptions options = standingOptions(kTron1);
-  ASSERT_EQ(options.contactFrameNames.size(), 2u);
-  ASSERT_EQ(options.numPointContacts, 2u) << "no 6-DoF contact";
-
-  const RobotBackendRegistry registry;
-  absl::StatusOr<std::unique_ptr<RobotBackend>> backend =
-      registry.create("mujoco", options);
-  ASSERT_TRUE(backend.ok()) << backend.status();
-  ASSERT_TRUE((*backend)->initialize().ok());
-  robot::mujoco_sim_interface::MujocoSimInterface* absl_nullable const sim =
-      (*backend)->simulator();
-  ASSERT_NE(sim, nullptr);
-  EXPECT_TRUE(sim->hasContactDetection());
-  EXPECT_EQ(sim->getNumDetectedContactPoints(), 2u);
-  EXPECT_EQ(sim->getUnresolvedContactMask(), 0u);
-
-  // Released at its standing height, the robot rests on both wheels before it
-  // tips over (it balances only under the MPC).
-  sim->unlockGantry();
-  for (int step = 0; step < 50; ++step) sim->simulationStep();
-  EXPECT_EQ(sim->getGroundTruthContactMask(), 0b11u);
-
-  ContactArray<vector3_t> measForceContactsEwrtWorld(/*numContacts=*/2,
-                                                     vector3_t::Ones());
-  (*backend)->readMeasForceContactsEwrtWorld(measForceContactsEwrtWorld);
-  for (size_t contact = 0; contact < 2; ++contact) {
-    EXPECT_TRUE(measForceContactsEwrtWorld[contact].isZero()) << contact;
-  }
-}
-
-// Four rolling contacts (the wheeled ANYmal C's wheels, contacts_rolling) start
-// the simulator: each contact resolves to its wheel's body, and the robot
-// stands on its four wheels, which the ground truth reads on the floor.
-TEST(RobotBackendRegistry, TheMujocoBackendStartsOnFourRollingContacts) {
-  const RobotBackendOptions options = standingOptions(kAnymalCWheels);
-  ASSERT_EQ(options.contactFrameNames.size(), 4u);
-  ASSERT_EQ(options.numPointContacts, 4u) << "no 6-DoF contact";
-
-  const RobotBackendRegistry registry;
-  absl::StatusOr<std::unique_ptr<RobotBackend>> backend =
-      registry.create("mujoco", options);
-  ASSERT_TRUE(backend.ok()) << backend.status();
-  ASSERT_TRUE((*backend)->initialize().ok());
-  robot::mujoco_sim_interface::MujocoSimInterface* absl_nullable const sim =
-      (*backend)->simulator();
-  ASSERT_NE(sim, nullptr);
-  EXPECT_TRUE(sim->hasContactDetection());
-  EXPECT_EQ(sim->getNumDetectedContactPoints(), 4u);
-  EXPECT_EQ(sim->getUnresolvedContactMask(), 0u);
-
-  sim->unlockGantry();
-  for (int step = 0; step < 50; ++step) sim->simulationStep();
-  EXPECT_EQ(sim->getGroundTruthContactMask(), 0b1111u);
-}
+INSTANTIATE_TEST_SUITE_P(
+    RobotBackendRegistry,
+    MujocoBackendWithoutSixDofContactsTest,
+    ::testing::Values(NoSixDofContactsCase{.files = kAnymalB,
+                                           .numContacts = 4,
+                                           .groundTruthContactMask = 0b1111u},
+                      NoSixDofContactsCase{.files = kTron1,
+                                           .numContacts = 2,
+                                           .groundTruthContactMask = 0b11u},
+                      NoSixDofContactsCase{.files = kAnymalCWheels,
+                                           .numContacts = 4,
+                                           .groundTruthContactMask = 0b1111u}),
+    [](const ::testing::TestParamInfo<NoSixDofContactsCase>& info) {
+      return std::string(info.param.files.name);
+    });
 
 TEST(RobotBackendRegistry, AnUnknownNameListsTheAvailableOnes) {
   const RobotBackendRegistry registry;

@@ -29,10 +29,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <string>
-#include <system_error>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -40,6 +37,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "gtest/gtest.h"
 
 #include "legged_common_mpc_app/robot/AtomicFileWrite.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 
 /*
  * The contract of the crash-safe writes (AtomicFileWrite.h): a write replaces
@@ -51,21 +49,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace ocs2::legged {
 namespace {
 
-std::string scratch(absl::string_view name) {
-  const std::filesystem::path directory =
-      std::filesystem::path(std::getenv("TEST_TMPDIR")) / std::string(name);
-  std::error_code error;
-  std::filesystem::remove_all(directory, error);
-  std::filesystem::create_directories(directory, error);
-  return directory.string();
-}
-
-std::string contentsOf(absl::string_view path) {
-  std::ifstream file{std::filesystem::path(path)};
-  return std::string(std::istreambuf_iterator<char>(file),
-                     std::istreambuf_iterator<char>());
-}
-
 /** Whether `directory` holds anything but `name`. */
 bool holdsOnly(absl::string_view directory, absl::string_view name) {
   for (const std::filesystem::directory_entry& entry :
@@ -76,11 +59,11 @@ bool holdsOnly(absl::string_view directory, absl::string_view name) {
 }
 
 TEST(AtomicFileWrite, AWriteReplacesTheFileAndLeavesNoTemporary) {
-  const std::string directory = scratch("replaces");
+  const std::string directory = scratchDirectory("replaces");
   const std::string path = directory + "/task.textproto";
   ASSERT_TRUE(writeFileAtomically(path, "first\n").ok());
   ASSERT_TRUE(writeFileAtomically(path, "second\n").ok());
-  EXPECT_EQ(contentsOf(path), "second\n");
+  EXPECT_EQ(readTestFile(path), "second\n");
   EXPECT_TRUE(holdsOnly(directory, "task.textproto"));
   const absl::StatusOr<std::string> read = readFileBytes(path);
   ASSERT_TRUE(read.ok()) << read.status();
@@ -89,7 +72,7 @@ TEST(AtomicFileWrite, AWriteReplacesTheFileAndLeavesNoTemporary) {
 
 TEST(AtomicFileWrite,
      AWriteThatFailsBeforeTheRenameLeavesTheFileAsItWasAndIsNoDataLoss) {
-  const std::string directory = scratch("fails");
+  const std::string directory = scratchDirectory("fails");
   // The target is a directory that is not empty: the temporary is written, and
   // the rename over it fails.
   const std::string target = directory + "/occupied";
@@ -110,12 +93,12 @@ TEST(AtomicFileWrite,
 }
 
 TEST(AtomicFileWrite, AMissingFileIsNotFoundAndRemovingItIsNoError) {
-  const std::string directory = scratch("missing");
+  const std::string directory = scratchDirectory("missing");
   EXPECT_TRUE(absl::IsNotFound(readFileBytes(directory + "/none").status()));
   EXPECT_TRUE(removeFile(directory + "/none").ok());
   ASSERT_TRUE(writeFileAtomically(directory + "/a", "a\n").ok());
   ASSERT_TRUE(renameFile(directory + "/a", directory + "/b").ok());
-  EXPECT_EQ(contentsOf(directory + "/b"), "a\n");
+  EXPECT_EQ(readTestFile(directory + "/b"), "a\n");
   EXPECT_TRUE(removeFile(directory + "/b").ok());
   EXPECT_TRUE(std::filesystem::is_empty(directory));
 }

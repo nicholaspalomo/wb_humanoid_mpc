@@ -59,13 +59,6 @@ constexpr double kMaxSolveTimeRatio = 1.10;
 /** The bound max | |xi| - 1 | of a candidate's solutions stays below. */
 constexpr double kMaxUnitQuaternionNormDeviation = 1.0e-9;
 
-std::optional<double> numberAt(const JsonValue& document,
-                               absl::string_view path) {
-  const JsonValue* absl_nullable value = document.findPath(path);
-  if (value == nullptr || !value->isNumber()) return std::nullopt;
-  return value->asNumber();
-}
-
 /** A candidate's finite value at a path, and the baseline's finite value it is
  * held to. */
 struct HeldNumber {
@@ -86,9 +79,9 @@ std::optional<HeldNumber> candidateNumberHeldTo(
     const JsonValue& baseline,
     absl::string_view path,
     ClosedLoopComparison& comparison) {
-  const std::optional<double> reference = numberAt(baseline, path);
+  const std::optional<double> reference = baseline.numberAt(path);
   if (!reference.has_value() || !std::isfinite(*reference)) return std::nullopt;
-  const std::optional<double> value = numberAt(candidate, path);
+  const std::optional<double> value = candidate.numberAt(path);
   if (!value.has_value() || !std::isfinite(*value)) {
     comparison.violations.push_back(absl::StrCat(
         path, ": ",
@@ -301,7 +294,7 @@ ClosedLoopComparison compareClosedLoopMetrics(const JsonValue& candidate,
   // candidateNumberHeldTo(); a number that is not finite fails here, as one at
   // or above the bound.
   const std::optional<double> normDeviation =
-      numberAt(candidate, "quaternion_norm.max_deviation");
+      candidate.numberAt("quaternion_norm.max_deviation");
   if (!normDeviation.has_value()) {
     candidateNumberHeldTo(candidate, baseline, "quaternion_norm.max_deviation",
                           comparison);
@@ -313,7 +306,7 @@ ClosedLoopComparison compareClosedLoopMetrics(const JsonValue& candidate,
         "quaternion_norm.max_deviation: ", *normDeviation, ", not below 1e-9"));
   }
   const std::optional<double> nonFiniteSolves =
-      numberAt(candidate, "quaternion_norm.non_finite_solves");
+      candidate.numberAt("quaternion_norm.non_finite_solves");
   if (nonFiniteSolves.has_value() && *nonFiniteSolves > 0.0) {
     comparison.violations.push_back(absl::StrCat(
         "quaternion_norm.non_finite_solves: ", *nonFiniteSolves, ", non-zero"));

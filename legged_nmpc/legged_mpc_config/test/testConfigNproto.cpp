@@ -95,6 +95,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace ocs2::legged::mpc_config {
 namespace {
 
+using nproto::test_support::Conversion;
 using nproto::test_support::ExpectRoundTrips;
 
 template <typename Member, typename Expected>
@@ -142,12 +143,6 @@ static_assert(kIs<decltype(TuningOptions::slider_min), std::optional<double>>);
 static_assert(kIs<decltype(TuningOptions::reload), TuningOptions::Reload>);
 static_assert(
     kIs<decltype(TuningOptions::formulations), std::vector<std::string>>);
-
-template <typename StructType, typename ProtoType>
-struct Conversion {
-  using Struct = StructType;
-  using Proto = ProtoType;
-};
 
 // The file messages, which contain every block message (FillWithTestValues
 // fills submessages recursively), the registries' names, the primitives, and

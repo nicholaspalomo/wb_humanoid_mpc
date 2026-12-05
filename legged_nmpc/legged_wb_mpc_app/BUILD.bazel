@@ -127,6 +127,8 @@ cc_test(
     ],
     tags = ["exclusive"],
     deps = [
+        "//robot_runtime/robot_ipc:test_network",
+        "//robot_runtime/robot_core:test_support",
         "//legged_nmpc/legged_common_mpc",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
         "//legged_nmpc/legged_common_mpc:mpc_reset_supervisor",
@@ -166,6 +168,7 @@ cc_test(
         "//robot_models/unitree_g1/g1_wb_mpc",
     ],
     deps = [
+        "//robot_runtime/robot_core:test_support",
         "@abseil-cpp//absl/strings:string_view",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",
         "//legged_nmpc/legged_mpc_ipc:mpc_server",

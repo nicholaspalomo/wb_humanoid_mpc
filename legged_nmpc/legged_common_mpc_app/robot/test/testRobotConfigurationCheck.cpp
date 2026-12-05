@@ -28,9 +28,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ******************************************************************************/
 
 #include <cstdlib>
-#include <filesystem>
-#include <fstream>
-#include <ios>
 #include <memory>
 #include <optional>
 #include <string>
@@ -52,6 +49,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_config/joint_pd_gains_file.nproto.h"
 #include "legged_mpc_config/task_file.nproto.h"
 #include "legged_mpc_msgs/config_file_kind.nproto.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "legged_nmpc/legged_common_mpc_app/robot/test/RobotTestSupport.h"
 #include "robot_model/AlwaysInContactEstimator.h"
 #include "robot_model/ContactEstimatorRegistry.h"
@@ -298,26 +296,18 @@ TEST(RobotConfigurationCheck,
                    .ok());
 }
 
-/** Writes `contents` at `path`, creating its directory. */
-void writeFile(absl::string_view path, absl::string_view contents) {
-  const std::filesystem::path file(path);
-  std::filesystem::create_directories(file.parent_path());
-  std::ofstream(file, std::ios::trunc) << contents;
-}
-
 TEST(CheckConfigFileCandidate, ASavedFileIsCheckedInPlaceOfItsStoredCopy) {
-  const std::string directory =
-      (std::filesystem::path(std::getenv("TEST_TMPDIR")) / "candidate")
-          .string();
+  const std::string directory = testTmpPath("candidate");
   const RobotConfigDirectory::Files stored{
       .taskFile = directory + "/mpc/task.textproto",
       .referenceFile = directory + "/command/reference.textproto",
       .pdGainsFile = directory + "/controller/joint_pd_gains.textproto"};
-  writeFile(stored.taskFile, kTask);
-  writeFile(stored.referenceFile,
-            "# proto-message: "
-            "legged_mpc_config.ReferenceFile\nref_speed_base_rt_world: 0.5\n");
-  writeFile(stored.pdGainsFile, kGains);
+  writeTestFile(stored.taskFile, kTask);
+  writeTestFile(
+      stored.referenceFile,
+      "# proto-message: "
+      "legged_mpc_config.ReferenceFile\nref_speed_base_rt_world: 0.5\n");
+  writeTestFile(stored.pdGainsFile, kGains);
   const robot::model::ContactEstimatorRegistry registry;
   const RobotConfigurationCheckContext context = fullContext(registry);
 

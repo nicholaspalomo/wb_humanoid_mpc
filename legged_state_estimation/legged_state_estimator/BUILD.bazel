@@ -102,6 +102,7 @@ cc_test(
     copts = FIRST_PARTY_COPTS,
     data = ["//robot_models/drc_atlas/drc_atlas_description"],
     deps = [
+        "//legged_nmpc/legged_common_mpc:test_files",
         ":state_estimator",
         ":walking_trajectory",
         "//legged_nmpc/legged_common_mpc:legged_common_mpc_types",

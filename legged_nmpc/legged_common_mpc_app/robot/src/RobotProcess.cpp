@@ -73,6 +73,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc_app/robot/RealtimeLoopRunner.h"
 #include "legged_common_mpc_app/robot/RobotBackend.h"
 #include "legged_common_mpc_app/robot/RobotController.h"
+#include "legged_common_mpc_app/robot/RobotSetUpSteps.h"
 #include "legged_common_mpc_app/robot/RobotSupervisorRegistry.h"
 #include "legged_common_mpc_app/robot/TaskFileWatcher.h"
 #include "legged_common_mpc_app/robot/TelemetrySampler.h"
@@ -85,7 +86,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/robot_state_sample.nproto.h"
 #include "legged_mpc_msgs/robot_state_sample.nproto.pb.h"
 #include "legged_state_estimator/StateEstimator.h"
-#include "legged_state_estimator/StateEstimatorRegistry.h"
 #include "robot_ipc/Bus.h"
 #include "robot_model/ContactEstimator.h"
 #include "robot_model/ContactEstimatorRegistry.h"
@@ -237,26 +237,16 @@ absl::StatusOr<std::unique_ptr<RobotProcess>> RobotProcess::Create(
           processConfig.settings.contactEstimator);
 
   // The state the controller is handed: the backend's, or an estimate from it.
-  // LINT.IfChange(robot_process_state_estimator)
   // The contact points are the MPC's on the URDF's links, as
   // robotProcessConfig() placed them (stateEstimatorContacts()).
-  const estimation::StateEstimatorContext estimatorContext{
-      .urdfFile = processConfig.urdfFile,
-      .contacts = processConfig.stateEstimatorContacts,
-      .description = &description,
-      .kalman = processConfig.settings.kalmanStateEstimator};
-  absl::StatusOr<std::unique_ptr<estimation::StateEstimator>> stateEstimator =
-      estimation::StateEstimatorRegistry().create(
-          processConfig.settings.stateEstimator, estimatorContext);
-  if (!stateEstimator.ok()) {
-    return absl::Status(
-        stateEstimator.status().code(),
-        absl::StrCat(processConfig.taskFile.empty() ? "the task file"
-                                                    : processConfig.taskFile,
-                     ": state_estimator: ", stateEstimator.status().message()));
-  }
-  process->stateEstimator_ = *std::move(stateEstimator);
-  // LINT.ThenChange(//legged_nmpc/legged_mpc_validation/src/closed_loop/LockstepStateEstimator.cpp:robot_process_state_estimator)
+  ASSIGN_OR_RETURN(
+      process->stateEstimator_,
+      createStateEstimator(
+          processConfig.settings,
+          stateEstimatorContext(processConfig.settings,
+                                processConfig.stateEstimatorContacts,
+                                processConfig.urdfFile, &description),
+          processConfig.taskFile));
 
   // The FSM bridge and the fall recovery the backend names.
   const RobotSupervisorContext supervisorContext{

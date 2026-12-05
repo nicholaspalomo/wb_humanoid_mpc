@@ -33,13 +33,17 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <vector>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
 #include "absl/strings/str_join.h"
 #include "absl/strings/string_view.h"
 #include "google/protobuf/message.h"
 
+#include "legged_common_mpc/common/StatusMacros.h"
 #include "legged_mpc_config/joint_pd_gains_file.pb.h"
 #include "legged_mpc_config/joint_pd_gains_update.pb.h"
+#include "legged_mpc_config/mpc_parameter_update.nproto.h"
+#include "legged_mpc_config/mpc_parameter_update.nproto.pb.h"
 #include "legged_mpc_config/mpc_parameter_update.pb.h"
 #include "nproto/Schema.h"
 
@@ -90,6 +94,21 @@ absl::Status checkMpcParameterUpdate(
                      ": an update of another configuration is not applied"));
   }
   return absl::OkStatus();
+}
+
+absl::StatusOr<mpc_config::MpcParameterUpdate> acceptMpcParameterUpdate(
+    const legged_mpc_config::MpcParameterUpdate& message,
+    absl::string_view robotName,
+    absl::string_view taskFileIdentity) {
+  RETURN_IF_ERROR(
+      checkMpcParameterUpdate(message, robotName, taskFileIdentity));
+  mpc_config::MpcParameterUpdate update;
+  if (const absl::Status converted = mpc_config::FromProto(message, &update);
+      !converted.ok()) {
+    return absl::Status(converted.code(), absl::StrCat("it does not convert: ",
+                                                       converted.message()));
+  }
+  return update;
 }
 
 std::string jointPdGainsFileSchemaFingerprint() {

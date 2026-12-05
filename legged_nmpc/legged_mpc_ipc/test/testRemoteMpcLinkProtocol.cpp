@@ -62,6 +62,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_ipc/Bus.h"
 #include "robot_ipc/BusOptions.h"
 #include "robot_ipc/Delivery.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 namespace ocs2::legged::ipc {
@@ -70,14 +71,13 @@ namespace {
 using test_support::makePolicyMessage;
 using test_support::modelDimensions;
 using test_support::observationAt;
-using test_support::waitFor;
 using ResetKind = MpcResetSupervisor::ResetKind;
 
 /** An MPC node the test speaks for: it records the observations and publishes
  * what the test gives it. */
 class FakeMpc {
  public:
-  FakeMpc() : bus_(test_support::createNodeBus("mpc")) {
+  FakeMpc() : bus_(robot::ipc::createIsolatedTestBus("mpc")) {
     CHECK_OK(bus_->subscribe<legged_mpc_msgs::MpcObservation>(
         topics::kRobotMpcObservation, robot::ipc::Delivery::kAll,
         [this](const legged_mpc_msgs::MpcObservation& message) {
@@ -134,7 +134,7 @@ class RemoteMpcLinkProtocolTest : public ::testing::Test {
   }
 
   void build(RemoteMpcLink::Config config) {
-    robotBus_ = test_support::createNodeBus("robot");
+    robotBus_ = robot::ipc::createIsolatedTestBus("robot");
     absl::StatusOr<std::unique_ptr<RemoteMpcLink>> link =
         RemoteMpcLink::Create(robotBus_.get(), &supervisor_, std::move(config));
     CHECK_OK(link.status());
@@ -147,26 +147,30 @@ class RemoteMpcLinkProtocolTest : public ::testing::Test {
     CHECK_OK(mpc_.bus().start());
     // Both directions are up once a message of each has gone through (the
     // sessions have met and the declarations reached the publishers).
-    ASSERT_TRUE(waitFor([&]() {
-      link_->setCurrentObservation(observationAt(kStartTime, /*value=*/1.0));
-      CHECK_OK(mpc_.bus().publish(
-          topics::kMpcStatus,
-          makeStatus(/*observationTime=*/-1.0, /*healthy=*/true,
-                     /*consecutiveFailures=*/0,
-                     /*solveCount=*/0)));
-      absl::SleepFor(absl::Milliseconds(2));
-      return mpc_.received() > 0 && link_->statistics().statusesReceived > 0;
-    }));
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() {
+          link_->setCurrentObservation(
+              observationAt(kStartTime, /*value=*/1.0));
+          CHECK_OK(mpc_.bus().publish(
+              topics::kMpcStatus,
+              makeStatus(/*observationTime=*/-1.0, /*healthy=*/true,
+                         /*consecutiveFailures=*/0,
+                         /*solveCount=*/0)));
+          absl::SleepFor(absl::Milliseconds(2));
+          return mpc_.received() > 0 &&
+                 link_->statistics().statusesReceived > 0;
+        },
+        test_support::kTimeout));
   }
 
   /** Writes the observation at `time` and waits until the MPC node has received
    * it. */
   void sendObservation(scalar_t time) {
     link_->setCurrentObservation(observationAt(time, /*value=*/1.0));
-    ASSERT_TRUE(waitFor([&]() {
-      return mpc_.latest().observation().time() == time;
-    })) << "t = "
-        << time;
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() { return mpc_.latest().observation().time() == time; },
+        test_support::kTimeout))
+        << "t = " << time;
   }
 
   /** Publishes `policy` from the MPC node and waits until the link has handled
@@ -174,17 +178,17 @@ class RemoteMpcLinkProtocolTest : public ::testing::Test {
   void sendPolicy(const legged_mpc_msgs::MpcPolicy& policy) {
     const uint64_t received = link_->statistics().policiesReceived;
     CHECK_OK(mpc_.bus().publish(topics::kMpcPolicy, policy));
-    ASSERT_TRUE(waitFor([&]() {
-      return link_->statistics().policiesReceived == received + 1;
-    }));
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() { return link_->statistics().policiesReceived == received + 1; },
+        test_support::kTimeout));
   }
 
   void sendStatus(const legged_mpc_msgs::MpcStatus& status) {
     const uint64_t received = link_->statistics().statusesReceived;
     CHECK_OK(mpc_.bus().publish(topics::kMpcStatus, status));
-    ASSERT_TRUE(waitFor([&]() {
-      return link_->statistics().statusesReceived == received + 1;
-    }));
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() { return link_->statistics().statusesReceived == received + 1; },
+        test_support::kTimeout));
   }
 
   /** A healthy policy solved from the observation at `initTime`, over one
@@ -242,9 +246,10 @@ TEST_F(RemoteMpcLinkProtocolTest, AnObservationOfOtherDimensionsIsNotSent) {
   SystemObservation wrong = observationAt(1.1, 1.0);
   wrong.state = vector_t::Zero(test_support::kStateDim + 1);
   link_->setCurrentObservation(wrong);
-  ASSERT_TRUE(waitFor([&]() {
-    return link_->statistics().latestObservationTime == 1.1;
-  })) << "positive control: it was taken";
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return link_->statistics().latestObservationTime == 1.1; },
+      test_support::kTimeout))
+      << "positive control: it was taken";
   sendObservation(/*time=*/1.2);
   EXPECT_EQ(link_->statistics().observationsPublished, published + 1)
       << "only the observation at t = 1.2 went out";
@@ -351,7 +356,9 @@ TEST_F(RemoteMpcLinkShortTimeoutTest,
   EXPECT_FALSE(supervisor_.isHealthy())
       << "no policy for 0.5 s of robot time: the realtime thread's check, at "
          "once";
-  ASSERT_TRUE(waitFor([&]() { return link_->statistics().linkLosses == 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return link_->statistics().linkLosses == 1; },
+                       test_support::kTimeout));
 
   // Solved from an observation 0.5 s old, though after the reset the loss
   // requested: it would not end the hold, so it is not taken.
@@ -542,7 +549,9 @@ TEST_F(RemoteMpcLinkInUseWatchdogTest,
   controlCycle(kPlanEnd);
   EXPECT_FALSE(supervisor_.isHealthy())
       << "P1 ran past its horizon with its dropped successor's deadline";
-  ASSERT_TRUE(waitFor([&]() { return link_->statistics().linkLosses == 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return link_->statistics().linkLosses == 1; },
+                       test_support::kTimeout));
 }
 
 TEST_F(RemoteMpcLinkInUseWatchdogTest,
@@ -552,8 +561,9 @@ TEST_F(RemoteMpcLinkInUseWatchdogTest,
   // takes it.
   supervisor_.requestReset(MpcResetSupervisor::ResetKind::kSolver);
   sendObservation(/*time=*/kSuccessorTime + 0.01);
-  ASSERT_TRUE(
-      waitFor([&]() { return link_->statistics().resetTicketsTaken == 1; }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return link_->statistics().resetTicketsTaken == 1; },
+      test_support::kTimeout));
   controlCycle(kPlanEnd);
   EXPECT_FALSE(supervisor_.isHealthy());
 }
@@ -584,7 +594,9 @@ TEST_F(RemoteMpcLinkProtocolTest,
   EXPECT_FALSE(supervisor_.isHealthy())
       << "the realtime thread's check: the cycle that reaches the end holds "
          "the robot";
-  ASSERT_TRUE(waitFor([&]() { return link_->statistics().linkLosses == 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return link_->statistics().linkLosses == 1; },
+                       test_support::kTimeout));
   EXPECT_FALSE(link_->statistics().linkHealthy);
   EXPECT_TRUE(link_->statistics().solverHealthy);
   EXPECT_FALSE(link_->isActivePolicyCurrent());
@@ -627,7 +639,8 @@ TEST_F(
   // here on.
   const size_t arrivals = ioGate_.arrivals();
   ioGate_.close();
-  ASSERT_TRUE(waitFor([&]() { return ioGate_.arrivals() > arrivals; }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return ioGate_.arrivals() > arrivals; },
+                               test_support::kTimeout));
   controlCycle(kStartTime + 0.5);
   EXPECT_TRUE(supervisor_.isHealthy());
   controlCycle(kStartTime + 1.0);
@@ -642,7 +655,9 @@ TEST_F(
   // Running again, the IO thread finds the same loss: it drops the buffered
   // policy and requests the full reset.
   ioGate_.open();
-  ASSERT_TRUE(waitFor([&]() { return link_->statistics().linkLosses == 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return link_->statistics().linkLosses == 1; },
+                       test_support::kTimeout));
   EXPECT_FALSE(supervisor_.isHealthy());
   EXPECT_TRUE(supervisor_.hasOutstandingReset());
   EXPECT_FALSE(link_->isActivePolicyCurrent());
@@ -662,7 +677,8 @@ TEST_F(
   sendPolicy(policyFrom(/*initTime=*/kStartTime, /*solveCount=*/1));
   const size_t arrivals = ioGate_.arrivals();
   ioGate_.close();
-  ASSERT_TRUE(waitFor([&]() { return ioGate_.arrivals() > arrivals; }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return ioGate_.arrivals() > arrivals; },
+                               test_support::kTimeout));
   controlCycle(kStartTime + 0.1);
   EXPECT_TRUE(supervisor_.isHealthy())
       << "exactly the timeout old is not older than it";
@@ -677,8 +693,9 @@ TEST_F(RemoteMpcLinkProtocolTest,
   // The simulation restarts at t = 0: the policy solved at t = 1 is not of this
   // clock, and neither is its horizon.
   sendObservation(/*time=*/0.0);
-  ASSERT_TRUE(waitFor(
-      [&]() { return std::isnan(link_->statistics().newestPolicyInitTime); }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return std::isnan(link_->statistics().newestPolicyInitTime); },
+      test_support::kTimeout));
   EXPECT_TRUE(supervisor_.isHealthy()) << "the timeout counts from the rewind";
   sendPolicy(policyFrom(/*initTime=*/kStartTime, /*solveCount=*/2));
   EXPECT_EQ(link_->statistics().foreignPoliciesDropped, 1u)
@@ -692,7 +709,9 @@ TEST_F(RemoteMpcLinkProtocolTest,
   sendObservation(/*time=*/10.5);
   EXPECT_FALSE(supervisor_.isHealthy())
       << "no policy for longer than the timeout on the new clock";
-  ASSERT_TRUE(waitFor([&]() { return link_->statistics().linkLosses == 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return link_->statistics().linkLosses == 1; },
+                       test_support::kTimeout));
   sendPolicy(policyFrom(/*initTime=*/10.5, /*solveCount=*/3, /*resetsServed=*/1,
                         /*fullResetsServed=*/1));
   controlCycle(10.5);
@@ -707,13 +726,16 @@ TEST_F(RemoteMpcLinkProtocolTest, ARewindDoesNotEndALoss) {
                                /*fullResetsServed=*/0,
                                /*solveCount=*/1));
   sendObservation(/*time=*/kStartTime + 0.2);
-  ASSERT_TRUE(waitFor([&]() { return link_->statistics().linkLosses == 1; }));
+  ASSERT_TRUE(
+      robot::waitUntil([&]() { return link_->statistics().linkLosses == 1; },
+                       test_support::kTimeout));
 
   // No policy has arrived: the restarted clock, which restarts the timeout,
   // does not make the link healthy.
   sendObservation(/*time=*/0.0);
-  ASSERT_TRUE(waitFor(
-      [&]() { return std::isnan(link_->statistics().newestPolicyInitTime); }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() { return std::isnan(link_->statistics().newestPolicyInitTime); },
+      test_support::kTimeout));
   absl::SleepFor(absl::Milliseconds(10));
   EXPECT_FALSE(link_->statistics().linkHealthy);
   EXPECT_FALSE(supervisor_.isHealthy());
@@ -755,7 +777,8 @@ TEST_F(RemoteMpcLinkProtocolTest,
 
 TEST(RemoteMpcLinkCreateTest, RefusesARunningBusAndAnInvalidConfig) {
   MpcResetSupervisor supervisor;
-  std::unique_ptr<robot::ipc::Bus> bus = test_support::createNodeBus("robot");
+  std::unique_ptr<robot::ipc::Bus> bus =
+      robot::ipc::createIsolatedTestBus("robot");
   RemoteMpcLink::Config config;
   config.dimensions = modelDimensions();
 
@@ -803,7 +826,8 @@ TEST(RemoteMpcLinkCreateTest, ALinkOnAStateManifoldGivesItToItsMrt) {
   // MRT_BASE::evaluatePolicy() then interpolates the planned state along it,
   // and the controller's realtime evaluator takes it from getStateManifold().
   MpcResetSupervisor supervisor;
-  std::unique_ptr<robot::ipc::Bus> bus = test_support::createNodeBus("robot");
+  std::unique_ptr<robot::ipc::Bus> bus =
+      robot::ipc::createIsolatedTestBus("robot");
   RemoteMpcLink::Config config;
   config.dimensions = test_support::manifoldModelDimensions();
   config.stateManifold = test_data::toyStateManifold();
@@ -813,7 +837,7 @@ TEST(RemoteMpcLinkCreateTest, ALinkOnAStateManifoldGivesItToItsMrt) {
   EXPECT_EQ((*link)->getStateManifold(), config.stateManifold);
 
   std::unique_ptr<robot::ipc::Bus> flatBus =
-      test_support::createNodeBus("robot");
+      robot::ipc::createIsolatedTestBus("robot");
   RemoteMpcLink::Config flat;
   flat.dimensions = modelDimensions();
   absl::StatusOr<std::unique_ptr<RemoteMpcLink>> flatLink =
@@ -837,10 +861,12 @@ TEST_F(RemoteMpcLinkProtocolTest, ABusThatOutlivesTheLinkCallsNothingOfIt) {
         makeStatus(kStartTime, /*healthy=*/false, /*consecutiveFailures=*/5,
                    /*solveCount=*/3)));
   }
-  ASSERT_TRUE(waitFor([&]() {
-    return robotBus_->topicStatistics(topics::kMpcStatus).delivered >=
-           delivered + 1;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return robotBus_->topicStatistics(topics::kMpcStatus).delivered >=
+               delivered + 1;
+      },
+      test_support::kTimeout));
   absl::SleepFor(absl::Milliseconds(20));
   EXPECT_TRUE(robotBus_->isRunning());
   EXPECT_TRUE(supervisor_.isHealthy())
@@ -863,13 +889,15 @@ TEST(RemoteMpcLinkOwnBusTest, ALinkWithABusOfItsOwnSendsAndReceives) {
   std::unique_ptr<RemoteMpcLink> link = *std::move(created);
   CHECK_OK(mpc.bus().start());
 
-  ASSERT_TRUE(waitFor([&]() {
-    link->setCurrentObservation(observationAt(1.0, 1.0));
-    CHECK_OK(mpc.bus().publish(topics::kMpcPolicy,
-                               makePolicyMessage(1.0, 2.0, 1.0, 0, 0, 1)));
-    absl::SleepFor(absl::Milliseconds(2));
-    return link->statistics().policiesAccepted > 0;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        link->setCurrentObservation(observationAt(1.0, 1.0));
+        CHECK_OK(mpc.bus().publish(topics::kMpcPolicy,
+                                   makePolicyMessage(1.0, 2.0, 1.0, 0, 0, 1)));
+        absl::SleepFor(absl::Milliseconds(2));
+        return link->statistics().policiesAccepted > 0;
+      },
+      test_support::kTimeout));
   EXPECT_GT(mpc.received(), 0u);
   EXPECT_TRUE(link->updatePolicy());
   link.reset();  // Stops the bus it owns.

@@ -58,16 +58,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/mpc_policy.nproto.pb.h"
 #include "legged_mpc_msgs/robot_state_sample.nproto.pb.h"
 #include "legged_mpc_msgs/system_observation.nproto.pb.h"
+#include "tools/nproto/test/ProtoTestValues.h"
 // NOLINTEND(misc-include-cleaner)
 
 namespace ocs2::legged::msgs {
 namespace {
 
-template <typename StructType, typename ProtoType>
-struct Conversion {
-  using Struct = StructType;
-  using Proto = ProtoType;
-};
+using nproto::test_support::Conversion;
 
 template <typename T>
 class RealtimeMessageAllocationTest : public ::testing::Test {};

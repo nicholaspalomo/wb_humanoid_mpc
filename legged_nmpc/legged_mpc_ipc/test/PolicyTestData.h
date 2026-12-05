@@ -39,6 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "ocs2_core/reference/ModeSchedule.h"
 #include "ocs2_core/reference/TargetTrajectories.h"
 #include "ocs2_mpc/CommandData.h"
+#include "ocs2_mpc/MRT_BASE.h"
 #include "ocs2_mpc/SystemObservation.h"
 #include "ocs2_oc/oc_data/PerformanceIndex.h"
 #include "ocs2_oc/oc_data/PrimalSolution.h"
@@ -127,5 +128,26 @@ CommandData randomCommandData(std::mt19937& generator,
  */
 PrimalSolution randomPrimalSolution(std::mt19937& generator,
                                     const PolicyShape& shape);
+
+/**
+ * An MRT whose buffer the test fills directly with fill(), so that OCS2's own
+ * evaluatePolicy() runs on a policy of any controller: the reference the
+ * evaluators are compared with, and the allocations measured. Not thread-safe
+ * beyond what MRT_BASE guarantees.
+ */
+class BufferedMrt final : public MRT_BASE {
+ public:
+  void resetMpcNode(
+      const TargetTrajectories& /*initTargetTrajectories*/) override {}
+  void setCurrentObservation(
+      const SystemObservation& /*observation*/) override {}
+  /** Puts `solution` in the buffer with empty command data and performance
+   * indices; updatePolicy() swaps it in. */
+  void fill(const PrimalSolution& solution) {
+    moveToBuffer(std::make_unique<CommandData>(),
+                 std::make_unique<PrimalSolution>(solution),
+                 std::make_unique<PerformanceIndex>());
+  }
+};
 
 }  // namespace ocs2::legged::ipc::test_data

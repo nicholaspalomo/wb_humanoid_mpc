@@ -91,8 +91,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "nproto/Textproto.h"
 #include "robot_core/ResourcePaths.h"
 #include "robot_ipc/Bus.h"
-#include "robot_ipc/BusOptions.h"
 #include "robot_model/RobotDescription.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 #include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 /*
@@ -132,21 +132,12 @@ node::MpcFiles g1Files() {
   return files;
 }
 
-std::unique_ptr<robot::ipc::Bus> loopbackBus(std::string name) {
-  robot::ipc::BusOptions options;
-  options.network = robot::ipc::isolatedTestNetwork({name});
-  options.nodeName = std::move(name);
-  absl::StatusOr<std::unique_ptr<robot::ipc::Bus>> bus =
-      robot::ipc::Bus::Create(std::move(options));
-  EXPECT_TRUE(bus.ok()) << bus.status();
-  return *std::move(bus);
-}
-
 /** The G1 whole-body MPC node, serving a scripted robot and operator. */
 class NodeHarness {
  public:
   NodeHarness() : files_(g1Files()) {
-    std::unique_ptr<robot::ipc::Bus> mpcBus = loopbackBus("mpc");
+    std::unique_ptr<robot::ipc::Bus> mpcBus =
+        robot::ipc::createIsolatedTestBus("mpc");
     absl::StatusOr<std::unique_ptr<WBMpcNode>> node =
         WBMpcNode::Create(files_, std::move(mpcBus), WBMpcNode::Options());
     EXPECT_TRUE(node.ok()) << node.status();
@@ -238,13 +229,17 @@ TEST(WBMpcNode,
 
   // Every published policy also feeds the node's visualization publisher, which
   // draws a scene of it on the bus.
-  EXPECT_TRUE(node::test_support::waitFor([&]() {
-    const visualization::VisualizationPublisherStatistics drawn =
-        harness.node().visualization().statistics();
-    return drawn.policiesSet ==
-               harness.node().runtime().statistics().server.policiesPublished &&
-           drawn.scenesPublished > 0;
-  }));
+  EXPECT_TRUE(robot::waitUntil(
+      [&]() {
+        const visualization::VisualizationPublisherStatistics drawn =
+            harness.node().visualization().statistics();
+        return drawn.policiesSet == harness.node()
+                                        .runtime()
+                                        .statistics()
+                                        .server.policiesPublished &&
+               drawn.scenesPublished > 0;
+      },
+      absl::Seconds(30)));
   const visualization::VisualizationPublisherStatistics drawn =
       harness.node().visualization().statistics();
   EXPECT_GE(drawn.policiesSet, 3u);
@@ -483,7 +478,8 @@ TEST(WBMpcNode, ResetsToTheTargetTheControllerHandsItsInProcessLink) {
 class DummySimRunner {
  public:
   explicit DummySimRunner(WBMpcNode& node) {
-    std::unique_ptr<robot::ipc::Bus> robotBus = loopbackBus("robot");
+    std::unique_ptr<robot::ipc::Bus> robotBus =
+        robot::ipc::createIsolatedTestBus("robot");
     node::DummySimLoop::Config config;
     config.simulationFrequency = 80.0;  // as legged_wb_mpc_dummy_sim
     config.mpcDesiredFrequency =
@@ -513,9 +509,8 @@ class DummySimRunner {
       status =
           loop_->run(initialObservation_, [this]() { return stop_.load(); });
     });
-    const bool started = node::test_support::waitFor(
-        [&]() { return loop_->statistics().steps > 0; },
-        /*timeoutSeconds=*/120.0);
+    const bool started = robot::waitUntil(
+        [&]() { return loop_->statistics().steps > 0; }, absl::Seconds(120));
     if (started) absl::SleepFor(duration);
     stop_.store(true);
     runner.join();
@@ -539,7 +534,8 @@ class DummySimRunner {
 
 TEST(WBMpcNode, TheDummySimulatorStandsOnTheNodesPoliciesWithoutAReset) {
   const node::MpcFiles files = g1Files();
-  std::unique_ptr<robot::ipc::Bus> mpcBus = loopbackBus("mpc");
+  std::unique_ptr<robot::ipc::Bus> mpcBus =
+      robot::ipc::createIsolatedTestBus("mpc");
   absl::StatusOr<std::unique_ptr<WBMpcNode>> node =
       WBMpcNode::Create(files, std::move(mpcBus), WBMpcNode::Options());
   ASSERT_TRUE(node.ok()) << node.status();

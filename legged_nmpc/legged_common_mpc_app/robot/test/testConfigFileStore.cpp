@@ -32,8 +32,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <ios>
 #include <memory>
 #include <optional>
 #include <string>
@@ -63,8 +61,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/config_file_kind.pb.h"
 #include "legged_mpc_msgs/config_file_save.pb.h"
 #include "legged_mpc_msgs/config_file_save_status.pb.h"
+#include "legged_nmpc/legged_common_mpc/test/support/TestFiles.h"
 #include "legged_nmpc/legged_common_mpc_app/robot/test/RobotTestSupport.h"
 #include "robot_model/ContactEstimatorRegistry.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
 /*
  * The configuration store (ConfigFileStore.h), the robot's half of the GUI's
@@ -106,23 +106,6 @@ constexpr char kStoredReference[] =
     "# proto-message: "
     "legged_mpc_config.ReferenceFile\nref_speed_base_rt_world: 0.5\n";
 
-/** The test's scratch directory `name`, empty. */
-std::string scratchDirectory(absl::string_view name) {
-  const std::filesystem::path directory =
-      std::filesystem::path(std::getenv("TEST_TMPDIR")) / std::string(name);
-  std::error_code error;
-  std::filesystem::remove_all(directory, error);
-  std::filesystem::create_directories(directory, error);
-  return directory.string();
-}
-
-/** Writes `contents` at `path`, creating its directory. */
-void writeFile(absl::string_view path, absl::string_view contents) {
-  const std::filesystem::path file(path);
-  std::filesystem::create_directories(file.parent_path());
-  std::ofstream(file, std::ios::trunc) << contents;
-}
-
 std::string readFile(absl::string_view path) {
   const absl::StatusOr<std::string> bytes = readFileBytes(path);
   return bytes.ok() ? *bytes : std::string("<unreadable>");
@@ -140,9 +123,9 @@ RobotConfigDirectory::Files writeStore(absl::string_view directory) {
       .referenceFile = absl::StrCat(directory, "/command/reference.textproto"),
       .pdGainsFile =
           absl::StrCat(directory, "/controller/joint_pd_gains.textproto")};
-  writeFile(files.taskFile, kStoredTask);
-  writeFile(files.referenceFile, kStoredReference);
-  writeFile(files.pdGainsFile, kStoredGains);
+  writeTestFile(files.taskFile, kStoredTask);
+  writeTestFile(files.referenceFile, kStoredReference);
+  writeTestFile(files.pdGainsFile, kStoredGains);
   return files;
 }
 
@@ -203,16 +186,18 @@ class Answers {
   std::optional<legged_mpc_msgs::ConfigFileSaveStatus> waitFor(
       uint64_t sequence, size_t occurrence = 1) const {
     std::optional<legged_mpc_msgs::ConfigFileSaveStatus> found;
-    robot_test::waitFor([&]() {
-      absl::MutexLock lock(mutex_);
-      size_t seen = 0;
-      for (const legged_mpc_msgs::ConfigFileSaveStatus& status : answers_) {
-        if (status.sequence() == sequence && ++seen == occurrence) {
-          found = status;
-        }
-      }
-      return found.has_value();
-    });
+    robot::waitUntil(
+        [&]() {
+          absl::MutexLock lock(mutex_);
+          size_t seen = 0;
+          for (const legged_mpc_msgs::ConfigFileSaveStatus& status : answers_) {
+            if (status.sequence() == sequence && ++seen == occurrence) {
+              found = status;
+            }
+          }
+          return found.has_value();
+        },
+        absl::Seconds(10));
     return found;
   }
 
@@ -444,7 +429,7 @@ TEST(ConfigFileStore, AStoreThatCannotBeWrittenFailsWithTheCopyAsItWas) {
   const std::string directory = scratchDirectory("unwritable");
   // A regular file where the store's mpc/ directory belongs: no write below it
   // succeeds, whoever runs the test.
-  writeFile(directory + "/mpc", "not a directory\n");
+  writeTestFile(directory + "/mpc", "not a directory\n");
   RobotConfigDirectory::Files files;
   files.taskFile = directory + "/mpc/task.textproto";
   Answers answers;
@@ -539,7 +524,8 @@ TEST(ConfigFileStore, AFullQueueIsBusyAndARepeatOfAQueuedSaveIsDropped) {
                    });
   ASSERT_NE(store, nullptr);
   store->onConfigSave(taskSave(kSavedTask, /*sequence=*/50));
-  ASSERT_TRUE(robot_test::waitFor([&]() { return validator.entered(); }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return validator.entered(); },
+                               absl::Seconds(10)));
   // The writer holds 50; 51-54 fill the queue of four, and 55 finds it full.
   for (uint64_t sequence = 51; sequence <= 54; ++sequence) {
     store->onConfigSave(taskSave(kSavedTask, sequence));
@@ -617,7 +603,8 @@ TEST(ConfigFileStore,
                    });
   ASSERT_NE(store, nullptr);
   store->onConfigSave(taskSave(kSavedTask, /*sequence=*/70));
-  ASSERT_TRUE(robot_test::waitFor([&]() { return validator.entered(); }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return validator.entered(); },
+                               absl::Seconds(10)));
   store->onConfigSave(taskSave(kStoredGains, /*sequence=*/71));
   std::thread stopper([&store]() { store->stop(); });
   std::this_thread::sleep_for(std::chrono::milliseconds(20));

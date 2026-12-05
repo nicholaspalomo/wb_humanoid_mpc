@@ -427,7 +427,7 @@ field.
 | `FsmBridge.h`, `FallRecovery.h`, `RobotSupervisorRegistry.h`, `FsmBridgeState.h`, `FsmStateMailbox.h` | the supervisors by name, and what every FSM bridge keeps |
 | `SimFsmBridge.h`, `SimFallRecovery.h`, `InitialSimState.h` | the simulator's FSM and fall recovery (`sim`) |
 | `HardwareFsmBridge.h`, `HardwareFallRecovery.h` | the FSM and the fall cut-off of a backend that is no simulator (`hardware`) |
-| `test/FakeRobotBackend.h`, `test/RobotTestSupport.h` | `:robot_test_support` (testonly): a backend that is no simulator, a scripted controller, the Atlas files, loopback buses |
+| `test/FakeRobotBackend.h`, `test/RobotTestSupport.h` | `:robot_test_support` (testonly): a backend that is no simulator, a scripted controller, the Atlas files, model settings and backend options, the operator's repeated FSM command |
 | `TelemetrySampler.h`, `TelemetrySink.h`, `BusTelemetrySink.h`, `TelemetrySinkRegistry.h` | the telemetry |
 | `MujocoViewerAnnotator.h` | the MPC's viewer annotations in the MuJoCo viewer |
 | `RobotProcessSettings.h`, `config/robot/RobotProcessSettingsFromConfig.h`, `TaskFileWatcher.h` | the task file |

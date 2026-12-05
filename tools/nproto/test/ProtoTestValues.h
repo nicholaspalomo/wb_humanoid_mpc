@@ -42,6 +42,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace nproto::test_support {
 
+/** A generated struct and its message, the type parameter of the typed tests
+ * that run over every message of a package. */
+template <typename StructType, typename ProtoType>
+struct Conversion {
+  using Struct = StructType;
+  using Proto = ProtoType;
+};
+
 struct TestValueOptions {
   // Varies every value except map keys, sizes and the oneof alternative, so
   // that two seeds give messages of one shape.

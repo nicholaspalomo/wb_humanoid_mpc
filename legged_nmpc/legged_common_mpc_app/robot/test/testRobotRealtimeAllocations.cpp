@@ -87,6 +87,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_model/RobotDescription.h"
 #include "robot_model/RobotJointAction.h"
 #include "robot_model/RobotState.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 #include "robot_runtime/robot_realtime/test/AllocationCounter.h"
 
 /*
@@ -99,9 +100,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 namespace ocs2::legged {
 namespace {
-
-constexpr char kAtlasUrdf[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
 
 /** An estimator whose construction waits until it is released: the
  * communication thread holding the mailbox's lock. */
@@ -339,7 +337,7 @@ TEST(RobotRealtimeAllocations,
   absl::StatusOr<
       std::unique_ptr<robot::mujoco_sim_interface::MujocoSimInterface>>
       created = robot::mujoco_sim_interface::MujocoSimInterface::Create(
-          config, kAtlasUrdf);
+          config, robot_test::kAtlasUrdf);
   ASSERT_TRUE(created.ok()) << created.status();
   robot::mujoco_sim_interface::MujocoSimInterface& sim = **created;
   sim.initSim();
@@ -391,7 +389,7 @@ void PrintTo(const ProcessCycleRobot& robot, std::ostream* absl_nonnull os) {
 // testCentroidalMpcMrtJointControllerAllocations).
 constexpr ProcessCycleRobot kProcessCycleRobots[] = {
     {.name = "drc_atlas",
-     .urdfFile = kAtlasUrdf,
+     .urdfFile = robot_test::kAtlasUrdf,
      .taskFile = "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/"
                  "task.textproto",
      .posBaseRtWorldEwrtWorldZ = 0.95},
@@ -449,7 +447,8 @@ TEST_P(
       atLast.store(robot::realtime::heapAllocationCountOnThisThread());
     }
   });
-  std::unique_ptr<robot::ipc::Bus> bus = robot_test::createLoopbackBus("robot");
+  std::unique_ptr<robot::ipc::Bus> bus = robot::ipc::createIsolatedTestBus(
+      "robot", /*domainIndex=*/0, robot::ipc::kShortTestIoPollPeriod);
 
   RobotProcess::Config config;
   config.controlFrequency = 500.0;

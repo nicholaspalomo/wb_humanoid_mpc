@@ -69,6 +69,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_nmpc/legged_mpc_ipc/test/MpcLinkTestSupport.h"
 #include "robot_ipc/Bus.h"
 #include "robot_ipc/Delivery.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 
 namespace ocs2::legged::ipc {
 namespace {
@@ -76,13 +78,12 @@ namespace {
 using test_support::modelDimensions;
 using test_support::observationAt;
 using test_support::resetTargetsFor;
-using test_support::waitFor;
 
 /** A robot the test speaks for: it publishes the observations the test makes
  * and records what the server sends. */
 class FakeRobot {
  public:
-  FakeRobot() : bus_(test_support::createNodeBus("robot")) {
+  FakeRobot() : bus_(robot::ipc::createIsolatedTestBus("robot")) {
     CHECK_OK(bus_->subscribe<legged_mpc_msgs::MpcPolicy>(
         topics::kMpcPolicy, robot::ipc::Delivery::kAll,
         [this](const legged_mpc_msgs::MpcPolicy& message) {
@@ -195,7 +196,7 @@ class MpcServerTest : public ::testing::Test {
              MpcServer::ResetTargetTrajectoriesFunction resetTargets =
                  resetTargetsFor) {
     mpc_ = test_support::makeScriptedMpc(settings);
-    mpcBus_ = test_support::createNodeBus("mpc");
+    mpcBus_ = robot::ipc::createIsolatedTestBus("mpc");
     absl::StatusOr<std::unique_ptr<MpcServer>> server =
         MpcServer::Create(mpcBus_.get(), mpc_.get(), std::move(resetTargets),
                           std::move(config), std::move(hooks));
@@ -213,17 +214,21 @@ class MpcServerTest : public ::testing::Test {
   /** Publishes observations at `time` until a policy solved from one has
    * arrived ("slow joiner"). */
   void warmUp(scalar_t time = 1.0) {
-    ASSERT_TRUE(waitFor([&]() {
-      robot_.publish(time);
-      absl::SleepFor(absl::Milliseconds(2));
-      return robot_.hasPolicyFrom(time);
-    }));
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() {
+          robot_.publish(time);
+          absl::SleepFor(absl::Milliseconds(2));
+          return robot_.hasPolicyFrom(time);
+        },
+        test_support::kTimeout));
     // Whatever was still being solved has been published once the server has
     // answered every attempt.
-    ASSERT_TRUE(waitFor([&]() {
-      const MpcServer::Statistics statistics = server_->statistics();
-      return statistics.statusesPublished == statistics.solveAttempts;
-    }));
+    ASSERT_TRUE(robot::waitUntil(
+        [&]() {
+          const MpcServer::Statistics statistics = server_->statistics();
+          return statistics.statusesPublished == statistics.solveAttempts;
+        },
+        test_support::kTimeout));
     absl::SleepFor(absl::Milliseconds(10));
   }
 
@@ -232,7 +237,8 @@ class MpcServerTest : public ::testing::Test {
                                        uint64_t requested = 0,
                                        uint64_t fullRequested = 0) {
     robot_.publish(time, requested, fullRequested);
-    EXPECT_TRUE(waitFor([&]() { return robot_.hasPolicyFrom(time); }))
+    EXPECT_TRUE(robot::waitUntil([&]() { return robot_.hasPolicyFrom(time); },
+                                 test_support::kTimeout))
         << "no policy from t = " << time;
     return robot_.lastPolicy();
   }
@@ -289,9 +295,11 @@ TEST_F(MpcServerTest,
   EXPECT_EQ(targets.timeTrajectory,
             resetTargetsFor(observationAt(1.1, 1.0)).timeTrajectory);
 
-  ASSERT_TRUE(waitFor([&]() {
-    return robot_.statuses().size() >= server_->statistics().solveAttempts;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return robot_.statuses().size() >= server_->statistics().solveAttempts;
+      },
+      test_support::kTimeout));
   const std::vector<legged_mpc_msgs::MpcStatus> statuses = robot_.statuses();
   const legged_mpc_msgs::MpcStatus& last = statuses.back();
   EXPECT_EQ(last.observation_time(), 1.3);
@@ -326,14 +334,16 @@ TEST_F(MpcServerTest, ARestartedRobotProcessGetsAFullReset) {
   // The sequence numbers start over.
   robot_.publishWithSequence(/*sequence=*/1, /*time=*/0.0, /*requested=*/3,
                              /*fullRequested=*/1);
-  ASSERT_TRUE(waitFor([&]() { return robot_.hasPolicyFrom(0.0); }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return robot_.hasPolicyFrom(0.0); },
+                               test_support::kTimeout));
   EXPECT_EQ(server_->statistics().fullResets, before.fullResets + 1);
   EXPECT_EQ(server_->statistics().robotSessions, 2u);
 
   // The counters start over.
   robot_.publishWithSequence(/*sequence=*/2, /*time=*/0.01, /*requested=*/0,
                              /*fullRequested=*/0);
-  ASSERT_TRUE(waitFor([&]() { return robot_.hasPolicyFrom(0.01); }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return robot_.hasPolicyFrom(0.01); },
+                               test_support::kTimeout));
   EXPECT_EQ(server_->statistics().fullResets, before.fullResets + 2);
   EXPECT_EQ(server_->statistics().robotSessions, 3u);
   EXPECT_EQ(robot_.lastPolicy().resets_served(), 0u)
@@ -349,10 +359,12 @@ TEST_F(MpcServerTest, AnObservationOfOtherDimensionsIsRejectedAndNotSolved) {
   wrong.mutable_observation()->add_state(1.0);
   wrong.set_sequence(robot_.sequence() + 1);
   CHECK_OK(robot_.bus().publish(topics::kRobotMpcObservation, wrong));
-  ASSERT_TRUE(waitFor([&]() {
-    return server_->statistics().observationsRejected ==
-           before.observationsRejected + 1;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return server_->statistics().observationsRejected ==
+               before.observationsRejected + 1;
+      },
+      test_support::kTimeout));
 
   // A mode the model does not have.
   legged_mpc_msgs::MpcObservation unknownMode;
@@ -360,10 +372,12 @@ TEST_F(MpcServerTest, AnObservationOfOtherDimensionsIsRejectedAndNotSolved) {
   unknownMode.mutable_observation()->set_mode(test_support::kNumModes);
   unknownMode.set_sequence(robot_.sequence() + 2);
   CHECK_OK(robot_.bus().publish(topics::kRobotMpcObservation, unknownMode));
-  ASSERT_TRUE(waitFor([&]() {
-    return server_->statistics().observationsRejected ==
-           before.observationsRejected + 2;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return server_->statistics().observationsRejected ==
+               before.observationsRejected + 2;
+      },
+      test_support::kTimeout));
   absl::SleepFor(absl::Milliseconds(20));
   EXPECT_EQ(server_->statistics().solveAttempts, before.solveAttempts);
 }
@@ -383,18 +397,22 @@ TEST_F(MpcServerTest, AnObservationOfAnotherModelLayoutIsRejectedAndNotSolved) {
 
   robot_.setModelFingerprint(kLayout + 1);
   robot_.publish(/*time=*/1.1);
-  ASSERT_TRUE(waitFor([&]() {
-    return server_->statistics().observationsRejected ==
-           before.observationsRejected + 1;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return server_->statistics().observationsRejected ==
+               before.observationsRejected + 1;
+      },
+      test_support::kTimeout));
   // A robot that does not stamp its observations runs a build without the
   // check: refused too.
   robot_.setModelFingerprint(0);
   robot_.publish(/*time=*/1.2);
-  ASSERT_TRUE(waitFor([&]() {
-    return server_->statistics().observationsRejected ==
-           before.observationsRejected + 2;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        return server_->statistics().observationsRejected ==
+               before.observationsRejected + 2;
+      },
+      test_support::kTimeout));
   absl::SleepFor(absl::Milliseconds(20));
   EXPECT_EQ(server_->statistics().solveAttempts, before.solveAttempts);
 
@@ -478,7 +496,8 @@ TEST_F(MpcServerTest, ThePreSolveObserverSeesTheObservationOfEverySolve) {
         vector_t::LinSpaced(static_cast<Eigen::Index>(test_support::kInputDim),
                             0.11 * time, -1.3 * time);
     robot_.publish(observation);
-    ASSERT_TRUE(waitFor([&]() { return robot_.hasPolicyFrom(time); }))
+    ASSERT_TRUE(robot::waitUntil([&]() { return robot_.hasPolicyFrom(time); },
+                                 test_support::kTimeout))
         << "no policy from t = " << time;
     sent.push_back(observation);
   }
@@ -564,12 +583,14 @@ TEST_F(MpcServerTest, AFailingSolverReportsInEveryStatusBacksOffAndRecovers) {
   const size_t policiesBefore = robot_.numPolicies();
   mpc_->solver().failEverySolve(/*fail=*/true);
   scalar_t time = 1.0;
-  ASSERT_TRUE(waitFor([&]() {
-    time += 0.001;
-    robot_.publish(time);
-    return !server_->statistics().healthy &&
-           server_->statistics().failedAttempts >= 5;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        time += 0.001;
+        robot_.publish(time);
+        return !server_->statistics().healthy &&
+               server_->statistics().failedAttempts >= 5;
+      },
+      test_support::kTimeout));
   absl::SleepFor(absl::Milliseconds(30));
   const std::vector<legged_mpc_msgs::MpcStatus> statuses = robot_.statuses();
   const legged_mpc_msgs::MpcStatus& last = statuses.back();
@@ -585,11 +606,13 @@ TEST_F(MpcServerTest, AFailingSolverReportsInEveryStatusBacksOffAndRecovers) {
       << "a failed solve publishes no policy";
 
   mpc_->solver().failEverySolve(/*fail=*/false);
-  ASSERT_TRUE(waitFor([&]() {
-    time += 0.001;
-    robot_.publish(time);
-    return robot_.numPolicies() > policiesBefore;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        time += 0.001;
+        robot_.publish(time);
+        return robot_.numPolicies() > policiesBefore;
+      },
+      test_support::kTimeout));
   const legged_mpc_msgs::MpcPolicy recovered = robot_.lastPolicy();
   EXPECT_TRUE(recovered.solver_status().healthy());
   EXPECT_EQ(recovered.solver_status().consecutive_failures(), 0u);
@@ -602,19 +625,21 @@ TEST_F(MpcServerTest, ARequestFromTheRobotEndsTheBackOff) {
   build(config);
   warmUp();
   mpc_->solver().failEverySolve(/*fail=*/true);
-  ASSERT_TRUE(waitFor([&]() {
-    robot_.publish(1.0);
-    absl::SleepFor(absl::Milliseconds(1));
-    return !server_->statistics().healthy;
-  }));
+  ASSERT_TRUE(robot::waitUntil(
+      [&]() {
+        robot_.publish(1.0);
+        absl::SleepFor(absl::Milliseconds(1));
+        return !server_->statistics().healthy;
+      },
+      test_support::kTimeout));
   // Now waiting out a five-second back-off.
   absl::SleepFor(absl::Milliseconds(50));
   const uint64_t attempts = server_->statistics().solveAttempts;
   mpc_->solver().failEverySolve(/*fail=*/false);
   const absl::Time requested = absl::Now();
   robot_.publish(/*time=*/1.1, /*requested=*/1, /*fullRequested=*/1);
-  ASSERT_TRUE(
-      waitFor([&]() { return robot_.hasPolicyFrom(1.1); }, absl::Seconds(3)));
+  ASSERT_TRUE(robot::waitUntil([&]() { return robot_.hasPolicyFrom(1.1); },
+                               absl::Seconds(3)));
   EXPECT_LT(absl::Now() - requested, absl::Seconds(1))
       << "an operator re-entering WB_MPC waited out the back-off";
   EXPECT_GT(server_->statistics().solveAttempts, attempts);
@@ -643,7 +668,8 @@ TEST_F(MpcServerTest,
   // unserved, attempt after attempt.
   resetFails.store(true);
   robot_.publish(/*time=*/1.1, /*requested=*/1, /*fullRequested=*/1);
-  ASSERT_TRUE(waitFor([&]() { return !server_->statistics().healthy; }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return !server_->statistics().healthy; },
+                               test_support::kTimeout));
   const MpcServer::Statistics before = server_->statistics();
   absl::SleepFor(absl::Milliseconds(300));
   const MpcServer::Statistics after = server_->statistics();
@@ -664,7 +690,8 @@ TEST_F(MpcServerTest,
   // Once the reset can be made the next attempt makes it, from the observation
   // that asked for it.
   resetFails.store(false);
-  ASSERT_TRUE(waitFor([&]() { return robot_.hasPolicyFrom(1.1); }));
+  ASSERT_TRUE(robot::waitUntil([&]() { return robot_.hasPolicyFrom(1.1); },
+                               test_support::kTimeout));
   EXPECT_EQ(robot_.lastPolicy().resets_served(), 1u);
   EXPECT_EQ(robot_.lastPolicy().full_resets_served(), 1u);
   EXPECT_TRUE(server_->statistics().healthy);
@@ -676,7 +703,8 @@ TEST_F(MpcServerTest,
 
 TEST(MpcServerCreateTest, RefusesWhatItCannotRun) {
   std::unique_ptr<mpc_test::ScriptedMpc> mpc = test_support::makeScriptedMpc();
-  std::unique_ptr<robot::ipc::Bus> bus = test_support::createNodeBus("mpc");
+  std::unique_ptr<robot::ipc::Bus> bus =
+      robot::ipc::createIsolatedTestBus("mpc");
   MpcServer::Config config;
   config.dimensions = modelDimensions();
 
@@ -716,7 +744,8 @@ TEST(MpcServerCreateTest, RefusesWhatItCannotRun) {
 TEST(MpcServerLifecycleTest,
      StartsOnceAndStopsPromptlyWhileWaitingForAnObservation) {
   std::unique_ptr<mpc_test::ScriptedMpc> mpc = test_support::makeScriptedMpc();
-  std::unique_ptr<robot::ipc::Bus> bus = test_support::createNodeBus("mpc");
+  std::unique_ptr<robot::ipc::Bus> bus =
+      robot::ipc::createIsolatedTestBus("mpc");
   MpcServer::Config config;
   config.dimensions = modelDimensions();
   absl::StatusOr<std::unique_ptr<MpcServer>> server =

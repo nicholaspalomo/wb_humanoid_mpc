@@ -103,8 +103,4 @@ class ScriptedRobot {
   std::vector<legged_mpc_msgs::MpcPolicy> policies_ ABSL_GUARDED_BY(mutex_);
 };
 
-/** Polls `condition` every millisecond until it holds or `timeoutSeconds` pass;
- * returns whether it held. */
-bool waitFor(absl::FunctionRef<bool()> condition, double timeoutSeconds = 30.0);
-
 }  // namespace ocs2::legged::node::test_support

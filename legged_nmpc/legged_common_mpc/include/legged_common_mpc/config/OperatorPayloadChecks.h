@@ -32,10 +32,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <string>
 
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 #include "google/protobuf/message.h"
 
 #include "legged_mpc_config/joint_pd_gains_update.pb.h"
+#include "legged_mpc_config/mpc_parameter_update.nproto.h"
 #include "legged_mpc_config/mpc_parameter_update.pb.h"
 
 /**
@@ -79,6 +81,19 @@ std::string mpcParameterUpdateSchemaFingerprint();
  * fingerprints, the two robots or the two paths.
  */
 absl::Status checkMpcParameterUpdate(
+    const legged_mpc_config::MpcParameterUpdate& message,
+    absl::string_view robotName,
+    absl::string_view taskFileIdentity);
+
+/**
+ * Returns the update `message` carries, once checkMpcParameterUpdate() with
+ * `robotName` and `taskFileIdentity` passed it: what the MPC node and the robot
+ * process apply of operator/mpc_parameters.
+ *
+ * @return the error of checkMpcParameterUpdate(), or that of
+ * mpc_config::FromProto() prefixed with "it does not convert: ".
+ */
+absl::StatusOr<mpc_config::MpcParameterUpdate> acceptMpcParameterUpdate(
     const legged_mpc_config::MpcParameterUpdate& message,
     absl::string_view robotName,
     absl::string_view taskFileIdentity);

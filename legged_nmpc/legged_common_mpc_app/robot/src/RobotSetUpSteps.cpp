@@ -73,7 +73,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/viewer_annotations.nproto.h"
 #include "legged_multi_contact/plan/multi_contact_plan.nproto.h"
 #include "legged_state_estimator/ContactKinematics.h"
+#include "legged_state_estimator/StateEstimator.h"
+#include "legged_state_estimator/StateEstimatorRegistry.h"
 #include "robot_model/ContactEstimatorRegistry.h"
+#include "robot_model/RobotDescription.h"
 
 namespace ocs2::legged {
 
@@ -180,6 +183,34 @@ stateEstimatorContacts(const ModelSettings& modelSettings,
         .contactName = modelSettings.contactNames[contact]});
   }
   return points;
+}
+
+estimation::StateEstimatorContext stateEstimatorContext(
+    const RobotProcessSettings& settings,
+    std::vector<estimation::ContactPointSpec> contacts,
+    absl::string_view urdfFile,
+    const robot::model::RobotDescription* absl_nonnull description) {
+  return estimation::StateEstimatorContext{
+      .urdfFile = std::string(urdfFile),
+      .contacts = std::move(contacts),
+      .description = description,
+      .kalman = settings.kalmanStateEstimator};
+}
+
+absl::StatusOr<std::unique_ptr<estimation::StateEstimator>>
+createStateEstimator(const RobotProcessSettings& settings,
+                     const estimation::StateEstimatorContext& context,
+                     absl::string_view taskFile) {
+  absl::StatusOr<std::unique_ptr<estimation::StateEstimator>> estimator =
+      estimation::StateEstimatorRegistry().create(settings.stateEstimator,
+                                                  context);
+  if (!estimator.ok()) {
+    return absl::Status(
+        estimator.status().code(),
+        absl::StrCat(taskFile.empty() ? "the task file" : taskFile,
+                     ": state_estimator: ", estimator.status().message()));
+  }
+  return estimator;
 }
 
 absl::StatusOr<std::unique_ptr<const ContactSurfaceHeightSource>>

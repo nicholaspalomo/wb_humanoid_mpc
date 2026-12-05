@@ -57,7 +57,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc_app/node/ViewerAnnotations.h"
 #include "legged_common_mpc_app/node/WalkingVelocityCommandConversions.h"
 #include "legged_mpc_config/mpc_parameter_update.nproto.h"
-#include "legged_mpc_config/mpc_parameter_update.nproto.pb.h"
 #include "legged_mpc_config/mpc_parameter_update.pb.h"
 #include "legged_mpc_ipc/MpcServer.h"
 #include "legged_mpc_ipc/Topics.h"
@@ -223,26 +222,16 @@ absl::Status MpcNodeRuntime::subscribeOperatorInputs(
        taskFileIdentity = std::move(taskFileIdentity)](
           const legged_mpc_config::MpcParameterUpdate& message) mutable {
         counters->parameterUpdatesReceived.fetch_add(1);
-        if (const absl::Status refused =
-                checkMpcParameterUpdate(message, robotName, taskFileIdentity);
-            !refused.ok()) {
+        const absl::StatusOr<mpc_config::MpcParameterUpdate> update =
+            acceptMpcParameterUpdate(message, robotName, taskFileIdentity);
+        if (!update.ok()) {
           counters->parameterUpdatesRejected.fetch_add(1);
           LOG_EVERY_N_SEC(WARNING, kLogPeriodSeconds)
               << "[MpcNode] Ignoring an MPC parameter update: "
-              << refused.message() << "; nothing was applied.";
+              << update.status().message() << "; nothing was applied.";
           return;
         }
-        mpc_config::MpcParameterUpdate update;
-        const absl::Status converted = mpc_config::FromProto(message, &update);
-        if (!converted.ok()) {
-          counters->parameterUpdatesRejected.fetch_add(1);
-          LOG_EVERY_N_SEC(WARNING, kLogPeriodSeconds)
-              << "[MpcNode] Ignoring an MPC parameter update that does not "
-                 "convert: "
-              << converted.message();
-          return;
-        }
-        sink(update);
+        sink(*update);
       });
 }
 

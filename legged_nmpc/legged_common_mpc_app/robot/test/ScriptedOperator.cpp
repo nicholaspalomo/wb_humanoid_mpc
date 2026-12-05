@@ -52,6 +52,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_nmpc/legged_common_mpc_app/robot/test/LoopbackNetwork.h"
 #include "robot_ipc/Delivery.h"
 #include "robot_ipc/NetworkConfig.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
 namespace ocs2::legged::test_support {
 
@@ -145,14 +146,14 @@ bool ScriptedOperator::sendFsmCommand(
   legged_mpc_msgs::FsmCommand message;
   message.set_command(command);
   message.set_sequence(++sequence_);
-  return waitFor(
+  return robot::waitUntil(
       [&]() {
         bus_->publish(topics::kOperatorFsmCommand, message).IgnoreError();
         absl::SleepFor(absl::Milliseconds(50));
         const std::optional<legged_mpc_msgs::FsmState> state = fsmState();
         return state.has_value() && reached(*state);
       },
-      timeout);
+      timeout, test_support::kLoopbackPollPeriod);
 }
 
 bool ScriptedOperator::enterMode(absl::string_view mode) {

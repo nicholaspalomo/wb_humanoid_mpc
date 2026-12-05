@@ -45,18 +45,20 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/status/status.h"
 #include "absl/strings/string_view.h"
 #include "absl/synchronization/mutex.h"
-#include "absl/time/time.h"
 #include "absl/types/span.h"
 #include "gtest/gtest.h"
 #include "ocs2_core/Types.h"
 
 #include "legged_common_mpc/common/BipedFeet.h"
 #include "legged_common_mpc/common/ContactMask.h"
+#include "legged_common_mpc/common/ModelSettings.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc/contact/ContactWrenchGate.h"
 #include "legged_common_mpc/mrt/ControllerEventSink.h"
+#include "legged_common_mpc_app/robot/RobotBackendRegistry.h"
 #include "legged_common_mpc_app/robot/RobotController.h"
 #include "legged_mpc_config/joint_pd_gains_file.nproto.h"
+#include "legged_mpc_msgs/fsm_command.pb.h"
 #include "mujoco_sim_interface/MujocoSimInterface.h"
 #include "robot_ipc/Bus.h"
 #include "robot_model/ContactEstimator.h"
@@ -64,8 +66,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "robot_model/RobotJointAction.h"
 #include "robot_model/RobotState.h"
 
-/** What the tests of the robot process share: the Atlas files, headless
- * simulators, loopback buses and a controller. */
+/** What the tests of the robot process share: the Atlas files, model settings
+ * and backend options, headless simulators, the operator's FSM command and a
+ * controller. */
 namespace ocs2::legged::robot_test {
 
 inline constexpr char kAtlasScene[] =
@@ -95,19 +98,30 @@ T valueOrFail(std::optional<T> optional) {
  * test ends when it cannot be read. */
 robot::model::RobotDescription atlasDescription();
 
+/** The model settings of the Atlas's centroidal task file (kAtlasTask on
+ * kAtlasUrdf); the test ends when they cannot be read. */
+ModelSettings atlasModelSettings();
+
+/**
+ * The options of the `mujoco` backend on the Atlas scene: `description`'s robot
+ * with its base at the standing height, the contacts of atlasModelSettings() in
+ * their order, no visualizations and no viewer.
+ */
+RobotBackendOptions atlasBackendOptions(
+    const robot::model::RobotDescription& description);
+
+/**
+ * Publishes `command` on operator/fsm_command of `operatorBus` every 20 ms, as
+ * the GUI repeats it, until `done` holds (true) or 10 s pass (false).
+ */
+bool publishFsmCommandUntil(robot::ipc::Bus& operatorBus,
+                            const legged_mpc_msgs::FsmCommand& command,
+                            absl::FunctionRef<bool()> done);
+
 /** A headless simulator on the Atlas scene, held by the gantry (weld) or not.
  */
 std::unique_ptr<robot::mujoco_sim_interface::MujocoSimInterface>
 makeHeadlessAtlas(bool gantryLocked);
-
-/** A bus publishing as `nodeName` on this test process's domain
- * (robot::ipc::isolatedTestNetwork()). */
-std::unique_ptr<robot::ipc::Bus> createLoopbackBus(absl::string_view nodeName);
-
-/** Polls `condition` every millisecond until it holds or `timeout` passes;
- * whether it held. */
-bool waitFor(absl::FunctionRef<bool()> condition,
-             absl::Duration timeout = absl::Seconds(10));
 
 /**
  * A RobotController that plans nothing: every active mode commands a joint PD

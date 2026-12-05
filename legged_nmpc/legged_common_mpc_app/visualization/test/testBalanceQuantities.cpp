@@ -41,6 +41,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc/common/ContactArray.h"
 #include "legged_common_mpc/common/Types.h"
 #include "legged_common_mpc_app/visualization/BalanceQuantities.h"
+#include "legged_nmpc/legged_common_mpc_app/visualization/test/ContactMomentOracle.h"
 
 namespace ocs2::legged::visualization {
 namespace {
@@ -140,24 +141,6 @@ TEST(DivergentComponentOfMotion, IsTheComAtRestAndIgnoresTheVerticalAxis) {
             kTolerance);
 }
 
-/** The net contact moment about the point `posLocalRtWorldEwrtWorld`: sum_i
- * (r_i - point) x f_i + tau_i. */
-vector3_t computeTorqueLocalEwrtWorld(
-    const vector3_t& posLocalRtWorldEwrtWorld,
-    const ContactArray<vector3_t>& posContactsRtWorldEwrtWorld,
-    const ContactArray<vector6_t>& wrenchContactsEwrtWorld) {
-  vector3_t torqueLocalEwrtWorld = vector3_t::Zero();
-  for (size_t contact = 0; contact < posContactsRtWorldEwrtWorld.size();
-       ++contact) {
-    torqueLocalEwrtWorld +=
-        (posContactsRtWorldEwrtWorld[contact] - posLocalRtWorldEwrtWorld)
-            .cross(
-                vector3_t(wrenchContactsEwrtWorld[contact].head<kForceDim>())) +
-        vector3_t(wrenchContactsEwrtWorld[contact].tail<kTorqueDim>());
-  }
-  return torqueLocalEwrtWorld;
-}
-
 ContactArray<vector3_t> randomPosContactsRtWorldEwrtWorld(
     std::mt19937& generator, size_t numContacts) {
   ContactArray<vector3_t> posContactsRtWorldEwrtWorld(numContacts);
@@ -202,7 +185,7 @@ TEST(ZeroMomentPoint, TheNetMomentAboutItIsVertical) {
       if (!posZmpRtWorldEwrtWorld.has_value()) {
         FAIL() << "loaded contacts have a ZMP";
       }
-      const vector3_t torqueZmpEwrtWorld = computeTorqueLocalEwrtWorld(
+      const vector3_t torqueZmpEwrtWorld = test::computeTorqueLocalEwrtWorld(
           *posZmpRtWorldEwrtWorld, posContactsRtWorldEwrtWorld,
           wrenchContactsEwrtWorld);
       EXPECT_NEAR(torqueZmpEwrtWorld.x(), 0.0, 1.0e-8)

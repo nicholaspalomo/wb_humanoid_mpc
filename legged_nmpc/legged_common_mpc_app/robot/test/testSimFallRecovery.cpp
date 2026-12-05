@@ -36,7 +36,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <memory>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "absl/log/absl_check.h"
@@ -56,8 +55,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_common_mpc_app/robot/RealtimeEventLog.h"
 #include "legged_common_mpc_app/robot/SimFallRecovery.h"
 #include "legged_mpc_config/joint_pd_gains_file.nproto.h"
+#include "legged_nmpc/legged_common_mpc_app/robot/test/RobotTestSupport.h"
 #include "mujoco_sim_interface/MujocoSimInterface.h"
-#include "mujoco_sim_interface/viewer/ViewerNames.h"
 #include "robot_model/RobotJointAction.h"
 #include "robot_model/RobotState.h"
 
@@ -77,40 +76,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace ocs2::legged {
 namespace {
 
-using robot::mujoco_sim_interface::MujocoSimConfig;
 using robot::mujoco_sim_interface::MujocoSimInterface;
 
-constexpr char kAtlasScene[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.xml";
-constexpr char kAtlasUrdf[] =
-    "robot_models/drc_atlas/drc_atlas_description/urdf/atlas.urdf";
-constexpr char kAtlasTask[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/mpc/task.textproto";
-constexpr char kAtlasGains[] =
-    "robot_models/drc_atlas/drc_atlas_centroidal_mpc/config/controller/"
-    "joint_pd_gains.textproto";
 constexpr scalar_t kControlPeriod = 0.01;  // [s]
-
-std::unique_ptr<MujocoSimInterface> makeSim(bool gantryLocked) {
-  MujocoSimConfig config;
-  config.scenePath = kAtlasScene;
-  config.viewer.names = {robot::mujoco_sim_interface::kNoViewerName};
-  config.isGantryLocked = gantryLocked;
-  config.gantryHold = "weld_constraint";
-  absl::StatusOr<std::unique_ptr<MujocoSimInterface>> sim =
-      MujocoSimInterface::Create(config, kAtlasUrdf);
-  ABSL_CHECK_OK(sim.status());
-  return *std::move(sim);
-}
 
 /** The joints of the Atlas MPC model, which the sim loops judge rest on. */
 std::vector<size_t> mpcJoints(const MujocoSimInterface& sim) {
-  const ModelSettings modelSettings =
-      ModelSettings::Create(kAtlasTask, kAtlasUrdf, "centroidal_mpc_",
-                            /*verbose=*/false)
-          .value();
   return sim.getRobotDescription().getJointIndices(
-      modelSettings.mpcModelJointNames);
+      robot_test::atlasModelSettings().mpcModelJointNames);
 }
 
 SimFallRecovery::Config recoveryConfig(
@@ -159,21 +132,19 @@ std::vector<scalar_t> currentPosture(MujocoSimInterface& sim) {
 class AtlasJointPd {
  public:
   explicit AtlasJointPd(const MujocoSimInterface& sim)
-      : modelSettings_(
-            ModelSettings::Create(
-                kAtlasTask, kAtlasUrdf, "centroidal_mpc_", /*verbose=*/false)
-                .value()),
-        pinocchioInterface_(
-            loadCustomPinocchioInterface(kAtlasTask, kAtlasUrdf, modelSettings_)
-                .value()),
+      : modelSettings_(robot_test::atlasModelSettings()),
+        pinocchioInterface_(loadCustomPinocchioInterface(robot_test::kAtlasTask,
+                                                         robot_test::kAtlasUrdf,
+                                                         modelSettings_)
+                                .value()),
         mpcJoints_(sim.getRobotDescription().getJointIndices(
             modelSettings_.mpcModelJointNames)) {
     const absl::StatusOr<mpc_config::JointPdGainsFile> gains =
-        loadJointPdGainsFile(kAtlasGains);
+        loadJointPdGainsFile(robot_test::kAtlasGains);
     ABSL_CHECK_OK(gains.status());
     const mpc_config::JointPdGainsFile::Gains& defaults = gains->default_gains;
     ABSL_CHECK(defaults.kp.has_value() && defaults.kd.has_value())
-        << kAtlasGains << " sets no default_gains";
+        << robot_test::kAtlasGains << " sets no default_gains";
     const robot::model::RobotDescription& description =
         sim.getRobotDescription();
     kp_.assign(description.getNumJoints(), defaults.kp.value_or(0.0));
@@ -262,7 +233,7 @@ std::string describeRest(const robot::model::RobotState& state,
 TEST(SimFallRecovery,
      EverySimulatorResetIsOneDiscontinuityWhereverTheGantryWas) {
   const std::unique_ptr<MujocoSimInterface> sim =
-      makeSim(/*gantryLocked=*/false);
+      robot_test::makeHeadlessAtlas(/*gantryLocked=*/false);
   RealtimeEventLog log;
   SimFallRecovery recovery(recoveryConfig(0.0), sim.get(), mpcJoints(*sim),
                            &log);
@@ -310,7 +281,7 @@ TEST(SimFallRecovery,
 
 TEST(SimFallRecovery, ATiltIsCaughtOnceAndAnOperatorLockAndUnlockAreSeen) {
   const std::unique_ptr<MujocoSimInterface> sim =
-      makeSim(/*gantryLocked=*/false);
+      robot_test::makeHeadlessAtlas(/*gantryLocked=*/false);
   SimFallRecovery recovery(recoveryConfig(0.0), sim.get(), mpcJoints(*sim));
   const std::vector<scalar_t> nominal = currentPosture(*sim);
   const double height = sim->getGantryPosBaseRtWorldEwrtWorldZ();
@@ -360,7 +331,7 @@ TEST(SimFallRecovery, ATiltIsCaughtOnceAndAnOperatorLockAndUnlockAreSeen) {
 TEST(SimFallRecovery,
      ACaughtRobotIsLiftedSettledAndLoweredBeforeWbMpcIsAccepted) {
   const std::unique_ptr<MujocoSimInterface> sim =
-      makeSim(/*gantryLocked=*/false);
+      robot_test::makeHeadlessAtlas(/*gantryLocked=*/false);
   const SimFallRecovery::Config config = recoveryConfig(0.15);
   RealtimeEventLog log;
   SimFallRecovery recovery(config, sim.get(), mpcJoints(*sim), &log);
@@ -451,7 +422,7 @@ TEST(SimFallRecovery,
 
 TEST(SimFallRecovery, AtRestMeansUprightStillAndAtTheNominalPosture) {
   const std::unique_ptr<MujocoSimInterface> sim =
-      makeSim(/*gantryLocked=*/true);
+      robot_test::makeHeadlessAtlas(/*gantryLocked=*/true);
   const std::vector<scalar_t> nominal = currentPosture(*sim);
   const SimFallRecovery::Config config = recoveryConfig(0.15);
   const std::vector<size_t> joints = mpcJoints(*sim);
@@ -491,7 +462,7 @@ TEST(SimFallRecovery, AtRestMeansUprightStillAndAtTheNominalPosture) {
 
 TEST(SimFallRecovery, ReportsTheCatchToTheEventLogInsteadOfLogging) {
   const std::unique_ptr<MujocoSimInterface> sim =
-      makeSim(/*gantryLocked=*/false);
+      robot_test::makeHeadlessAtlas(/*gantryLocked=*/false);
   RealtimeEventLog log;
   SimFallRecovery recovery(recoveryConfig(0.15), sim.get(), mpcJoints(*sim),
                            &log);

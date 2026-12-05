@@ -104,6 +104,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 namespace nproto::test {
 namespace {
 
+using test_support::Conversion;
 using test_support::ExpectRoundTrips;
 using test_support::ProtoEquals;
 
@@ -248,12 +249,6 @@ static_assert(static_cast<int>(Outer::Kind::kSwing) == 2 &&
 // ---------------------------------------------------------------------------------------------------------------------
 // Round trips of every message
 // ---------------------------------------------------------------------------------------------------------------------
-
-template <typename StructType, typename ProtoType>
-struct Conversion {
-  using Struct = StructType;
-  using Proto = ProtoType;
-};
 
 template <typename T>
 class RoundTripTest : public ::testing::Test {};

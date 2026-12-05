@@ -78,6 +78,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/robot_state_sample.pb.h"
 #include "legged_mpc_msgs/scalar_group.pb.h"
 #include "legged_mpc_msgs/telemetry_series.pb.h"
+#include "legged_nmpc/legged_common_mpc_app/visualization/test/ContactMomentOracle.h"
 #include "legged_nmpc/legged_common_mpc_app/visualization/test/VisualizationTestRobot.h"
 
 namespace ocs2::legged::visualization {
@@ -262,24 +263,6 @@ bool isNotANumberByContract(absl::string_view path, bool hasAcom) {
           (path == "acom/roll" || path == "acom/pitch" || path == "acom/yaw"));
 }
 
-/** The net contact moment about the point `posLocalRtWorldEwrtWorld` of world
- * wrenches about `posContactsRtWorldEwrtWorld`. */
-vector3_t computeTorqueLocalEwrtWorld(
-    const vector3_t& posLocalRtWorldEwrtWorld,
-    const ContactArray<vector3_t>& posContactsRtWorldEwrtWorld,
-    const ContactArray<vector6_t>& wrenchContactsEwrtWorld) {
-  vector3_t torqueLocalEwrtWorld = vector3_t::Zero();
-  for (size_t contact = 0; contact < posContactsRtWorldEwrtWorld.size();
-       ++contact) {
-    torqueLocalEwrtWorld +=
-        (posContactsRtWorldEwrtWorld[contact] - posLocalRtWorldEwrtWorld)
-            .cross(
-                vector3_t(wrenchContactsEwrtWorld[contact].head<kForceDim>())) +
-        vector3_t(wrenchContactsEwrtWorld[contact].tail<kTorqueDim>());
-  }
-  return torqueLocalEwrtWorld;
-}
-
 /**
  * Expects the plan's ZMP of `series` at `time` to be the point about which the
  * contact moment of every contact of `robot`'s set, at the policy's state and
@@ -324,7 +307,7 @@ void expectZmpOfThePlan(const test::TestRobot& robot,
   const vector3_t posZmpRtWorldEwrtWorld(
       valueOf(series, "zmp/x", "plan"), valueOf(series, "zmp/y", "plan"),
       weightedSumPosContactsRtWorldEwrtWorldZ / forceWorldEwrtWorldZ);
-  const vector3_t torqueZmpEwrtWorld = computeTorqueLocalEwrtWorld(
+  const vector3_t torqueZmpEwrtWorld = test::computeTorqueLocalEwrtWorld(
       posZmpRtWorldEwrtWorld, posContactsRtWorldEwrtWorld,
       wrenchContactsEwrtWorld);
   EXPECT_NEAR(torqueZmpEwrtWorld.x(), 0.0, 1.0e-7);

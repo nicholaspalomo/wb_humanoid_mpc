@@ -81,8 +81,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "legged_mpc_msgs/mpc_policy.pb.h"
 #include "legged_mpc_msgs/walking_velocity_command.pb.h"
 #include "legged_nmpc/legged_common_mpc_app/node/test/ScriptedRobot.h"
-#include "legged_nmpc/legged_mpc_ipc/test/MpcLinkTestSupport.h"
 #include "robot_ipc/Bus.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
+#include "robot_runtime/robot_ipc/test/TestNetwork.h"
 #include "support/AtlasReferenceStack.h"
 
 /*
@@ -222,7 +223,7 @@ class Harness {
    * operator, and starts everything. */
   absl::Status create(MpcNodeRuntime::Components components) {
     std::unique_ptr<robot::ipc::Bus> mpcBus =
-        ipc::test_support::createNodeBus("mpc");
+        robot::ipc::createIsolatedTestBus("mpc");
     absl::StatusOr<std::unique_ptr<MpcNodeRuntime>> runtime =
         MpcNodeRuntime::Create(std::move(mpcBus), std::move(components),
                                config());
@@ -760,8 +761,8 @@ TEST(MpcNodeRuntime,
   EXPECT_FALSE(busWasRunning.load());
   ASSERT_TRUE(harness.solve(harness.observation(/*time=*/1.0, /*sequence=*/1))
                   .has_value());
-  EXPECT_TRUE(test_support::waitFor([&]() { return observed->load() >= 1; },
-                                    /*timeoutSeconds=*/10.0));
+  EXPECT_TRUE(robot::waitUntil([&]() { return observed->load() >= 1; },
+                               absl::Seconds(10)));
 }
 
 /**
@@ -990,7 +991,7 @@ TEST(MpcNodeRuntime,
   Harness harness;
   MpcNodeRuntime::Components noMpc = harness.components();
   noMpc.mpc = nullptr;
-  EXPECT_EQ(MpcNodeRuntime::Create(ipc::test_support::createNodeBus("mpc"),
+  EXPECT_EQ(MpcNodeRuntime::Create(robot::ipc::createIsolatedTestBus("mpc"),
                                    std::move(noMpc), harness.config())
                 .status()
                 .code(),
@@ -998,7 +999,7 @@ TEST(MpcNodeRuntime,
 
   MpcNodeRuntime::Components noMotionManager = harness.components();
   noMotionManager.motionManager = nullptr;
-  EXPECT_EQ(MpcNodeRuntime::Create(ipc::test_support::createNodeBus("mpc"),
+  EXPECT_EQ(MpcNodeRuntime::Create(robot::ipc::createIsolatedTestBus("mpc"),
                                    std::move(noMotionManager), harness.config())
                 .status()
                 .code(),
@@ -1006,7 +1007,7 @@ TEST(MpcNodeRuntime,
 
   MpcNodeRuntime::Components noResetTarget = harness.components();
   noResetTarget.resetTargetTrajectories = nullptr;
-  EXPECT_EQ(MpcNodeRuntime::Create(ipc::test_support::createNodeBus("mpc"),
+  EXPECT_EQ(MpcNodeRuntime::Create(robot::ipc::createIsolatedTestBus("mpc"),
                                    std::move(noResetTarget), harness.config())
                 .status()
                 .code(),
@@ -1018,7 +1019,7 @@ TEST(MpcNodeRuntime,
     return absl::FailedPreconditionError("no robot model");
   };
   EXPECT_EQ(
-      MpcNodeRuntime::Create(ipc::test_support::createNodeBus("mpc"),
+      MpcNodeRuntime::Create(robot::ipc::createIsolatedTestBus("mpc"),
                              std::move(failingVisualization), harness.config())
           .status()
           .code(),

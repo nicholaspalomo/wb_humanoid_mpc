@@ -42,6 +42,7 @@ import sys
 import unittest
 
 from config_textproto import textproto_document
+from config_textproto import textproto_test_support
 
 ROOT = os.path.join(os.environ.get("TEST_SRCDIR", ""), "_main")
 # The texts hold LINT directives as the configuration files do; spelled apart here, so that the IFTTT check does not
@@ -89,29 +90,6 @@ def _textproto_files() -> list[str]:
             if name.endswith(".textproto")
         ]
     return sorted(found)
-
-
-def _comments(text: str) -> list[str]:
-    return [
-        token.text
-        for token in textproto_document.tokenize(text)
-        if token.kind == textproto_document.COMMENT
-    ]
-
-
-def _common_affixes(old: str, new: str) -> tuple[int, int]:
-    """(the length of the longest common prefix, of the longest common suffix that does not overlap it)."""
-    prefix = 0
-    limit = min(len(old), len(new))
-    while prefix < limit and old[prefix] == new[prefix]:
-        prefix += 1
-    suffix = 0
-    while (
-        suffix < limit - prefix
-        and old[len(old) - 1 - suffix] == new[len(new) - 1 - suffix]
-    ):
-        suffix += 1
-    return prefix, suffix
 
 
 class StandardLibraryTest(unittest.TestCase):
@@ -569,7 +547,10 @@ class EditTest(unittest.TestCase):
         self.assert_one_splice(
             ATLAS_STYLE, document.text(), node.start, node.end, "12.5"
         )
-        self.assertEqual(_comments(document.text()), _comments(ATLAS_STYLE))
+        self.assertEqual(
+            textproto_test_support.comments(document.text()),
+            textproto_test_support.comments(ATLAS_STYLE),
+        )
 
     def test_an_unchanged_value_keeps_its_spelling(self):
         document = textproto_document.parse(
@@ -920,8 +901,13 @@ class PropertyTest(unittest.TestCase):
                     sum(1 for _, node in scalars if node.text != "12345"),
                 )
                 self.assertEqual(_gaps(edited), _gaps(document))
-                self.assertEqual(_comments(edited.text()), _comments(text))
-            for path, node in _sample(scalars):
+                self.assertEqual(
+                    textproto_test_support.comments(edited.text()),
+                    textproto_test_support.comments(text),
+                )
+            for path, node in textproto_test_support.sample(
+                scalars, SAMPLE_SIZE
+            ):
                 with self.subTest(source=source, path=path):
                     edited = document.copy()
                     edited.set_scalar(path, textproto_document.Literal("12345"))
@@ -937,41 +923,41 @@ class PropertyTest(unittest.TestCase):
         for source, text in self.documents():
             document = textproto_document.parse(text, source)
             blocks = [""] + [path for path, node in _blocks(document)]
-            for parent in _sample(blocks):
+            for parent in textproto_test_support.sample(blocks, SAMPLE_SIZE):
                 with self.subTest(source=source, parent=parent):
                     edited = document.copy()
                     edited.insert_field(
                         parent, "inserted_field", rng.choice(values)
                     )
-                    prefix, suffix = _common_affixes(text, edited.text())
+                    prefix, suffix = textproto_test_support.common_affixes(
+                        text, edited.text()
+                    )
                     self.assertEqual(prefix + suffix, len(text))
-                    self.assertEqual(_comments(edited.text()), _comments(text))
+                    self.assertEqual(
+                        textproto_test_support.comments(edited.text()),
+                        textproto_test_support.comments(text),
+                    )
                     path = (
                         f"{parent}.inserted_field"
                         if parent
                         else "inserted_field"
                     )
                     self.assertTrue(edited.has(path))
-            for path, _ in _sample(_scalars(document) + _blocks(document)):
+            for path, _ in textproto_test_support.sample(
+                _scalars(document) + _blocks(document), SAMPLE_SIZE
+            ):
                 with self.subTest(source=source, removed=path):
                     edited = document.copy()
                     edited.remove(path)
-                    prefix, suffix = _common_affixes(text, edited.text())
+                    prefix, suffix = textproto_test_support.common_affixes(
+                        text, edited.text()
+                    )
                     self.assertEqual(prefix + suffix, len(edited.text()))
 
 
 # How many values of a file the single-edit properties take, spread over the file (a file of the robots has about a
 # thousand; each edit parses the file again).
 SAMPLE_SIZE = 40
-
-
-def _sample(items: list) -> list:
-    """At most SAMPLE_SIZE of `items`, evenly spread, in order."""
-    if len(items) <= SAMPLE_SIZE:
-        return items
-    return [
-        items[index * len(items) // SAMPLE_SIZE] for index in range(SAMPLE_SIZE)
-    ]
 
 
 def _gaps(document: textproto_document.TextprotoDocument) -> list[str]:

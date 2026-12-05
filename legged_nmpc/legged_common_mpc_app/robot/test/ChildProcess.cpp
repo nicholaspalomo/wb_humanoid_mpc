@@ -44,6 +44,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "absl/types/span.h"
 
 #include "legged_nmpc/legged_common_mpc_app/robot/test/LoopbackNetwork.h"
+#include "robot_runtime/robot_core/test/TestSupport.h"
 
 namespace ocs2::legged::test_support {
 
@@ -81,7 +82,8 @@ bool ChildProcess::running() {
 
 int ChildProcess::terminate(absl::Duration timeout) {
   if (running()) ::kill(pid_, SIGTERM);
-  const bool exited = waitFor([this]() { return !running(); }, timeout);
+  const bool exited = robot::waitUntil([this]() { return !running(); }, timeout,
+                                       test_support::kLoopbackPollPeriod);
   if (!exited) return -1;
   return WIFEXITED(status_) ? WEXITSTATUS(status_) : 128 + WTERMSIG(status_);
 }
