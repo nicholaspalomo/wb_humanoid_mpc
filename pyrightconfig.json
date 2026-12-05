@@ -9,6 +9,7 @@
     "legged_nmpc/remote_control",
     "legged_nmpc/remote_control/test",
     "robot_runtime/robot_ipc/python",
+    "robot_runtime/robot_ipc/test",
     "robot_runtime/web_viewer/tools",
     "tools/deploy",
     "tools/ipc",
